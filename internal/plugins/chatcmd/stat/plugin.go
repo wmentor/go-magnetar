@@ -10,8 +10,8 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/tools"
 	"github.com/wmentor/go-magnetar/internal/tools/file/edit"
-	"github.com/wmentor/go-magnetar/internal/tools/file/read"
 	"github.com/wmentor/go-magnetar/internal/tools/file/write"
 )
 
@@ -82,7 +82,7 @@ func collectStats(msgs []openai.ChatCompletionMessage, llmModel, ragModel string
 		chatRequests:      requester.GetChatCompletionsRequests(),
 		embeddingRequests: requester.GetEmbeddingRequests(),
 		failedRequests:    requester.GetFailedRequests(),
-		fileRead:          read.GetReadStat(),
+		fileRead:          tools.GetReadStat(),
 		fileEdit:          edit.GetEditStat(),
 		fileWrite:         write.GetWriteStat(),
 	}

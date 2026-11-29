@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 
 	"github.com/pkg/errors"
 
@@ -20,8 +19,6 @@ import (
 	"github.com/wmentor/go-magnetar/internal/tools"
 	"github.com/wmentor/go-magnetar/internal/types"
 )
-
-var readStat atomic.Int64
 
 const maxDecompressedSize = 50 * 1024 * 1024 // 50MB limit to prevent decompression bomb DoS (gosec G110)
 
@@ -38,10 +35,6 @@ type Tool struct {
 	printer printer.Printer
 	root    *os.Root
 	state   *plugin.State
-}
-
-func GetReadStat() int64 {
-	return readStat.Load()
 }
 
 // New creates a new Tool instance.
@@ -211,7 +204,7 @@ func (t *Tool) Exec(ctx context.Context, params *FileReadParams) (any, error) {
 		}
 	}
 
-	readStat.Add(1)
+	tools.IncReadStat()
 
 	args := []any{"filename", params.Filename}
 

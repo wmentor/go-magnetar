@@ -51,6 +51,8 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 
 	t.printer.ToolCall(printer.IconRead, "archive_read", "archive", params.ArchivePath, "file", params.FilePath)
 
+	tools.IncReadStat()
+
 	ext := strings.ToLower(filepath.Ext(params.ArchivePath))
 
 	arch, err := archive.GetArchive(ext)
