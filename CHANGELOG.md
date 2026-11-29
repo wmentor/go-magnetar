@@ -1,5 +1,98 @@
 # CHANGELOG
 
+## [1.12.0] - 2026-11-29
+
+### 🚀 Features
+
+- *(config)* Autoload .env if exists in work directory (#421) (#431)
+- *(codec)* Add Jupyter Notebook (.ipynb) support (#438)
+- *(tools)* Add Telegram message sender tool (#450)
+- *(codec)* Add Apple Keynote (.key) support (#451)
+- *(chat)* Add /init chat command for project initialization (#428) (#432)
+- *(chat)* Add beep notification feature for long response times (#472)
+- *(agents)* Add review subagent (#473)
+- *(chat)* Add direct agent invocation via chat commands (#474)
+- *(agents)* Add temperature configuration support for agents (#483)
+- *(archives)* Add archive plugin with file listing and reading capabilities (zip only) (#485)
+- *(slack)* Add a Slack send message tool (#466)
+- *(agents)* Add new agent files: gocoder.md and manager.md (#500)
+- *(server)* Add HTTP server mode support (#503)
+- *(server)* Add /v1/models endpoint (#514)
+- *(agents)* Add doc writer agent (#516)
+- *(chat)* Add /continue command for resuming conversation with last subagent (#517)
+- *(agents)* Add agentic go-magnetar development flow (#518)
+- *(chat)* Add /tool command to execute plugin tools with JSON params (#519)
+- *(config)* Add checksum-based config file delivery (#524)
+
+### 🐛 Bug Fixes
+
+- *(indexer)* Report unexpected result type instead of wrapping nil error (#462)
+- *(chat)* Show smtp and telegram indicators in printEnabledModules (#463)
+- *(guard)* Update guard initialization in exec/ssh tools to use plugin state (#471)
+- *(docs)* Fix relative file paths in documentation links (#479)
+- *(mask)* Fix whitespace alignment and improve phone regex pattern (#480)
+- *(agents)* Consistent response handling for both success and error cases (#481)
+- *(tools)* Improve regex error handling and add ripgrep PCRE2 support (#482)
+- *(agents)* Improve explorer subagent (#484)
+- *(tools)* Enhance file listing with path-based glob patterns and improve directory error handling (#501)
+- *(agents)* Subagents return an infinite loop error (#502)
+- *(tools)* Handle empty file_read content with appropriate response (#512)
+- *(agents)* Fixed the use of absolute paths in gocoder subagent (#515)
+
+### 🛡️ Security
+
+- *(mask)* Support IPv4/IPv6 address masking with mask.skip.ip (#382) (#433)
+- *(mask)* Add AWS access key masking support (#470)
+- *(mask)* Mask Slack tokens (#492)
+- *(deps)* Bumps golang.org/x/crypto to v0.59.0 (#499)
+
+### 📚 Documentation
+
+- *(tools)* Add Slack plugin documentation (#495)
+- *(tools)* Add Notifications feature to README and user manual (#523)
+
+### 🧹 Refactor
+
+- *(test)* Replace manual wg.Add with wg.Go in store concurrent test (#435)
+- *(web)* Extract web processors to github and gitlab plugins (#437)
+- *(chatcmd)* Return /compact output through ChatCommandResponse (#444)
+- *(tools)* Replace string concatenation with fmt.Fprintf in confluence FetchPage (#448)
+- *(agents)* Replace make-issue skill with agent (#490)
+- *(tools)* Use plugin.Config in webfetch package (#498)
+- *(tool)* Improve rate limiting to support tool-specific keys (#504)
+- *(agents)* Centralize loop protection tool responses (#525)
+
+### 🎨 Styling
+
+- *(badges)* Add project badges (#452)
+
+### 🧪 Testing
+
+- *(tools)* Add unit tests for Jira Plugin.webFetchProc (#430)
+- *(tootls)* Test cover github plugin execWebFetch skipping non-GitHub URLs (#441)
+- *(tools)* Cover remaining confluence fetchPage edge cases (#443)
+- *(toos)* Cover GitLab fetchGitLabMergeRequestsList (#445)
+- *(tools)* Cover gitlab fetchGitLabMergeRequest web fetcher (#447)
+- *(tools)* Add unit tests for telegram plugin (#454) (#457)
+- *(tools)* Add unit tests for fetchGitLabFile method (#456) (#468)
+- *(tools)* Add unit tests for github execWebFetch routing and error handling (#440) (#469)
+- *(tools)* Add unit tests for fetchGitLabTree method (#476) (#477)
+- *(plugins)* Add unit tests for internal/plugins/archive (#488)
+- *(tools)* Add table-driven unit tests for fetchGitLabRepository (#489) (#494)
+- *(common)* Replace hardcoded /tmp paths with t.TempDir() in tests (#505) (#510)
+- *(exec)* Add platform-aware command existence checks in tests (#513)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(lint)* Fix unused nolintlint (#493)
+- *(fmt)* Code formatting (#508)
+
+### 👥 Contributors
+
+<div align="left" style="padding-left: 20px;">
+<a href="https://github.com/wmentor" data-hovercard-type="user" data-hovercard-url="/users/wmentor/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/wmentor?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@wmentor" title="@wmentor" style="border-radius: 50% !important;"></a> <a href="https://github.com/dianatofficial" data-hovercard-type="user" data-hovercard-url="/users/dianatofficial/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/dianatofficial?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@dianatofficial" title="@dianatofficial" style="border-radius: 50% !important;"></a> <a href="https://github.com/RiccardoBifulco" data-hovercard-type="user" data-hovercard-url="/users/RiccardoBifulco/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/RiccardoBifulco?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@RiccardoBifulco" title="@RiccardoBifulco" style="border-radius: 50% !important;"></a> <a href="https://github.com/jadhavsaurabh" data-hovercard-type="user" data-hovercard-url="/users/jadhavsaurabh/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/jadhavsaurabh?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@jadhavsaurabh" title="@jadhavsaurabh" style="border-radius: 50% !important;"></a> <a href="https://github.com/viniciusscience" data-hovercard-type="user" data-hovercard-url="/users/viniciusscience/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/viniciusscience?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@viniciusscience" title="@viniciusscience" style="border-radius: 50% !important;"></a> <a href="https://github.com/qwist1233-cpu" data-hovercard-type="user" data-hovercard-url="/users/qwist1233-cpu/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/qwist1233-cpu?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@qwist1233-cpu" title="@qwist1233-cpu" style="border-radius: 50% !important;"></a> <a href="https://github.com/isyanpcr" data-hovercard-type="user" data-hovercard-url="/users/isyanpcr/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/isyanpcr?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@isyanpcr" title="@isyanpcr" style="border-radius: 50% !important;"></a> <a href="https://github.com/harryhawwy69" data-hovercard-type="user" data-hovercard-url="/users/harryhawwy69/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/harryhawwy69?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@harryhawwy69" title="@harryhawwy69" style="border-radius: 50% !important;"></a> <a href="https://github.com/fbirds5230" data-hovercard-type="user" data-hovercard-url="/users/fbirds5230/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/fbirds5230?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@fbirds5230" title="@fbirds5230" style="border-radius: 50% !important;"></a> <a href="https://github.com/avaldivieso-meraki" data-hovercard-type="user" data-hovercard-url="/users/avaldivieso-meraki/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/avaldivieso-meraki?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@avaldivieso-meraki" title="@avaldivieso-meraki" style="border-radius: 50% !important;"></a> 
+</div><br/><br/>
+
 ## [1.11.0] - 2026-11-22
 
 ### 🚀 Features
@@ -517,140 +610,3 @@
 
 - Add docs/configuration.md
 - Update README.md and docs/user_manual.md
-## [0.1.5] - 2026-07-29
-
-### 🚀 Features
-
-- Add DOCX file support to file_read tool, indexer, and preprocessor
-- Add PDF support to file_read tool, indexer, and preprocessor
-- Add ODT file support to file_read, indexer, and preprocessor
-- Add ODT file support to documentation
-## [0.1.4] - 2026-07-06
-
-### 🚀 Features
-
-- *(generic)* Add search_replace tool for regex-based file text replacement
-- Refactor exec tool with security restrictions and stdin support
-- Add security guard for exec commands with read-only mode support
-- Add security hardening improvements
-- Add /fetch chat command for URL content retrieval
-- Add guard configuration options (disable, ask)
-
-### 🐛 Bug Fixes
-
-- Handle float64 args in file_read tool
-
-### 📚 Documentation
-
-- Add warning about stdin input in AGENTS.md
-
-### 🚜 Refactor
-
-- Remove ask tool from codebase
-
-### 🛡️ Security
-
-- Harden command execution with root prevention and expanded guard
-
-### 💼 Other
-
-- Add support for fetching child issues in Epic tasks
-- Add allowed system commands
-- Type cast
-## [0.1.3] - 2026-06-30
-
-### 🚀 Features
-
-- Add jira_task_search tool with JQL support and pagination
-- Add GitHub integration with repo/file/tree tools
-
-### 🚜 Refactor
-
-- Replace printer.Debug with printer.ToolCall in gitlab and rag
-- Replace printer.Info with printer.Print for indexed file/URL logging
-
-### 💼 Other
-
-- Replace tput with golang.org/x/term for width detection
-## [0.1.2] - 2026-06-28
-
-### 🚀 Features
-
-- Add GitLab merge request fetching support
-- Add version command with enhanced display and timeout adjustment
-- Add ask tool plugin for clarifying user questions
-- Add JIRA plugin with jira_task_get LLM tool
-
-### 🚜 Refactor
-
-- *(config)* Rewrite Config to use koanf.Koanf directly
-- Replace slog with internal/printer package
-
-### ⚙️ Miscellaneous Tasks
-
-- Update documentation to reflect codebase changes
-## [0.1.1] - 2026-06-25
-
-### 🚀 Features
-
-- Add /readonly chat command
-- Add read-only mode to prevent file modifications
-- *(web)* Add JIRA issue support to web_fetch tool
-- *(generic)* Add line-based file_read with limit/offset support
-- *(generic)* Add system_grep tool with safety checks and /less availability check
-- Add /idxtab command for batch indexing from JSON lines file
-- *(system_exec)* Add system_exec tool with mode-based command permissions
-- Add system_exec with mode-based permissions and system_date tool
-
-### 📚 Documentation
-
-- Update AGENTS.md, README.md, docs/user_manual.md
-
-### 🚜 Refactor
-
-- *(chat)* Replace inline history with internal/history package
-- *(cli)* Replace subcommands with /index chat command
-
-### 💼 Other
-
-- Pass State by pointer instead of by value
-- Add install target and improve version command
-- Add /less command to view last answer with less
-- Optimize New() for empty filename and add Records() method
-- Add tests for Storage with t.Parallel
-## [0.1.0] - 2026-06-23
-
-### 🚀 Features
-
-- Add Confluence page fetching support to web_fetch tool
-## [0.0.3] - 2026-06-22
-
-### 🚜 Refactor
-
-- Plugin architecture and search enhancements
-## [0.0.2] - 2026-06-21
-
-### 🚀 Features
-
-- *(indexer)* Add -m/--message flag to prepend custom text to chunks
-- Add maximum search tool call limit to prevent infinite loops
-- *(chat)* Add command history navigation with arrow keys
-
-### 📚 Documentation
-
-- Translate all docs to English and add webfetch config description
-
-### ⚙️ Miscellaneous Tasks
-
-- *(indexer)* Remove directory indexing mode, keep only file and URL
-## [0.0.1] - 2026-06-20
-
-### 🚀 Features
-
-- Add /new command to start a new session and clear context
-- Add file_write tool to generic tools
-- Add file_exists tool and load AGENTS.md into system prompt
-
-### 🐛 Bug Fixes
-
-- Allow file_list extension filter without leading dot
