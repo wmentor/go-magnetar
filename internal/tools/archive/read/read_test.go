@@ -108,6 +108,36 @@ func TestTool_Exec_RelativeArchivePath(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // the read counter is process-global, so this test must run alone.
+func TestTool_Exec_IncrementsReadStat(t *testing.T) {
+	// No t.Parallel(): the read counter is process-global, so this test must
+	// not overlap with other tests in this package that also increment it.
+	tmpDir := t.TempDir()
+	zipPath := filepath.Join(tmpDir, "test.zip")
+	createTestZip(t, zipPath, map[string]string{"test.txt": "Hello, World!"})
+
+	cfg := &config.Config{}
+	tool := NewTool(cfg, &mockPrinter{})
+
+	before := tools.GetReadStat()
+
+	params := &Params{ArchivePath: zipPath, FilePath: "test.txt"}
+	if _, err := tool.Exec(context.Background(), params); err != nil {
+		t.Fatalf("Exec() error = %v", err)
+	}
+	if got := tools.GetReadStat(); got != before+1 {
+		t.Errorf("GetReadStat() = %d, want %d", got, before+1)
+	}
+
+	// A failed read still counts as an attempt.
+	if _, err := tool.Exec(context.Background(), &Params{ArchivePath: zipPath, FilePath: "missing.txt"}); err == nil {
+		t.Fatal("Exec(missing.txt) expected error")
+	}
+	if got := tools.GetReadStat(); got != before+2 {
+		t.Errorf("GetReadStat() after failed read = %d, want %d", got, before+2)
+	}
+}
+
 func TestTool_Exec_NilParams(t *testing.T) {
 	t.Parallel()
 

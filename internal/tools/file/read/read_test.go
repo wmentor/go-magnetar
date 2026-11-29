@@ -386,3 +386,22 @@ func newTestToolsWithRoot(t *testing.T) (*Tool, *os.Root) {
 	p := printer.GetDefault()
 	return New(cfg, p, rootFS, &plugin.State{Config: cfg, ReadOnly: false, ResponseStore: responseStore}), rootFS
 }
+
+//nolint:paralleltest // the read counter is process-global, so this test must run alone.
+func TestFileReadIncrementsReadStat(t *testing.T) {
+	// No t.Parallel(): the read counter is process-global, so this test must
+	// not overlap with other tests in this package that also increment it.
+	g, rootFS := newTestToolsWithRoot(t)
+
+	if err := rootFS.WriteFile("stat.txt", []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	before := tools.GetReadStat()
+	if _, err := g.Exec(t.Context(), &FileReadParams{Filename: "stat.txt"}); err != nil {
+		t.Fatalf("Exec(stat.txt) failed: %v", err)
+	}
+	if got := tools.GetReadStat(); got != before+1 {
+		t.Fatalf("GetReadStat() = %d, want %d", got, before+1)
+	}
+}
