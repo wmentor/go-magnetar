@@ -78,7 +78,7 @@ func Execute() error {
 	configPath := filepath.Join(root.ConfigDir, "config.yml")
 
 	// Ensure config directory and sync templates
-	if err := template.EnsureConfigDir(root.ConfigDir); err != nil {
+	if err := template.EnsureConfigDir(root.ConfigDir, printer.GetDefault()); err != nil {
 		return fmt.Errorf("ensure config dir error: %w", err)
 	}
 
