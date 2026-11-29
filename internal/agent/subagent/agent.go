@@ -297,7 +297,7 @@ func (a *Agent) Ask(input string) (string, error) {
 					if _, has := alreadyDoneToolCalls[toolKey]; has {
 						a.messages = append(a.messages, openai.ChatCompletionMessage{
 							Role:       openai.ChatMessageRoleTool,
-							Content:    "error: this tool was called earlier with the same parameters",
+							Content:    agent.LoopToolResponse,
 							ToolCallID: toolCall.ID,
 						})
 						a.printer.Warn("llm require double tool call", "tool", toolKey.Name, "args", toolKey.Args)
@@ -316,7 +316,7 @@ func (a *Agent) Ask(input string) (string, error) {
 				if tool.RateLimit > 0 && tool.RateLimit < allToolCallStat[rateLimitKey] {
 					a.messages = append(a.messages, openai.ChatCompletionMessage{
 						Role:       openai.ChatMessageRoleTool,
-						Content:    "error: tool call limit reached",
+						Content:    agent.LoopToolResponse,
 						ToolCallID: toolCall.ID,
 					})
 					a.printer.Warn("tool call limit reached", "tool", toolKey.Name, "args", toolKey.Args)

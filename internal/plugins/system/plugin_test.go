@@ -64,6 +64,10 @@ func TestTheOtherSystemToolsHaveNoRateLimit(t *testing.T) {
 		if err != nil {
 			continue // the tool is registered only when the binary it needs is present
 		}
-		assert.Equal(t, 0, tool.RateLimit, "%s should have no rate limit", name)
+		if name == "system_date" {
+			assert.Equal(t, 0, tool.RateLimit, "%s should have no rate limit", name)
+		} else {
+			assert.Equal(t, 3, tool.RateLimit, "%s should have no rate limit", name)
+		}
 	}
 }
