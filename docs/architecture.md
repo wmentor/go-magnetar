@@ -6,6 +6,8 @@ internal/
   config/config.go               — YAML config loading, printer initialization
   template/
     template.go                  — config directory creation and template synchronization (embed.FS)
+  config/sum/
+    sum.go                       — checksum database management for config files (SHA512, JSON)
   chunk/chunk.go                 — text chunking (UTF-8, paragraph/heading boundaries)
   plugin/
     plugin.go                    — Plugin, Hub, AgentHandle interfaces;
@@ -95,6 +97,10 @@ main()
   cmd.Execute()
   ├── kong.Parse(cli, ...)             — parses flags
   ├── template.EnsureConfigDir(home)   — creates ~/.go-magnetar/ and syncs templates
+  │     └── sum.Load(configDir)        — loads checksum database
+  │     └── copyDir()                  — copies templates with checksum tracking
+  │           └── sum.DeliverFile()    — delivers file with checksum check
+  │                 └── sum.Save()     — saves checksum database
   ├── config.Load(path)                — loads YAML
   ├── printer.New(verbose)             — initializes printer
   ├── plugin.InitAll(State{Config})
@@ -551,3 +557,68 @@ type Store interface {
 ```
 
 The `rag.New()` factory creates the appropriate store based on `rag.store.type` from config.
+
+## Checksum Management System
+
+The `internal/config/sum` package implements a checksum database to protect configuration files from accidental overwrites:
+
+### Purpose
+
+When go-magnetar starts, it synchronizes template files to the user's config directory (`~/.go-magnetar/`). The checksum system ensures that:
+
+1. **New files** are written without overwriting existing user configurations
+2. **Modified files** are not overwritten if the user has customized them
+3. **Template updates** are only applied when safe (no user changes)
+
+### How It Works
+
+1. **Checksum Database** (`sum.db`)
+   - JSON file stored at `{configDir}/sum.db`
+   - Maps relative file paths to SHA512 checksums
+   - Example: `{"config.yml": "cf83e1357eefb8bdf1542850d66d8007..."}`
+
+2. **Delivery Process**
+   - When delivering a template file, the system:
+     1. Loads the checksum database
+     2. Computes checksum of new content
+     3. Checks if target file exists
+     4. Applies delivery rules:
+        - File doesn't exist → Write file, add checksum
+        - File exists + checksum matches → Skip (no changes)
+        - File exists + checksum mismatch → Error (don't overwrite)
+        - File exists + no checksum → Error (unknown file)
+
+3. **Error Handling**
+   - Delivery failures are logged as warnings
+   - User modifications are preserved
+   - Database save errors don't block delivery (non-blocking)
+
+### Integration with Template System
+
+The checksum system is used internally by `internal/template/template.go`:
+
+```go
+func deliverFileWithChecksum(baseDir string, embedPath string, localName string) error {
+    data, err := templatesFS.ReadFile(embedPath)
+    if err != nil {
+        return err
+    }
+
+    localPath := filepath.Join(baseDir, localName)
+
+    // Deliver file with checksum management
+    return sum.DeliverFile(baseDir, embedPath, localPath, data)
+}
+```
+
+### API Overview
+
+| Function | Description |
+|---|---|
+| `Load(configDir)` | Load checksum database from `{configDir}/sum.db` |
+| `Save(configDir)` | Save checksum database to `{configDir}/sum.db` |
+| `DeliverFile(...)` | Deliver file with checksum check (main entry point) |
+| `ComputeFileChecksum(filePath)` | Compute SHA512 checksum for a file |
+| `ComputeFileChecksumFromBytes(content)` | Compute SHA512 checksum for byte content |
+
+See [checksum.md](./checksum.md) for complete API documentation.
