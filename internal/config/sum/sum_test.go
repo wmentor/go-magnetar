@@ -148,9 +148,13 @@ func TestSave(t *testing.T) {
 			sumDBPath := filepath.Join(configDir, "sum.db")
 			assert.FileExists(t, sumDBPath)
 
-			// Verify content
+			// Verify content is pretty-printed JSON
 			data, err := os.ReadFile(sumDBPath)
 			assert.NoError(t, err)
+
+			expectedJSON, err := json.MarshalIndent(tt.wantDB, "", "  ")
+			assert.NoError(t, err)
+			assert.Equal(t, string(expectedJSON), string(data))
 
 			var loaded map[string]string
 			err = json.Unmarshal(data, &loaded)
