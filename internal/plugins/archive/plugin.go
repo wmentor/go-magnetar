@@ -1,6 +1,7 @@
 package archiveplugin
 
 import (
+	_ "github.com/wmentor/go-magnetar/internal/archive/tar"
 	_ "github.com/wmentor/go-magnetar/internal/archive/zip"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/tools/archive/list"
