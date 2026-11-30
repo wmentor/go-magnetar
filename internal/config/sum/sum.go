@@ -37,7 +37,7 @@ func Load(configDir string) (*DB, error) {
 func (db *DB) Save(configDir string) error {
 	sumDBPath := filepath.Join(configDir, "sum.db")
 
-	data, err := json.Marshal(db.checksums)
+	data, err := json.MarshalIndent(db.checksums, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal checksums: %w", err)
 	}
