@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // Load loads checksums from a file in the given config directory.
@@ -84,88 +83,4 @@ func (db *DB) ComputeFileChecksum(filePath string) (string, error) {
 // ComputeFileChecksumFromBytes calculates SHA512 checksum of the given bytes.
 func ComputeFileChecksumFromBytes(data []byte) (string, error) {
 	return computeChecksum(data), nil
-}
-
-// DeliverFile delivers a file to the target path with checksum verification.
-//
-// Rules:
-//   - If file doesn't exist: write file and add checksum to DB
-//   - If file exists:
-//   - If checksum matches: do nothing
-//   - If checksum differs: return ErrChecksumMismatch
-//   - If checksum missing in DB: return ErrChecksumNotFound
-//   - After successful delivery, call db.Save(configDir)
-//   - Save errors are logged and ignored (non-blocking)
-func DeliverFile(configDir, templatePath, targetPath string, content []byte) error {
-	// Normalize templatePath to relative path (remove "templates/" prefix if present)
-	relPath := strings.TrimPrefix(templatePath, "templates/")
-
-	// Compute expected checksum from content
-	expectedChecksum, err := ComputeFileChecksumFromBytes(content)
-	if err != nil {
-		return fmt.Errorf("failed to compute checksum: %w", err)
-	}
-
-	// Check if file exists
-	_, err = os.Stat(targetPath)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("failed to stat target file: %w", err)
-	}
-	fileExists := err == nil
-
-	if !fileExists {
-		// File doesn't exist: write it
-		if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
-			return fmt.Errorf("failed to create directory: %w", err)
-		}
-
-		if err := os.WriteFile(targetPath, content, 0o644); err != nil {
-			return fmt.Errorf("failed to write file: %w", err)
-		}
-
-		// Load existing DB to preserve checksums from other files
-		db, err := Load(configDir)
-		if err != nil {
-			return fmt.Errorf("failed to load checksum DB: %w", err)
-		}
-
-		// Add checksum to DB
-		db.SetChecksum(relPath, expectedChecksum)
-
-		// Save to configDir (non-blocking on error)
-		_ = db.Save(configDir)
-
-		return nil
-	}
-
-	// File exists: check checksum
-	db, err := Load(configDir)
-	if err != nil {
-		return fmt.Errorf("failed to load checksum DB: %w", err)
-	}
-
-	// Check if checksum exists in DB
-	storedChecksum, ok := db.GetChecksum(relPath)
-	if !ok {
-		return fmt.Errorf("file exists but no checksum in DB: %w", ErrChecksumNotFound)
-	}
-
-	// Compute actual checksum of existing file
-	actualChecksum, err := db.ComputeFileChecksum(targetPath)
-	if err != nil {
-		return fmt.Errorf("failed to compute actual checksum: %w", err)
-	}
-
-	// Compare checksums
-	if storedChecksum != actualChecksum {
-		return fmt.Errorf("checksum mismatch for %s: expected %s, got %s: %w", relPath, storedChecksum, actualChecksum, ErrChecksumMismatch)
-	}
-
-	// Check if content checksum matches
-	if actualChecksum != expectedChecksum {
-		return fmt.Errorf("content checksum mismatch for %s: expected %s, got %s: %w", relPath, expectedChecksum, actualChecksum, ErrChecksumMismatch)
-	}
-
-	// Checksums match: do nothing
-	return nil
 }
