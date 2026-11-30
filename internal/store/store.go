@@ -15,7 +15,7 @@ import (
 func NewStore(cfg *config.Config) (rag.Store, error) {
 	storeType := cfg.String("rag.store.type")
 	if storeType == "" {
-		storeType = "qdrant"
+		storeType = "chromem"
 	}
 
 	switch storeType {
