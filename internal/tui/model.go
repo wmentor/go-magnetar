@@ -33,6 +33,10 @@ type Agent interface {
 	HandleCommand(line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)
 }
 
+// maxBlocks is the maximum number of blocks to keep in memory.
+// When this limit is reached, the oldest blocks are removed.
+const maxBlocks = 10000
+
 // Options configures the TUI.
 type Options struct {
 	Config    *config.Config
@@ -411,8 +415,20 @@ func (m *model) maxPickerRows() int {
 }
 
 // appendBlock adds a block and refreshes the viewport.
+// If the number of blocks exceeds maxBlocks, the oldest blocks are removed.
 func (m *model) appendBlock(b block) {
 	m.blocks = append(m.blocks, b)
+
+	// Remove oldest blocks if limit is exceeded
+	if len(m.blocks) > maxBlocks {
+		excess := len(m.blocks) - maxBlocks
+		m.blocks = m.blocks[excess:]
+		// Also trim rendered cache to match
+		if len(m.rendered) > maxBlocks {
+			m.rendered = m.rendered[excess:]
+		}
+	}
+
 	m.refreshViewport()
 }
 

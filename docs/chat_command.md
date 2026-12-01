@@ -158,6 +158,8 @@ You can also use `clear` without the slash prefix, or press `Ctrl+L` to achieve 
 
 **Note:** The command only clears the visual display. The conversation history, indexed documents, and all other state remain intact.
 
+**Memory Management:** The TUI automatically limits the transcript to the last 10,000 blocks to prevent memory issues during long sessions. When this limit is reached, the oldest blocks are automatically removed. Use `/clear` to manually clear the transcript at any time.
+
 ## /fetch Command
 
 Fetch content from a URL, optionally save to file:
