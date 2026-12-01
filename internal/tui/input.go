@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -202,7 +203,7 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// handleMouse processes mouse events for viewport scrolling.
+// handleMouse processes mouse events for viewport scrolling and text selection.
 func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd { //nolint:unparam // it's ok.
 	// Handle mouse wheel for scrolling the viewport.
 	switch msg.Button {
@@ -211,6 +212,44 @@ func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd { //nolint:unparam // it
 	case tea.MouseButtonWheelDown:
 		m.viewport.SetYOffset(m.viewport.YOffset + 3)
 	}
+
+	// Handle text selection with left mouse button
+	switch msg.Action {
+	case tea.MouseActionPress:
+		if msg.Button == tea.MouseButtonLeft {
+			m.selecting = true
+			m.selStart = struct{ x, y int }{x: msg.X, y: msg.Y}
+			m.selEnd = m.selStart
+			m.refreshViewport()
+		}
+
+	case tea.MouseActionMotion:
+		if m.selecting {
+			m.selEnd = struct{ x, y int }{x: msg.X, y: msg.Y}
+			m.refreshViewport()
+		}
+
+	case tea.MouseActionRelease:
+		if msg.Button == tea.MouseButtonLeft && m.selecting {
+			m.selecting = false
+			m.selEnd = struct{ x, y int }{x: msg.X, y: msg.Y}
+			// Copy selected text to clipboard
+			if text := m.getSelectedText(); strings.TrimSpace(text) != "" {
+				if err := clipboard.WriteAll(text); err != nil {
+					// Silently ignore clipboard errors
+					_ = err
+				} else {
+					// Show notification that text was copied
+					m.appendBlock(noticeBlock{text: styOK.Render("✓ Copied to clipboard")})
+				}
+			}
+			// Reset selection after copying
+			m.selStart = struct{ x, y int }{x: 0, y: 0}
+			m.selEnd = struct{ x, y int }{x: 0, y: 0}
+			m.refreshViewport()
+		}
+	}
+
 	return nil
 }
 

@@ -324,6 +324,46 @@ If the index is not a non-negative integer, the command prints its usage. If no 
 Nothing to copy: no response found at index 5
 ```
 
+## Mouse Text Selection
+
+In the interactive TUI mode, you can select text with the mouse and copy it to the clipboard:
+
+1. **Click and drag** with the left mouse button to select text in the transcript area
+2. **Real-time visual highlighting** - the selected text is highlighted in purple **immediately as you drag**
+3. **Release the mouse button** to automatically copy the selected text to the clipboard
+4. **Confirmation message** - a green "✓ Copied to clipboard" notification appears
+5. **Selection disappears** - the purple highlighting is removed after copying
+6. The selected text is copied as plain text (without formatting or colors)
+
+**Features:**
+- Works with single-line and multi-line selections
+- Supports selecting in any direction (left-to-right, right-to-left, top-to-bottom, bottom-to-top)
+- **Real-time visual feedback** - highlighting updates instantly as you move the mouse
+- Automatic confirmation message after successful copy
+- Compatible with scroll wheel navigation
+
+**Example:**
+```
+> What is Go?
+Go is a statically typed, compiled programming language...
+
+# Start selecting with mouse → purple highlighting appears immediately
+# Continue dragging → highlighting updates in real-time
+# Release mouse → text copied to clipboard
+# Green notification: "✓ Copied to clipboard"
+# Highlighting disappears
+# Paste anywhere with Ctrl+V (or Cmd+V on macOS)
+```
+
+**Notes:**
+- Mouse selection only works in the transcript (output) area
+- The purple highlighting provides instant visual feedback during selection
+- The green confirmation message confirms successful copying
+- If the selected text is empty or contains only whitespace, nothing is copied and no notification is shown
+- If clipboard is unavailable, the selection still works but copying may fail silently
+- Selection coordinates are adjusted for viewport scrolling
+- Selection is cleared after copying to avoid visual clutter
+
 ## /revert Command
 
 **/revert — the time machine for your conversation**
