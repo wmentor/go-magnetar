@@ -32,12 +32,12 @@ func (a *Archive) List(filename string) ([]archive.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer closeFn()
+	defer func() { _ = closeFn() }()
 
 	var files []archive.FileInfo
 	for {
 		hdr, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
@@ -72,11 +72,11 @@ func readTarEntry(archivePath, target string, caseInsensitive bool) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	defer closeFn()
+	defer func() { _ = closeFn() }()
 
 	for {
 		hdr, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
