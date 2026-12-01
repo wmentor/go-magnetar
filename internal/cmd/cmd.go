@@ -30,6 +30,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/template"
 	"github.com/wmentor/go-magnetar/internal/terminal"
 	"github.com/wmentor/go-magnetar/internal/tools"
+	"github.com/wmentor/go-magnetar/internal/tui"
 )
 
 type Globals struct {
@@ -240,7 +241,15 @@ func Execute() error {
 		return nil
 	}
 
-	return agent.Run(state, root.Skill)
+	// Run modern TUI
+	adapter := tui.NewChatAgentAdapter(agent, state)
+	return tui.Run(tui.Options{
+		Config:    cfg,
+		State:     state,
+		Cwd:       workDir,
+		Agent:     adapter,
+		SkillName: root.Skill,
+	})
 }
 
 func readFileInput(filename string, stdin io.Reader) ([]byte, error) {

@@ -1,0 +1,547 @@
+package tui
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/glamour"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/wmentor/go-magnetar/internal/config"
+	hstore "github.com/wmentor/go-magnetar/internal/history"
+	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/shell"
+	"github.com/wmentor/go-magnetar/internal/version"
+)
+
+// Agent is the interface the TUI needs from the chat agent.
+type Agent interface {
+	// Ask sends user input and returns the answer.
+	Ask(state *plugin.State, input string) (string, error)
+	// HandleCommand processes a slash command.
+	HandleCommand(line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)
+}
+
+// Options configures the TUI.
+type Options struct {
+	Config    *config.Config
+	State     *plugin.State
+	Cwd       string
+	Agent     Agent
+	SkillName string
+}
+
+// model is the main bubbletea model for the TUI.
+type model struct {
+	cfg     *config.Config
+	state   *plugin.State
+	agent   Agent
+	version string
+	cwd     string
+
+	width, height int
+
+	viewport         viewport.Model
+	input            textarea.Model
+	spin             spinner.Model
+	picker           commandPicker
+	completionPicker completionPicker
+	history          *hstore.Storage
+	pluginsPanel     *pluginsPanel
+
+	// lastInputHeight tracks textarea height for layout updates.
+	lastInputHeight int
+
+	blocks []block
+	md     *glamour.TermRenderer
+	// mdWidth is the wrap width m.md was built for.
+	mdWidth int
+	// rendered caches each block's output, index-aligned with blocks.
+	rendered      []string
+	renderedWidth int
+
+	busy      bool
+	busySince time.Time
+	spinning  bool
+
+	quitting bool
+
+	// skillName is applied on first input if non-empty.
+	skillName string
+}
+
+// statusSpinner is the spinner animation used during busy states.
+var statusSpinner = spinner.Spinner{
+	Frames: []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
+	FPS:    time.Second / 10,
+}
+
+const defaultPlaceholder = "Ask anything…   ↩ send   / for commands"
+
+// inputMaxRows caps how tall the input grows.
+const inputMaxRows = 8
+
+// transcriptProgressGapHeight reserves breathing room between scrollable
+// output and the fixed status area below it.
+const transcriptProgressGapHeight = 1
+
+const minimumTranscriptHeight = 1
+
+// Run starts the TUI. It returns when the user quits.
+func Run(opts Options) error {
+	m, err := newModel(opts)
+	if err != nil {
+		return err
+	}
+
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	_, err = p.Run()
+	return err
+}
+
+func newModel(opts Options) (*model, error) {
+	// Detect dark/light background once before entering raw mode.
+	styleName := "dark"
+	if !hasDarkBackground() {
+		styleName = "light"
+	}
+
+	md, err := glamour.NewTermRenderer(
+		glamour.WithStandardStyle(styleName),
+		glamour.WithWordWrap(0),
+	)
+	if err != nil {
+		md = nil
+	}
+
+	ta := textarea.New()
+	ta.Placeholder = defaultPlaceholder
+	ta.Prompt = "› "
+	ta.CharLimit = 0
+	ta.SetHeight(1)
+	ta.ShowLineNumbers = false
+	ta.Focus()
+
+	vp := viewport.New(80, 20)
+	vp.Width = 80
+	vp.Height = 20
+
+	sp := spinner.New()
+	sp.Spinner = statusSpinner
+	sp.Style = lipgloss.NewStyle().Foreground(colDotThinking)
+
+	absCWD := opts.Cwd
+	if absCWD == "" {
+		absCWD, _ = os.Getwd()
+	}
+	cwd := absCWD
+	if home, err := os.UserHomeDir(); err == nil {
+		if rel, err := filepath.Rel(home, cwd); err == nil && !strings.HasPrefix(rel, "..") {
+			cwd = "~/" + rel
+		}
+	}
+
+	versionStr := version.GetVersion()
+
+	modelTag := opts.Config.ProfileParamString("llm.model")
+
+	// Initialize history storage
+	home, _ := os.UserHomeDir()
+	historyFile := filepath.Join(home, ".go-magnetar-history.json")
+	history := hstore.New(historyFile, 200)
+
+	m := &model{
+		cfg:          opts.Config,
+		state:        opts.State,
+		agent:        opts.Agent,
+		version:      versionStr,
+		cwd:          cwd,
+		viewport:     vp,
+		input:        ta,
+		spin:         sp,
+		picker:       commandPicker{},
+		history:      history,
+		md:           md,
+		skillName:    opts.SkillName,
+		pluginsPanel: newPluginsPanel(opts.Config),
+	}
+
+	// Welcome banner.
+	m.blocks = append(m.blocks, splashBlock{
+		version:  versionStr,
+		isStable: version.IsStable(versionStr),
+		model:    modelTag,
+		cwd:      cwd,
+	})
+
+	return m, nil
+}
+
+// hasDarkBackground attempts to detect whether the terminal has a dark background.
+func hasDarkBackground() bool {
+	// Simple heuristic: check COLORFGBG or default to dark.
+	colorfgbg := os.Getenv("COLORFGBG")
+	if strings.Contains(colorfgbg, ";0") || strings.Contains(colorfgbg, ";1") || strings.Contains(colorfgbg, ";2") || strings.Contains(colorfgbg, ";3") || strings.Contains(colorfgbg, ";4") {
+		return true
+	}
+	// Default to dark.
+	return true
+}
+
+// Init starts nothing: the spinner ticks only while a turn is running.
+func (m *model) Init() tea.Cmd {
+	return nil
+}
+
+// sendResultMsg is sent when an agent turn completes.
+type sendResultMsg struct {
+	answer        string
+	err           error
+	isShellOutput bool
+}
+
+// Update handles messages.
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmds []tea.Cmd
+	wasBusy := m.busy
+
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		m.layout()
+		m.refreshViewport()
+
+	case tea.KeyMsg:
+		cmds = append(cmds, m.handleKey(msg)...)
+
+	case tea.MouseMsg:
+		cmds = append(cmds, m.handleMouse(msg)...)
+
+	case sendResultMsg:
+		elapsed := time.Since(m.busySince)
+		m.busy = false
+		if msg.err != nil {
+			m.appendBlock(errorBlock{err: msg.err})
+		} else {
+			if msg.answer != "" {
+				m.state.ResponseStore.Push(msg.answer)
+				if msg.isShellOutput {
+					m.appendBlock(shellOutputBlock{text: msg.answer})
+				} else {
+					m.appendBlock(textBlock{text: msg.answer})
+				}
+			}
+			// Always show completion time for commands
+			m.appendBlock(resultSummaryBlock{
+				label:   "Done",
+				elapsed: elapsed,
+			})
+		}
+		m.layout()
+
+	case spinner.TickMsg:
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(msg)
+		if m.busy {
+			cmds = append(cmds, cmd)
+		} else {
+			m.spinning = false
+		}
+	}
+
+	// Start spinner when becoming busy.
+	if m.busy && !wasBusy && !m.spinning {
+		m.spinning = true
+		cmds = append(cmds, m.spin.Tick)
+	}
+
+	return m, tea.Batch(cmds...)
+}
+
+// View renders the TUI.
+func (m *model) View() string {
+	if m.quitting {
+		return ""
+	}
+	if m.width == 0 {
+		return "loading…"
+	}
+
+	status := m.statusLine()
+	footer := m.footerLine()
+	picker := m.pickerView()
+	completionPicker := m.completionPickerView()
+
+	bottom := styInputBar.Width(m.width).Render(m.input.View())
+
+	// Render plugins panel
+	pluginsWidth := m.pluginsWidth()
+	pluginsHeight := m.viewport.Height
+	pluginsView := m.pluginsPanel.render(pluginsWidth, pluginsHeight)
+
+	// Create main content area (left column)
+	mainContent := m.viewport.View()
+
+	// Join left and right columns with 2 spaces separator
+	columns := lipgloss.JoinHorizontal(
+		lipgloss.Top,
+		mainContent,
+		"  ",
+		pluginsView,
+	)
+
+	parts := []string{columns, "", status, "", bottom}
+	if picker != "" {
+		parts = append(parts, picker)
+	}
+	if completionPicker != "" {
+		parts = append(parts, completionPicker)
+	}
+	parts = append(parts, "", footer)
+
+	return strings.Join(parts, "\n")
+}
+
+// layout recalculates component sizes based on current dimensions.
+func (m *model) layout() {
+	followOutput := m.viewport.AtBottom()
+	previousOffset := m.viewport.YOffset
+
+	vpH := max(m.height-m.fixedChromeHeight(), minimumTranscriptHeight)
+
+	// Calculate widths for left and right columns
+	pluginsWidth := m.pluginsWidth()
+	mainWidth := m.width - pluginsWidth - 1 // -1 for separator
+
+	m.viewport.Width = mainWidth
+	m.viewport.Height = vpH
+
+	if followOutput {
+		m.viewport.GotoBottom()
+	} else {
+		m.viewport.SetYOffset(previousOffset)
+	}
+
+	m.input.SetWidth(m.width - 2)
+
+	if m.md != nil && m.mdWidth != mainWidth-2 {
+		if r, err := glamour.NewTermRenderer(
+			glamour.WithStandardStyle("dark"),
+			glamour.WithWordWrap(mainWidth-2),
+		); err == nil {
+			m.md = r
+			m.mdWidth = mainWidth - 2
+		}
+	}
+}
+
+// pluginsWidth returns the width of the plugins panel.
+func (m *model) pluginsWidth() int {
+	// Fixed width for plugins panel, or 20% of screen width, whichever is larger
+	minWidth := 25
+	percentWidth := m.width / 5
+	if percentWidth > minWidth {
+		return percentWidth
+	}
+	return minWidth
+}
+
+func (m *model) statusLineHeight() int {
+	return 1
+}
+
+func (m *model) fixedChromeHeight() int {
+	return m.baseChromeHeight() + m.pickerHeight() + m.completionPickerHeight()
+}
+
+func (m *model) baseChromeHeight() int {
+	inputHeight := m.input.Height() + 2 // textarea body + top/bottom padding
+	return inputHeight + transcriptProgressGapHeight + 3 + m.statusLineHeight()
+}
+
+func (m *model) pickerHeight() int {
+	return lipgloss.Height(m.pickerView())
+}
+
+func (m *model) maxPickerRows() int {
+	return max(m.height-m.baseChromeHeight()-minimumTranscriptHeight, 0)
+}
+
+// appendBlock adds a block and refreshes the viewport.
+func (m *model) appendBlock(b block) {
+	m.blocks = append(m.blocks, b)
+	m.refreshViewport()
+}
+
+// refreshViewport re-renders all blocks into the viewport.
+func (m *model) refreshViewport() {
+	if m.width == 0 {
+		return
+	}
+	followOutput := m.viewport.AtBottom()
+	previousOffset := m.viewport.YOffset
+
+	mainWidth := m.viewport.Width
+
+	if m.renderedWidth != mainWidth {
+		m.rendered = m.rendered[:0]
+		m.renderedWidth = mainWidth
+	}
+	if len(m.rendered) > len(m.blocks) {
+		m.rendered = m.rendered[:len(m.blocks)]
+	}
+
+	var sb strings.Builder
+	for i, b := range m.blocks {
+		if i > 0 {
+			sb.WriteString("\n")
+		}
+		if i < len(m.rendered) {
+			sb.WriteString(m.rendered[i])
+		} else {
+			out := b.render(mainWidth, m.md)
+			if i < len(m.rendered) {
+				m.rendered[i] = out
+			} else {
+				m.rendered = append(m.rendered, out)
+			}
+			sb.WriteString(out)
+		}
+	}
+	m.viewport.SetContent(sb.String())
+
+	if followOutput {
+		m.viewport.GotoBottom()
+	} else {
+		m.viewport.SetYOffset(previousOffset)
+	}
+}
+
+// statusLine renders the status bar.
+func (m *model) statusLine() string {
+	if !m.busy {
+		dot := lipgloss.NewStyle().Foreground(colDotReady).Render("●")
+		return truncate(" "+dot+" "+styMuted.Render("ready"), max(m.width, 1))
+	}
+
+	elapsed := time.Since(m.busySince)
+	hint := "esc interrupt"
+	activity := "Processing request"
+	prefix := " " + m.spin.View() + " "
+	timing := " · " + formatElapsedCompact(elapsed)
+	suffix := timing + "   " + hint
+	line := prefix + styLabel.Render(activity) + styDim.Render(suffix)
+	return truncate(line, max(m.width, 1))
+}
+
+func formatElapsedCompact(d time.Duration) string {
+	seconds := int(d.Seconds())
+	if seconds < 60 {
+		return fmt.Sprintf("%ds", seconds)
+	}
+	return fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
+}
+
+// footerLine renders the footer with cwd and model info.
+func (m *model) footerLine() string {
+	left := m.cwd
+	right := m.cfg.ProfileParamString("llm.model")
+	line := left
+	if right != "" {
+		gap := m.width - lipgloss.Width(left) - lipgloss.Width(right)
+		if gap > 0 {
+			line += strings.Repeat(" ", gap) + right
+		} else {
+			line += "  " + right
+		}
+	}
+	return styFooter.Render(truncate(line, max(m.width, 1)))
+}
+
+// syncInputHeight re-runs layout when textarea height changes.
+func (m *model) syncInputHeight() {
+	if m.input.Height() != m.lastInputHeight {
+		m.lastInputHeight = m.input.Height()
+		m.layout()
+	}
+}
+
+// resetInput clears the input field.
+func (m *model) resetInput() {
+	m.input.Reset()
+	m.hidePicker()
+	m.layout()
+	m.syncInputHeight()
+}
+
+// startSend begins an agent turn.
+func (m *model) startSend(text string) tea.Cmd {
+	return func() tea.Msg {
+		answer, err := m.agent.Ask(m.state, text)
+		return sendResultMsg{answer: answer, err: err}
+	}
+}
+
+// handleCommand processes a slash command.
+func (m *model) handleCommand(line string) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := m.agent.HandleCommand(line, plugin.ChatCommands(), m.state)
+		if err != nil {
+			return sendResultMsg{err: err}
+		}
+		if resp != nil && resp.Stdout != "" {
+			return sendResultMsg{answer: resp.Stdout}
+		}
+		return sendResultMsg{}
+	}
+}
+
+// isShellCommand checks if the given command name is a valid shell command.
+func (m *model) isShellCommand(name string) bool {
+	if _, err := exec.LookPath(name); err != nil {
+		return false
+	}
+	return true
+}
+
+// handleShellCommand executes a shell command and returns the result.
+func (m *model) handleShellCommand(line string) tea.Cmd {
+	return func() tea.Msg {
+		if !shell.CheckCommand(line) {
+			return sendResultMsg{err: fmt.Errorf("command not allowed: %s", line)}
+		}
+
+		cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", line)
+		buffer := bytes.NewBuffer(nil)
+
+		// Capture both stdout and stderr in buffer only (no direct terminal output)
+		cmd.Stdout = buffer
+		cmd.Stderr = buffer
+
+		err := cmd.Run()
+		if err != nil {
+			if exitErr := (*exec.ExitError)(nil); errors.As(err, &exitErr) {
+				fmt.Fprintf(buffer, "\n[Exit code: %d]\n", exitErr.ExitCode())
+			} else {
+				fmt.Fprintf(buffer, "\n[Error: %v]\n", err)
+			}
+		}
+
+		result := buffer.String()
+		m.state.ResponseStore.Push(result)
+
+		return sendResultMsg{answer: result, isShellOutput: true}
+	}
+}

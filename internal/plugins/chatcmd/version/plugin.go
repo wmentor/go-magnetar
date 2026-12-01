@@ -3,18 +3,16 @@ package versionplugin
 import (
 	"context"
 	"fmt"
-	"regexp"
-	"runtime/debug"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/version"
 )
 
 func init() {
 	plugin.Register("chatcmd.version", &Plugin{})
 }
 
-var (
-	template = `✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦
+var template = `✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦
 
                            🌌  GO-MAGNETAR  🌌
 
@@ -33,9 +31,6 @@ var (
 
 `
 
-	reStable = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
-)
-
 // Plugin registers the /version chat command.
 type Plugin struct{}
 
@@ -52,15 +47,12 @@ func (p *Plugin) Init(st *plugin.State, hub plugin.Hub) error {
 }
 
 func PrintVersion(model string) {
-	version := "devel"
-	if info, ok := debug.ReadBuildInfo(); ok {
-		version = info.Main.Version
-	}
+	versionStr := version.GetVersion()
 
 	stable := "Stable"
-	if !reStable.MatchString(version) {
+	if !version.IsStable(versionStr) {
 		stable = "Unstable"
 	}
 
-	fmt.Printf(template, version, model, stable)
+	fmt.Printf(template, versionStr, model, stable)
 }
