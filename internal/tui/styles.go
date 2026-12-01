@@ -11,6 +11,7 @@ var (
 	colOK     = lipgloss.Color("10")  // Green for success
 	colWarn   = lipgloss.Color("173") // Copper for warnings
 	colErr    = lipgloss.Color("167") // Red for errors
+	colSelect = lipgloss.Color("62")  // Purple for selection background
 
 	// Status dot colors.
 	colDotReady    = lipgloss.Color("42")  // Green - idle
@@ -67,4 +68,9 @@ var (
 
 	styFooter = lipgloss.NewStyle().
 			Foreground(colMuted)
+
+	// Selection highlight style.
+	stySelect = lipgloss.NewStyle().
+			Background(colSelect).
+			Foreground(lipgloss.Color("230"))
 )

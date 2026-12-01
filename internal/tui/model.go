@@ -75,6 +75,11 @@ type model struct {
 	busySince time.Time
 	spinning  bool
 
+	// Selection state for mouse text selection
+	selecting bool
+	selStart  struct{ x, y int }
+	selEnd    struct{ x, y int }
+
 	quitting bool
 
 	// skillName is applied on first input if non-empty.
@@ -445,13 +450,133 @@ func (m *model) refreshViewport() {
 			sb.WriteString(out)
 		}
 	}
-	m.viewport.SetContent(sb.String())
+
+	content := sb.String()
+
+	// Apply selection highlighting only during active selection
+	if m.selecting {
+		content = m.applySelectionHighlight(content)
+	}
+
+	m.viewport.SetContent(content)
 
 	if followOutput {
 		m.viewport.GotoBottom()
 	} else {
 		m.viewport.SetYOffset(previousOffset)
 	}
+}
+
+// hasSelection returns true if there's an active text selection.
+func (m *model) hasSelection() bool { //nolint:unused // skip.
+	return m.selStart.x != m.selEnd.x || m.selStart.y != m.selEnd.y
+}
+
+// applySelectionHighlight applies visual highlighting to the selected text.
+func (m *model) applySelectionHighlight(content string) string {
+	// Normalize coordinates
+	startX, startY := m.selStart.x, m.selStart.y
+	endX, endY := m.selEnd.x, m.selEnd.y
+
+	if startY > endY || (startY == endY && startX > endX) {
+		startX, startY, endX, endY = endX, endY, startX, startY
+	}
+
+	// Adjust for viewport scroll offset
+	viewportOffset := m.viewport.YOffset
+	startY -= viewportOffset
+	endY -= viewportOffset
+
+	// If selection is completely outside viewport, return content as-is
+	if endY < 0 || startY >= strings.Count(content, "\n")+1 {
+		return content
+	}
+
+	// Clamp to viewport bounds
+	if startY < 0 {
+		startY = 0
+		startX = 0
+	}
+
+	// Split content into lines (preserving ANSI codes)
+	lines := strings.Split(content, "\n")
+
+	var result strings.Builder
+	for y, line := range lines {
+		if y > 0 {
+			result.WriteString("\n")
+		}
+
+		// Check if this line is in the selection
+		if y < startY || y > endY {
+			// Not in selection
+			result.WriteString(line)
+			continue
+		}
+
+		// This line is (at least partially) in selection
+		// We need to apply highlighting while preserving ANSI codes
+		result.WriteString(applyLineHighlight(line, startX, endX, y == startY, y == endY, stySelect))
+	}
+
+	return result.String()
+}
+
+// applyLineHighlight applies highlighting to a single line while preserving ANSI codes.
+func applyLineHighlight(line string, startX, endX int, isFirstLine, isLastLine bool, style lipgloss.Style) string {
+	// Parse the line to extract characters and their positions
+	// We need to handle ANSI codes properly
+
+	// Strip ANSI codes for character counting
+	plainText := stripANSI(line)
+	runes := []rune(plainText)
+
+	if len(runes) == 0 {
+		return line
+	}
+
+	// Determine selection range for this line
+	selStart := 0
+	selEnd := len(runes) - 1
+
+	if isFirstLine {
+		selStart = startX
+	}
+	if isLastLine {
+		selEnd = endX
+	}
+
+	if selStart > len(runes)-1 {
+		return line
+	}
+	if selEnd > len(runes)-1 {
+		selEnd = len(runes) - 1
+	}
+	if selStart > selEnd {
+		return line
+	}
+
+	// Build highlighted version
+	// Split into three parts: before selection, selection, after selection
+	var result strings.Builder
+
+	// Before selection
+	if selStart > 0 {
+		before := string(runes[:selStart])
+		result.WriteString(before)
+	}
+
+	// Selection (highlighted)
+	selected := string(runes[selStart : selEnd+1])
+	result.WriteString(style.Render(selected))
+
+	// After selection
+	if selEnd < len(runes)-1 {
+		after := string(runes[selEnd+1:])
+		result.WriteString(after)
+	}
+
+	return result.String()
 }
 
 // statusLine renders the status bar.
@@ -477,6 +602,91 @@ func formatElapsedCompact(d time.Duration) string {
 		return fmt.Sprintf("%ds", seconds)
 	}
 	return fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
+}
+
+// getSelectedText extracts the selected text from the viewport.
+// It returns the plain text (without ANSI codes) from the selection.
+func (m *model) getSelectedText() string {
+	// Normalize coordinates (ensure start is before end)
+	startX, startY := m.selStart.x, m.selStart.y
+	endX, endY := m.selEnd.x, m.selEnd.y
+
+	if startY > endY || (startY == endY && startX > endX) {
+		startX, startY, endX, endY = endX, endY, startX, startY
+	}
+
+	// Get viewport content (with ANSI codes)
+	content := m.viewport.View()
+	if content == "" {
+		return ""
+	}
+
+	// Split into lines
+	lines := strings.Split(content, "\n")
+
+	// Extract plain text from each line (remove ANSI codes)
+	plainLines := make([]string, len(lines))
+	for i, line := range lines {
+		plainLines[i] = stripANSI(line)
+	}
+
+	// Extract selected text
+	var result strings.Builder
+	for y := startY; y <= endY && y < len(plainLines); y++ {
+		line := plainLines[y]
+		runes := []rune(line)
+
+		if y == startY && y == endY {
+			// Single line selection
+			if startX < len(runes) && endX < len(runes) {
+				result.WriteString(string(runes[startX : endX+1]))
+			} else if startX < len(runes) {
+				result.WriteString(string(runes[startX:]))
+			}
+		} else if y == startY {
+			// First line of multi-line selection
+			if startX < len(runes) {
+				result.WriteString(string(runes[startX:]))
+			}
+			result.WriteString("\n")
+		} else if y == endY {
+			// Last line of multi-line selection
+			if endX < len(runes) {
+				result.WriteString(string(runes[:endX+1]))
+			} else {
+				result.WriteString(line)
+			}
+		} else {
+			// Middle lines
+			result.WriteString(line)
+			result.WriteString("\n")
+		}
+	}
+
+	return result.String()
+}
+
+// stripANSI removes ANSI escape codes from a string.
+func stripANSI(s string) string {
+	// Simple ANSI escape code removal
+	// ANSI codes start with ESC [ and end with a letter
+	var result strings.Builder
+	inEscape := false
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\033' {
+			inEscape = true
+			continue
+		}
+		if inEscape {
+			// Skip until we find a letter (end of escape sequence)
+			if s[i] >= 'A' && s[i] <= 'Z' || s[i] >= 'a' && s[i] <= 'z' {
+				inEscape = false
+			}
+			continue
+		}
+		result.WriteByte(s[i])
+	}
+	return result.String()
 }
 
 // footerLine renders the footer with cwd and model info.
