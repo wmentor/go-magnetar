@@ -446,7 +446,6 @@ func injectRelationships(relsContent []byte, hyperlinks []HyperlinkInfo) []byte 
 
 	// Find the maximum existing rId to avoid conflicts
 	maxRId := 0
-	content := string(relsContent)
 	for i := 1; i <= 20; i++ {
 		if bytes.Contains(relsContent, []byte(fmt.Sprintf(`Id="rId%d"`, i))) {
 			maxRId = i
@@ -474,7 +473,6 @@ func injectRelationships(relsContent []byte, hyperlinks []HyperlinkInfo) []byte 
 	result.WriteString("\n")
 	result.Write(relsContent[idx:])
 
-	_ = content // suppress unused warning
 	return result.Bytes()
 }
 
