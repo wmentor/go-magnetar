@@ -58,10 +58,9 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 
 	tools.IncReadStat()
 
-	ext := strings.ToLower(filepath.Ext(params.Filename))
-
-	arch, err := archive.GetArchive(ext)
+	arch, _, err := archive.GetArchiveForPath(params.Filename)
 	if err != nil {
+		ext := strings.ToLower(filepath.Ext(params.Filename))
 		t.printer.Error("archive_list: unsupported archive format", "ext", ext, "err", err)
 		return nil, errors.Wrap(err, "unsupported archive format")
 	}

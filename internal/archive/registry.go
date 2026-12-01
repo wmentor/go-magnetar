@@ -31,6 +31,24 @@ func GetArchive(extension string) (Archive, error) {
 	return nil, ErrArchiveNotFound
 }
 
+// GetArchiveForPath returns an archive handler and matched extension for the given file path.
+// It prefers longer/compound extensions (e.g. ".tar.gz", ".tar.bz2") over single extensions.
+func GetArchiveForPath(filename string) (Archive, string, error) {
+	lower := strings.ToLower(filename)
+	var bestExt string
+	var bestArch Archive
+	for ext, a := range archives {
+		if strings.HasSuffix(lower, ext) && len(ext) > len(bestExt) {
+			bestExt = ext
+			bestArch = a
+		}
+	}
+	if bestArch != nil {
+		return bestArch, bestExt, nil
+	}
+	return nil, "", ErrArchiveNotFound
+}
+
 // GetArchiveByMIME returns an archive handler for the given MIME type.
 func GetArchiveByMIME(mime string) (Archive, error) {
 	if a, ok := mimeArchives[strings.ToLower(mime)]; ok {
