@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -52,22 +51,23 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 
 	buffer := bytes.NewBuffer(nil)
 
-	sout := io.MultiWriter(os.Stdout, buffer)
-	serr := io.MultiWriter(os.Stderr, buffer)
+	buffer.WriteString("```plain\n")
 
-	cmd.Stdout = sout
-	cmd.Stderr = serr
+	cmd.Stdout = buffer
+	cmd.Stderr = buffer
 
 	err := cmd.Run()
 	if err != nil {
 		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-			fmt.Fprintf(sout, "\n[Exit code: %d]\n", exitErr.ExitCode())
+			fmt.Fprintf(buffer, "\n[Exit code: %d]\n", exitErr.ExitCode())
 		} else {
-			fmt.Fprintf(sout, "\n[Error: %v]\n", err)
+			fmt.Fprintf(buffer, "\n[Error: %v]\n", err)
 		}
 	}
 
+	buffer.WriteString("```\n")
+
 	p.state.ResponseStore.Push(buffer.String())
 
-	return plugin.NopChatCommandResponse, nil
+	return &plugin.ChatCommandResponse{Stdout: buffer.String()}, nil
 }
