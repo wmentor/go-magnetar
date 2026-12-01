@@ -136,6 +136,19 @@ func Execute() error {
 	maskService := mask.NewService(cfg)
 	toolStore := tools.NewStore(maskService)
 
+	// For interactive TUI mode, we'll use a special printer that sends messages to the TUI
+	// For non-interactive modes, use the standard printer
+	isInteractive := root.File == "" && !isPipe && prompt.Len() == 0 && !root.MCP && !root.Server
+
+	var currentPrinter printer.Printer
+	if isInteractive {
+		// Create TUI printer without program yet (will be set later in tui.Run)
+		currentPrinter = tui.NewTUIPrinter(nil, printer.GetDefault(), cfg.Bool("verbose"))
+		printer.SetDefault(currentPrinter)
+	} else {
+		currentPrinter = printer.GetDefault()
+	}
+
 	state := &plugin.State{
 		Config:           cfg,
 		ReadOnly:         root.ReadOnly,
@@ -144,7 +157,7 @@ func Execute() error {
 		ResponseStore:    responseStore,
 		ToolStore:        toolStore,
 		RequesterFactory: requester.NewFactory(cfg),
-		Printer:          printer.GetDefault(),
+		Printer:          currentPrinter,
 		AgentStore:       agentStore,
 		MaskService:      maskService,
 		Root:             rootFS,
