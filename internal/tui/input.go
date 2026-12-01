@@ -114,6 +114,14 @@ func (m *model) handleEnter() []tea.Cmd {
 			m.quitting = true
 			return []tea.Cmd{tea.Quit}
 		}
+		// Check for clear command
+		if cmd == "clear" {
+			m.blocks = nil
+			m.rendered = nil
+			m.refreshViewport()
+			m.resetInput()
+			return nil
+		}
 		// Display the command in transcript
 		m.appendBlock(slashCommandBlock{text: text})
 		m.resetInput()
@@ -127,6 +135,15 @@ func (m *model) handleEnter() []tea.Cmd {
 	if trimLine == "exit" || trimLine == "quit" {
 		m.quitting = true
 		return []tea.Cmd{tea.Quit}
+	}
+
+	// Check for clear command without slash
+	if trimLine == "clear" {
+		m.blocks = nil
+		m.rendered = nil
+		m.refreshViewport()
+		m.resetInput()
+		return nil
 	}
 
 	// Check if this is a shell command.

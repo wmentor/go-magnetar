@@ -207,6 +207,7 @@ type sendResultMsg struct {
 	answer        string
 	err           error
 	isShellOutput bool
+	clear         bool
 }
 
 // Update handles messages.
@@ -230,6 +231,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sendResultMsg:
 		elapsed := time.Since(m.busySince)
 		m.busy = false
+		if msg.clear {
+			m.blocks = nil
+			m.rendered = nil
+			m.refreshViewport()
+		}
 		if msg.err != nil {
 			m.appendBlock(errorBlock{err: msg.err})
 		} else {
@@ -499,8 +505,8 @@ func (m *model) handleCommand(line string) tea.Cmd {
 		if err != nil {
 			return sendResultMsg{err: err}
 		}
-		if resp != nil && resp.Stdout != "" {
-			return sendResultMsg{answer: resp.Stdout}
+		if resp != nil {
+			return sendResultMsg{answer: resp.Stdout, clear: resp.Clear}
 		}
 		return sendResultMsg{}
 	}

@@ -11,6 +11,7 @@ import (
 	_ "github.com/wmentor/go-magnetar/internal/plugins/agent"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/archive"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/agent"
+	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/clear"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/compact"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/copy"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/edit"
