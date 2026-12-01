@@ -73,6 +73,36 @@ func (b noticeBlock) render(width int, _ *glamour.TermRenderer) string {
 	return styMuted.Render("· " + indentContinuation(wrapText(b.text, width-2)))
 }
 
+// toolCallBlock renders a tool invocation message.
+type toolCallBlock struct {
+	message string
+	params  []any
+}
+
+func (b toolCallBlock) render(width int, _ *glamour.TermRenderer) string {
+	var sb strings.Builder
+
+	// Arrow prefix
+	sb.WriteString("→ ")
+
+	// Message
+	sb.WriteString(b.message)
+
+	// Parameters as key-value pairs
+	if len(b.params) >= 2 {
+		for i := 0; i < len(b.params)-1; i += 2 {
+			key := fmt.Sprintf("%v", b.params[i])
+			value := fmt.Sprintf("%v", b.params[i+1])
+			sb.WriteString(" ")
+			sb.WriteString(key)
+			sb.WriteString("=")
+			sb.WriteString(value)
+		}
+	}
+
+	return styMuted.Render(sb.String())
+}
+
 // errorBlock renders an error message.
 type errorBlock struct{ err error }
 
@@ -195,4 +225,25 @@ func padRight(s string, n int) string {
 		return s
 	}
 	return s + strings.Repeat(" ", n-w)
+}
+
+// formatInfoMessage formats a message with key-value parameters.
+func formatInfoMessage(message string, params []any) string {
+	if len(params) < 2 {
+		return message
+	}
+
+	var sb strings.Builder
+	sb.WriteString(message)
+
+	for i := 0; i < len(params)-1; i += 2 {
+		key := fmt.Sprintf("%v", params[i])
+		value := fmt.Sprintf("%v", params[i+1])
+		sb.WriteString(" ")
+		sb.WriteString(key)
+		sb.WriteString("=")
+		sb.WriteString(value)
+	}
+
+	return sb.String()
 }

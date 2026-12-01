@@ -84,8 +84,6 @@ func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService 
 
 	if name, content, ok := loadProjectContext(root); ok {
 		systemContent = systemContent + "\n\n# Project context (from " + name + ")\n\n" + string(content)
-		printer.ToolCall(printer.IconDone, name+" has been loaded")
-		printer.ToolEmptyLine()
 	}
 
 	messages := []openai.ChatCompletionMessage{

@@ -122,6 +122,8 @@ func (m *model) handleEnter() []tea.Cmd {
 			m.resetInput()
 			return nil
 		}
+		// Save to history
+		m.history.Add(text)
 		// Display the command in transcript
 		m.appendBlock(slashCommandBlock{text: text})
 		m.resetInput()

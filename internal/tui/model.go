@@ -97,12 +97,21 @@ const minimumTranscriptHeight = 1
 
 // Run starts the TUI. It returns when the user quits.
 func Run(opts Options) error {
+	// The TUI printer should already be set in opts.State.Printer by cmd.go
+	// We just need to set the program so it can send messages
+
 	m, err := newModel(opts)
 	if err != nil {
 		return err
 	}
 
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
+
+	// Set the program in the printer so it can send messages
+	if tuiPrinter, ok := opts.State.Printer.(*tuiPrinter); ok {
+		tuiPrinter.setProgram(p)
+	}
+
 	_, err = p.Run()
 	return err
 }
@@ -263,6 +272,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.spinning = false
 		}
+
+	case toolCallMsg:
+		m.appendBlock(&toolCallBlock{
+			message: msg.message,
+			params:  msg.params,
+		})
+
+	case infoMsg:
+		m.appendBlock(noticeBlock{text: formatInfoMessage(msg.message, msg.params)})
+
+	case errorMsg:
+		m.appendBlock(errorBlock{err: fmt.Errorf("%s", formatInfoMessage(msg.message, msg.params))})
 	}
 
 	// Start spinner when becoming busy.
