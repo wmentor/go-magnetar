@@ -1,11 +1,8 @@
 package readplugin
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -23,7 +20,7 @@ const (
 	timeout = time.Second * 30
 )
 
-var fromTest = false
+var fromTest = false //nolint:unused // used in tests.
 
 type Plugin struct {
 	state *plugin.State
@@ -71,34 +68,6 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 		return &plugin.ChatCommandResponse{Stdout: "Error: unexpected response type from file_read tool\n"}, nil
 	}
 
-	var result string
-
-	if p.checkLess() {
-		// Use less for interactive viewing
-		stdin := bytes.NewBuffer(nil)
-		stdin.WriteString(text)
-
-		cmd := exec.CommandContext(ctx, "less")
-		cmd.Stdin = stdin
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-
-		if err := cmd.Run(); err != nil {
-			result = fmt.Sprintf("Error running less: %v\n%s", err, text)
-		}
-		p.state.Printer.EmptyLine()
-	} else {
-		// Collect output for test mode
-		result = text
-	}
-
-	return &plugin.ChatCommandResponse{Stdout: result}, nil
-}
-
-func (p *Plugin) checkLess() bool {
-	if fromTest {
-		return false
-	}
-	_, err := exec.LookPath("less")
-	return err == nil
+	p.state.ResponseStore.Push(text)
+	return &plugin.ChatCommandResponse{Stdout: text}, nil
 }
