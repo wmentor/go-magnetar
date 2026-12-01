@@ -227,6 +227,7 @@ type sendResultMsg struct {
 	err           error
 	isShellOutput bool
 	clear         bool
+	content       string // Content to send to the agent
 }
 
 // Update handles messages.
@@ -273,6 +274,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			})
 		}
 		m.layout()
+
+		// If there's content to send to the agent, do it now
+		if msg.content != "" {
+			m.busy = true
+			m.busySince = time.Now()
+			m.spin.Style = lipgloss.NewStyle().Foreground(colDotThinking)
+			return m, m.startSend(msg.content)
+		}
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
@@ -784,7 +793,11 @@ func (m *model) handleCommand(line string) tea.Cmd {
 			return sendResultMsg{err: err}
 		}
 		if resp != nil {
-			return sendResultMsg{answer: resp.Stdout, clear: resp.Clear}
+			return sendResultMsg{
+				answer:  resp.Stdout,
+				clear:   resp.Clear,
+				content: resp.Content,
+			}
 		}
 		return sendResultMsg{}
 	}
