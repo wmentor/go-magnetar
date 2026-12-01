@@ -259,3 +259,42 @@ func TestShellCommandCancellation(t *testing.T) {
 		t.Error("cancelFunc should be cleared after shell command completes")
 	}
 }
+
+func TestShellCommandCancellationWithChildProcesses(t *testing.T) {
+	t.Parallel()
+
+	// Create a minimal model for testing
+	m := &model{
+		state:  &plugin.State{},
+		blocks: make([]block, 0),
+		width:  80,
+	}
+
+	// Start a command that spawns child processes
+	cmd := m.handleShellCommand("sh -c 'sleep 10 & sleep 10 & wait'")
+
+	// Run the command in a goroutine
+	done := make(chan bool)
+	go func() {
+		cmd()
+		done <- true
+	}()
+
+	// Wait a bit for the command to start
+	time.Sleep(200 * time.Millisecond)
+
+	// Cancel the operation (simulating Esc press)
+	m.cancelMu.Lock()
+	if m.cancelFunc != nil {
+		m.cancelFunc()
+	}
+	m.cancelMu.Unlock()
+
+	// Wait for the operation to complete
+	select {
+	case <-done:
+		// Good, operation completed
+	case <-time.After(2 * time.Second):
+		t.Error("Shell command with child processes should have been cancelled within 2 seconds")
+	}
+}

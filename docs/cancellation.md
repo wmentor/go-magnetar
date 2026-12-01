@@ -55,10 +55,24 @@ The cancellation mechanism uses Go's `context.Context` for cooperative cancellat
    cancel()
    ```
 
-4. **Shell Command Cancellation**: For shell commands, the context is passed to `exec.CommandContext`, which automatically sends SIGKILL to the process when the context is cancelled:
+4. **Shell Command Cancellation**: For shell commands (both direct execution and `/exec`), the context is passed to `exec.CommandContext`. We use process groups to ensure the entire process tree is killed:
    ```go
    cmd := exec.CommandContext(ctx, "/bin/sh", "-c", line)
+   // Set process group ID so we can kill the entire process tree
+   cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+   // Set cancel function to kill the entire process group when context is cancelled
+   cmd.Cancel = func() error {
+       // Kill the entire process group by sending signal to negative PID
+       // Use the process PID as PGID since we set Setpgid: true
+       if cmd.Process != nil {
+           // Kill the entire process group using negative PID
+           return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+       }
+       return nil
+   }
    ```
+   
+   This ensures that when a command like `sh -c 'sleep 10 & sleep 10 & wait'` is cancelled, all child processes are also terminated, preventing orphan processes.
 
 ### Agent Interface
 
@@ -80,7 +94,7 @@ As of this implementation, the context is passed to the agent methods but is not
 
 This means that pressing `Esc` will cancel the operation at the TUI level, but the underlying operations may continue until they complete or timeout on their own.
 
-**Note**: Shell commands (executed via `handleShellCommand`) are fully cancellable. The context is passed to `exec.CommandContext`, which automatically sends SIGKILL to the process when cancelled.
+**Note**: Shell commands (both direct execution and via `/exec`) are fully cancellable. The context is passed to `exec.CommandContext`, and we use process groups (`Setpgid: true`) to ensure the entire process tree is killed when cancelled, preventing orphan processes.
 
 ### Future Enhancements
 
@@ -116,6 +130,8 @@ Tests verify that:
 - The agent detects cancellation via `ctx.Done()`
 - No race conditions occur when accessing `cancelFunc` from multiple goroutines
 - Shell commands can be cancelled via Esc (tested with `sleep 10` command)
+- Shell commands with child processes are properly cancelled (entire process group is killed)
+- `/exec` command properly kills the entire process tree when cancelled
 
 The tests use a mutex (`cancelMu`) to protect concurrent access to `cancelFunc`, ensuring thread safety.
 
@@ -124,7 +140,7 @@ Test performance has been optimized:
 - Cancellation tests use shorter timeouts and proper synchronization
 - All tests in `internal/tui` complete in ~1.5 seconds (down from ~77 seconds)
 
-See `internal/tui/cancellation_test.go` and `internal/tui/blocks_limit_test.go` for examples.
+See `internal/tui/cancellation_test.go`, `internal/tui/blocks_limit_test.go`, and `internal/plugins/chatcmd/exec/cancellation_test.go` for examples.
 
 ## Usage Example
 
