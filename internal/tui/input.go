@@ -209,8 +209,14 @@ func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd { //nolint:unparam // it
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
 		m.viewport.SetYOffset(max(0, m.viewport.YOffset-3))
+		if m.selecting {
+			m.refreshViewport()
+		}
 	case tea.MouseButtonWheelDown:
 		m.viewport.SetYOffset(m.viewport.YOffset + 3)
+		if m.selecting {
+			m.refreshViewport()
+		}
 	}
 
 	// Handle text selection with left mouse button
@@ -218,21 +224,28 @@ func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd { //nolint:unparam // it
 	case tea.MouseActionPress:
 		if msg.Button == tea.MouseButtonLeft {
 			m.selecting = true
-			m.selStart = struct{ x, y int }{x: msg.X, y: msg.Y}
+			// msg.Y is relative to viewport, need to add viewport scroll offset
+			// to get content coordinates
+			contentY := msg.Y + m.viewport.YOffset
+			m.selStart = struct{ x, y int }{x: msg.X, y: contentY}
 			m.selEnd = m.selStart
 			m.refreshViewport()
 		}
 
 	case tea.MouseActionMotion:
 		if m.selecting {
-			m.selEnd = struct{ x, y int }{x: msg.X, y: msg.Y}
+			// msg.Y is relative to viewport, need to add viewport scroll offset
+			contentY := msg.Y + m.viewport.YOffset
+			m.selEnd = struct{ x, y int }{x: msg.X, y: contentY}
 			m.refreshViewport()
 		}
 
 	case tea.MouseActionRelease:
 		if msg.Button == tea.MouseButtonLeft && m.selecting {
 			m.selecting = false
-			m.selEnd = struct{ x, y int }{x: msg.X, y: msg.Y}
+			// msg.Y is relative to viewport, need to add viewport scroll offset
+			contentY := msg.Y + m.viewport.YOffset
+			m.selEnd = struct{ x, y int }{x: msg.X, y: contentY}
 			// Copy selected text to clipboard
 			if text := m.getSelectedText(); strings.TrimSpace(text) != "" {
 				if err := clipboard.WriteAll(text); err != nil {

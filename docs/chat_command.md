@@ -361,7 +361,8 @@ Go is a statically typed, compiled programming language...
 - The green confirmation message confirms successful copying
 - If the selected text is empty or contains only whitespace, nothing is copied and no notification is shown
 - If clipboard is unavailable, the selection still works but copying may fail silently
-- Selection coordinates are adjusted for viewport scrolling
+- Selection coordinates are stored in content space, so they remain accurate even when scrolling
+- Selection highlighting updates correctly when scrolling with mouse wheel during active selection
 - Selection is cleared after copying to avoid visual clutter
 
 ## /revert Command
