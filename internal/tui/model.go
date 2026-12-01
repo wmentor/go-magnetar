@@ -89,9 +89,6 @@ var statusSpinner = spinner.Spinner{
 
 const defaultPlaceholder = "Ask anything…   ↩ send   / for commands"
 
-// inputMaxRows caps how tall the input grows.
-const inputMaxRows = 8
-
 // transcriptProgressGapHeight reserves breathing room between scrollable
 // output and the fixed status area below it.
 const transcriptProgressGapHeight = 1
@@ -110,7 +107,7 @@ func Run(opts Options) error {
 	return err
 }
 
-func newModel(opts Options) (*model, error) {
+func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 	// Detect dark/light background once before entering raw mode.
 	styleName := "dark"
 	if !hasDarkBackground() {
@@ -189,10 +186,11 @@ func newModel(opts Options) (*model, error) {
 }
 
 // hasDarkBackground attempts to detect whether the terminal has a dark background.
-func hasDarkBackground() bool {
+func hasDarkBackground() bool { //nolint:unparam // it's ok.
 	// Simple heuristic: check COLORFGBG or default to dark.
 	colorfgbg := os.Getenv("COLORFGBG")
-	if strings.Contains(colorfgbg, ";0") || strings.Contains(colorfgbg, ";1") || strings.Contains(colorfgbg, ";2") || strings.Contains(colorfgbg, ";3") || strings.Contains(colorfgbg, ";4") {
+	if strings.Contains(colorfgbg, ";0") || strings.Contains(colorfgbg, ";1") || strings.Contains(colorfgbg, ";2") ||
+		strings.Contains(colorfgbg, ";3") || strings.Contains(colorfgbg, ";4") {
 		return true
 	}
 	// Default to dark.

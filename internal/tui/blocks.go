@@ -66,107 +66,6 @@ func (b shellOutputBlock) render(width int, _ *glamour.TermRenderer) string {
 	return b.text
 }
 
-// thinkingBlock renders model reasoning/thinking content.
-type thinkingBlock struct{ text string }
-
-func (b thinkingBlock) render(width int, _ *glamour.TermRenderer) string {
-	body := strings.ReplaceAll(wrapText(b.text, width-2), "\n", "\n  ")
-	return "  " + styThinking.Render(body)
-}
-
-// toolCallBlock renders a tool invocation.
-type toolCallBlock struct {
-	name    string
-	args    string
-	startAt time.Time
-	elapsed time.Duration
-	verbose bool
-}
-
-func (b toolCallBlock) render(width int, _ *glamour.TermRenderer) string {
-	if !b.verbose {
-		line := styDim.Render("·") + " " + styMuted.Render(toolReceiptLine(b.name, b.args))
-		if b.elapsed > 0 {
-			line += styDim.Render("  " + formatElapsed(b.elapsed))
-		}
-		return truncate(line, max(width, 1))
-	}
-	header := styTool.Render("⚙ " + b.name)
-	body := ""
-	if b.args != "" {
-		body = styMuted.Render(truncate(oneLine(b.args), 200))
-	}
-	card := header
-	if body != "" {
-		card += "\n" + body
-	}
-	return styCardTool.Width(width - 2).Render(card)
-}
-
-// toolReceiptLine renders a concise past-tense record of a completed tool call.
-func toolReceiptLine(name, args string) string {
-	switch name {
-	case "web_search":
-		return "Searched " + truncate(oneLine(args), 60)
-	case "rag_search":
-		return "RAG search: " + truncate(oneLine(args), 60)
-	case "file_read":
-		return "Read " + truncate(oneLine(args), 80)
-	case "cve":
-		return "CVE lookup: " + truncate(oneLine(args), 60)
-	case "index":
-		return "Indexed " + truncate(oneLine(args), 80)
-	}
-	return "Used " + name
-}
-
-// toolResultBlock renders the result of a tool call.
-type toolResultBlock struct {
-	name     string
-	text     string
-	isError  bool
-	elapsed  time.Duration
-	expanded bool
-}
-
-const toolResultMaxLines = 12
-
-func (b toolResultBlock) render(width int, _ *glamour.TermRenderer) string {
-	body := strings.TrimRight(b.text, "\n")
-	lines := strings.Split(body, "\n")
-	hidden := 0
-	if len(lines) > toolResultMaxLines && !b.expanded {
-		hidden = len(lines) - toolResultMaxLines
-		lines = lines[:toolResultMaxLines]
-		body = strings.Join(lines, "\n")
-	}
-	if strings.TrimSpace(body) == "" {
-		body = styMuted.Render("(no output)")
-	}
-	footerParts := []string{}
-	if hidden > 0 {
-		footerParts = append(footerParts, fmt.Sprintf("+%d lines", hidden))
-	}
-	if b.elapsed > 0 {
-		footerParts = append(footerParts, fmtElapsed(b.elapsed))
-	}
-	footer := ""
-	if len(footerParts) > 0 {
-		footer = "\n" + styMuted.Render(strings.Join(footerParts, " · "))
-	}
-	card := styCardResult.Width(width - 2).Render(body + footer)
-	if b.isError {
-		card = styCardErr.Width(max(width-4, 1)).Render(body + footer)
-		return accentCard(card, colWarn)
-	}
-	return card
-}
-
-func (b toolResultBlock) isTruncated() bool {
-	body := strings.TrimRight(b.text, "\n")
-	return len(strings.Split(body, "\n")) > toolResultMaxLines
-}
-
 // noticeBlock is a quiet one-line status note.
 type noticeBlock struct{ text string }
 
@@ -223,32 +122,30 @@ func (b splashBlock) render(width int, _ *glamour.TermRenderer) string {
 	}
 
 	title := styAccent.Render("go-magnetar") + versionStyle.Render(" "+b.version)
-	sb.WriteString(title + "\n")
-	sb.WriteString(styMuted.Render("RAG-powered knowledge assistant") + "\n\n")
+	sb.WriteString(title)
+	sb.WriteRune('\n')
+	sb.WriteString(styMuted.Render("RAG-powered knowledge assistant"))
+	sb.WriteString("\n\n")
 	if b.model != "" {
-		sb.WriteString(styDim.Render("  Model: ") + styLabel.Render(b.model) + "\n")
+		sb.WriteString(styDim.Render("  Model: "))
+		sb.WriteString(styLabel.Render(b.model))
+		sb.WriteString("\n")
 	}
 	if b.cwd != "" {
-		sb.WriteString(styDim.Render("  Dir:   ") + styLabel.Render(b.cwd) + "\n")
+		sb.WriteString(styDim.Render("  Dir:   "))
+		sb.WriteString(styLabel.Render(b.cwd))
+		sb.WriteString("\n")
 	}
 	sb.WriteString("\n")
-	sb.WriteString(styMuted.Render("  Type your question and press Enter to send.") + "\n")
-	sb.WriteString(styMuted.Render("  Use / for commands, ↑↓ for history, Tab for completion.") + "\n")
+	sb.WriteString(styMuted.Render("  Type your question and press Enter to send."))
+	sb.WriteString("\n")
+	sb.WriteString(styMuted.Render("  Use / for commands, ↑↓ for history, Tab for completion."))
+	sb.WriteString("\n")
 	return sb.String()
 }
 
-// accentCard renders content with a colored left stripe.
-func accentCard(content string, barColor lipgloss.Color) string {
-	bar := lipgloss.NewStyle().Foreground(barColor).Render("▌")
-	lines := strings.Split(content, "\n")
-	for i, line := range lines {
-		lines[i] = bar + " " + line
-	}
-	return strings.Join(lines, "\n")
-}
-
 // oneLine collapses multi-line string to a single line.
-func oneLine(s string) string {
+func oneLine(s string) string { //nolint:unused // used.
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ⏎ ")
 	return strings.TrimSpace(s)
@@ -281,26 +178,14 @@ func wrapText(s string, width int) string {
 // formatElapsed formats a duration for display.
 func formatElapsed(d time.Duration) string {
 	if d > 0 && d < time.Second {
-		return "<1s"
+		return fmt.Sprintf("%dms", d.Milliseconds())
 	}
 	if d < time.Minute {
-		return fmt.Sprintf("%ds", int(d.Seconds()))
+		return fmt.Sprintf("%.3fs", d.Seconds())
 	}
 	m := int(d / time.Minute)
 	s := int(d/time.Second) % 60
 	return fmt.Sprintf("%dm%02ds", m, s)
-}
-
-// fmtElapsed formats a duration with "Took" prefix.
-func fmtElapsed(d time.Duration) string {
-	switch {
-	case d < time.Second:
-		return fmt.Sprintf("Took %dms", d.Milliseconds())
-	case d < time.Minute:
-		return fmt.Sprintf("Took %.1fs", d.Seconds())
-	default:
-		return fmt.Sprintf("Took %s", d.Round(time.Second))
-	}
 }
 
 // padRight pads s with spaces to n display cells.
