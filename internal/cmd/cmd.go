@@ -22,7 +22,6 @@ import (
 	"github.com/wmentor/go-magnetar/internal/mask"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	skillplugin "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/skill"
-	version "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/version"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/response"
 	"github.com/wmentor/go-magnetar/internal/skill"
@@ -103,11 +102,6 @@ func Execute() error {
 		printer.SetDefault(printer.New(io.Discard, false))
 	} else {
 		printer.SetDefault(printer.New(os.Stderr, false))
-	}
-
-	if root.File == "" && !root.MCP && !root.Server && prompt.Len() == 0 && !isPipe {
-		version.PrintVersion(cfg.ProfileParamString("llm.model"))
-		printEnabledModules(printer.GetDefault(), cfg)
 	}
 
 	workDir, err := os.Getwd()
