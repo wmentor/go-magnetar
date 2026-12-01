@@ -93,7 +93,7 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 	return p.execAgent(ctx, agentName, request)
 }
 
-func (p *Plugin) execAgent(_ context.Context, agentName string, request string) (*plugin.ChatCommandResponse, error) {
+func (p *Plugin) execAgent(ctx context.Context, agentName string, request string) (*plugin.ChatCommandResponse, error) {
 	// Create subagent
 	sa, err := subagent.New(agentName, p.state)
 	if err != nil {
@@ -106,7 +106,7 @@ func (p *Plugin) execAgent(_ context.Context, agentName string, request string) 
 	// Store the subagent instance
 	p.agent = sa
 
-	response, err := sa.Ask(request)
+	response, err := sa.Ask(ctx, request)
 	if err != nil {
 		response = fmt.Sprintf("Error asking subagent %q: %v\n", agentName, err)
 		p.state.ResponseStore.Push(response)
@@ -124,7 +124,7 @@ func (p *Plugin) execAgent(_ context.Context, agentName string, request string) 
 	}, nil
 }
 
-func (p *Plugin) continueAgent(_ context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
+func (p *Plugin) continueAgent(ctx context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
 	if p.agent == nil {
 		return &plugin.ChatCommandResponse{
 			Stdout: "Error: no agent available to continue the conversation\n",
@@ -140,7 +140,7 @@ func (p *Plugin) continueAgent(_ context.Context, params *plugin.ChatCommandInpu
 		}, nil
 	}
 
-	response, err := p.agent.Ask(request)
+	response, err := p.agent.Ask(ctx, request)
 	if err != nil {
 		response = fmt.Sprintf("Error continuing conversation: %v\n", err)
 	}

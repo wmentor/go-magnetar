@@ -238,7 +238,7 @@ func Execute() error {
 			}
 		}
 
-		answer, err := agent.Ask(state, txt)
+		answer, err := agent.Ask(context.Background(), state, txt)
 		if err != nil {
 			return errors.Wrap(err, "agent error")
 		}

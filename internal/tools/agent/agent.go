@@ -69,7 +69,7 @@ func (t *Tool) Exec(ctx context.Context, params *AgentParams) (any, error) {
 	}
 
 	// Execute request
-	response, err := sa.Ask(params.Message)
+	response, err := sa.Ask(ctx, params.Message)
 	if err != nil {
 		if errors.Is(err, agentcore.ErrInfiniteLoop) {
 			t.state.Printer.Error("agent: infinite loop detected", "agent", t.agentName)
