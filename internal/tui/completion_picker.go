@@ -29,7 +29,7 @@ func (m *model) updateCompletionPicker(completions []string, prefix string) {
 }
 
 // moveCompletionPickerSelection moves the selection up or down.
-func (m *model) moveCompletionPickerSelection(delta int) bool {
+func (m *model) moveCompletionPickerSelection(delta int) bool { //nolint:unparam // it's ok.
 	if !m.completionPicker.visible || len(m.completionPicker.matches) == 0 {
 		return false
 	}

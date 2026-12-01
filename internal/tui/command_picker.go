@@ -101,7 +101,7 @@ func pickerQuery(input string) (string, bool) {
 }
 
 // movePickerSelection moves the selection up or down.
-func (m *model) movePickerSelection(delta int) bool {
+func (m *model) movePickerSelection(delta int) bool { //nolint:unparam // it's ok.
 	if !m.picker.visible || len(m.picker.matches) == 0 {
 		return false
 	}

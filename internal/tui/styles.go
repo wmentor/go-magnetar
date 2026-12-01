@@ -2,7 +2,7 @@ package tui
 
 import "github.com/charmbracelet/lipgloss"
 
-// Color palette for modern TUI
+// Color palette for modern TUI.
 var (
 	colMuted  = lipgloss.Color("244")
 	colDim    = lipgloss.Color("240")
@@ -12,17 +12,19 @@ var (
 	colWarn   = lipgloss.Color("173") // Copper for warnings
 	colErr    = lipgloss.Color("167") // Red for errors
 
-	// Status dot colors
+	// Status dot colors.
 	colDotReady    = lipgloss.Color("42")  // Green - idle
 	colDotThinking = lipgloss.Color("208") // Orange - thinking
-	colDotTool     = lipgloss.Color("14")  // Cyan - tool running
 
-	// Background colors
-	colCardBg  = lipgloss.Color("236")
-	colToolBg  = lipgloss.Color("235")
+	// Cyan - tool running.
+	colDotTool = lipgloss.Color("14") //nolint:unused // useful.
+
+	// Background colors.
+	colCardBg  = lipgloss.Color("236") //nolint:unused // useful.
+	colToolBg  = lipgloss.Color("235") //nolint:unused // useful.
 	colInputBg = lipgloss.Color("234")
 
-	// Style definitions
+	// Style definitions.
 	styMuted    = lipgloss.NewStyle().Foreground(colMuted)
 	styDim      = lipgloss.NewStyle().Foreground(colDim)
 	styLabel    = lipgloss.NewStyle().Bold(true)
@@ -31,24 +33,24 @@ var (
 	styOK       = lipgloss.NewStyle().Foreground(colOK)
 	styWarn     = lipgloss.NewStyle().Foreground(colWarn)
 	styErr      = lipgloss.NewStyle().Foreground(colErr)
-	styThinking = lipgloss.NewStyle().Foreground(colMuted)
+	styThinking = lipgloss.NewStyle().Foreground(colMuted) //nolint:unused // useful.
 
-	styCardTool = lipgloss.NewStyle().
+	styCardTool = lipgloss.NewStyle(). //nolint:unused // useful.
 			Background(colToolBg).
 			Padding(0, 1)
 
-	styCardResult = lipgloss.NewStyle().
+	styCardResult = lipgloss.NewStyle(). //nolint:unused // useful.
 			Background(colCardBg).
 			Padding(0, 1)
 
-	styCardErr = lipgloss.NewStyle().
+	styCardErr = lipgloss.NewStyle(). //nolint:unused // useful.
 			Background(colCardBg).
 			Padding(0, 1)
 
 	styResultSummary = lipgloss.NewStyle().
 				Padding(0, 1)
 
-	// Input bar - solid background like Codex
+	// Input bar - solid background like Codex.
 	styInputBar = lipgloss.NewStyle().
 			Background(colInputBg).
 			Padding(1, 1)

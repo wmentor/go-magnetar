@@ -104,7 +104,7 @@ func (p *pluginsPanel) render(width, height int) string {
 	return sb.String()
 }
 
-// Styles for the plugins panel
+// Styles for the plugins panel.
 var (
 	styPanelHeader = lipgloss.NewStyle().
 			Bold(true).

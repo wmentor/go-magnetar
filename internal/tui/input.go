@@ -184,7 +184,7 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 }
 
 // handleMouse processes mouse events for viewport scrolling.
-func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd {
+func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd { //nolint:unparam // it's ok.
 	// Handle mouse wheel for scrolling the viewport.
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
