@@ -14,9 +14,10 @@ func TestBlocksLimit(t *testing.T) {
 		width:    80,
 	}
 
-	// Add blocks up to the limit
-	for range maxBlocks {
-		m.appendBlock(userBlock{text: "test"})
+	// Add blocks directly without calling appendBlock (to avoid refreshViewport overhead)
+	m.blocks = make([]block, maxBlocks)
+	for i := range maxBlocks {
+		m.blocks[i] = userBlock{text: "test"}
 	}
 
 	if len(m.blocks) != maxBlocks {
@@ -61,9 +62,10 @@ func TestBlocksLimitWithRendered(t *testing.T) {
 		width:         80,
 	}
 
-	// Add blocks up to the limit
-	for range maxBlocks {
-		m.appendBlock(userBlock{text: "test"})
+	// Add blocks directly without calling appendBlock (to avoid refreshViewport overhead)
+	m.blocks = make([]block, maxBlocks)
+	for i := range maxBlocks {
+		m.blocks[i] = userBlock{text: "test"}
 	}
 
 	// Manually add some rendered entries to simulate rendering

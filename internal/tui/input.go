@@ -24,7 +24,18 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 
 	switch key {
 	case "esc":
-		if m.picker.visible {
+		if m.busy {
+			// Cancel the current operation
+			m.cancelMu.Lock()
+			if m.cancelFunc != nil {
+				m.cancelFunc()
+				m.cancelFunc = nil
+			}
+			m.cancelMu.Unlock()
+			m.busy = false
+			m.appendBlock(noticeBlock{text: styWarn.Render("⚠ Request cancelled")})
+			m.layout()
+		} else if m.picker.visible {
 			m.hidePicker()
 			m.layout()
 		} else if m.completionPicker.visible {

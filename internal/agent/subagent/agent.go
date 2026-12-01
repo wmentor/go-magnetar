@@ -160,10 +160,10 @@ type toolRecord struct {
 }
 
 // ask sends the user input to the LLM, handles tool calls, and returns the final answer.
-func (a *Agent) Ask(input string) (string, error) {
+func (a *Agent) Ask(ctx context.Context, input string) (string, error) {
 	a.printer.ToolCall(printer.IconRobot, "run subagent "+a.name)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
 	a.messages = append(a.messages, openai.ChatCompletionMessage{
@@ -266,7 +266,7 @@ func (a *Agent) Ask(input string) (string, error) {
 							agentCounter.Add(-1)
 						}()
 					}
-					result = tool.Execute(context.Background(), []byte(args))
+					result = tool.Execute(ctx, []byte(args))
 				} else {
 					result = "error: unknown tool " + name
 				}

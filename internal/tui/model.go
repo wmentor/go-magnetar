@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -28,9 +29,9 @@ import (
 // Agent is the interface the TUI needs from the chat agent.
 type Agent interface {
 	// Ask sends user input and returns the answer.
-	Ask(state *plugin.State, input string) (string, error)
+	Ask(ctx context.Context, state *plugin.State, input string) (string, error)
 	// HandleCommand processes a slash command.
-	HandleCommand(line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)
+	HandleCommand(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)
 }
 
 // maxBlocks is the maximum number of blocks to keep in memory.
@@ -78,6 +79,10 @@ type model struct {
 	busy      bool
 	busySince time.Time
 	spinning  bool
+
+	// cancelMu protects cancelFunc from concurrent access
+	cancelMu   sync.Mutex
+	cancelFunc context.CancelFunc
 
 	// Selection state for mouse text selection
 	selecting bool
@@ -780,7 +785,18 @@ func (m *model) resetInput() {
 // startSend begins an agent turn.
 func (m *model) startSend(text string) tea.Cmd {
 	return func() tea.Msg {
-		answer, err := m.agent.Ask(m.state, text)
+		ctx, cancel := context.WithCancel(context.Background())
+		m.cancelMu.Lock()
+		m.cancelFunc = cancel
+		m.cancelMu.Unlock()
+
+		answer, err := m.agent.Ask(ctx, m.state, text)
+
+		m.cancelMu.Lock()
+		m.cancelFunc = nil
+		m.cancelMu.Unlock()
+		cancel()
+
 		return sendResultMsg{answer: answer, err: err}
 	}
 }
@@ -788,7 +804,18 @@ func (m *model) startSend(text string) tea.Cmd {
 // handleCommand processes a slash command.
 func (m *model) handleCommand(line string) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := m.agent.HandleCommand(line, plugin.ChatCommands(), m.state)
+		ctx, cancel := context.WithCancel(context.Background())
+		m.cancelMu.Lock()
+		m.cancelFunc = cancel
+		m.cancelMu.Unlock()
+
+		resp, err := m.agent.HandleCommand(ctx, line, plugin.ChatCommands(), m.state)
+
+		m.cancelMu.Lock()
+		m.cancelFunc = nil
+		m.cancelMu.Unlock()
+		cancel()
+
 		if err != nil {
 			return sendResultMsg{err: err}
 		}
@@ -818,7 +845,12 @@ func (m *model) handleShellCommand(line string) tea.Cmd {
 			return sendResultMsg{err: fmt.Errorf("command not allowed: %s", line)}
 		}
 
-		cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", line)
+		ctx, cancel := context.WithCancel(context.Background())
+		m.cancelMu.Lock()
+		m.cancelFunc = cancel
+		m.cancelMu.Unlock()
+
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", line)
 		buffer := bytes.NewBuffer(nil)
 
 		// Capture both stdout and stderr in buffer only (no direct terminal output)
@@ -826,7 +858,16 @@ func (m *model) handleShellCommand(line string) tea.Cmd {
 		cmd.Stderr = buffer
 
 		err := cmd.Run()
+
+		m.cancelMu.Lock()
+		m.cancelFunc = nil
+		m.cancelMu.Unlock()
+		cancel()
+
 		if err != nil {
+			if ctx.Err() != nil {
+				return sendResultMsg{err: fmt.Errorf("command cancelled")}
+			}
 			if exitErr := (*exec.ExitError)(nil); errors.As(err, &exitErr) {
 				fmt.Fprintf(buffer, "\n[Exit code: %d]\n", exitErr.ExitCode())
 			} else {

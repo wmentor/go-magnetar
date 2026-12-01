@@ -236,8 +236,8 @@ type toolRecord struct {
 }
 
 // ask sends the user input to the LLM, handles tool calls, and returns the final answer.
-func (a *ChatAgent) Ask(state *plugin.State, userInput string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
+func (a *ChatAgent) Ask(ctx context.Context, state *plugin.State, userInput string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
 	a.compactIfNeeded()
@@ -453,7 +453,9 @@ func (a *ChatAgent) Ask(state *plugin.State, userInput string) (string, error) {
 
 // HandleCommand processes a slash-command entered by the user.
 // Returns (*plugin.ChatCommandResponse, error).
-func (a *ChatAgent) HandleCommand(line string, knownCommands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error) {
+func (a *ChatAgent) HandleCommand(ctx context.Context, line string, knownCommands []plugin.ChatCommand,
+	state *plugin.State,
+) (*plugin.ChatCommandResponse, error) {
 	trimLine := strings.TrimSpace(line)
 
 	// Strip leading "/" and split into name + args.
@@ -473,7 +475,7 @@ func (a *ChatAgent) HandleCommand(line string, knownCommands []plugin.ChatComman
 				Args:         args,
 				Printer:      printer.GetDefault(),
 			}
-			resp, err := cmd.Execute(context.Background(), cmdInput)
+			resp, err := cmd.Execute(ctx, cmdInput)
 			if err != nil {
 				printer.Error("chat: command error", "cmd", cmd.Name, "err", err)
 				return nil, err

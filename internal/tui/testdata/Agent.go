@@ -5,6 +5,8 @@
 package testdata
 
 import (
+	"context"
+
 	mock "github.com/stretchr/testify/mock"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
@@ -46,8 +48,8 @@ func (_m *Agent) EXPECT() *Agent_Expecter {
 }
 
 // Ask provides a mock function for the type Agent
-func (_mock *Agent) Ask(state *plugin.State, input string) (string, error) {
-	ret := _mock.Called(state, input)
+func (_mock *Agent) Ask(ctx context.Context, state *plugin.State, input string) (string, error) {
+	ret := _mock.Called(ctx, state, input)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Ask")
@@ -55,16 +57,16 @@ func (_mock *Agent) Ask(state *plugin.State, input string) (string, error) {
 
 	var r0 string
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(*plugin.State, string) (string, error)); ok {
-		return returnFunc(state, input)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *plugin.State, string) (string, error)); ok {
+		return returnFunc(ctx, state, input)
 	}
-	if returnFunc, ok := ret.Get(0).(func(*plugin.State, string) string); ok {
-		r0 = returnFunc(state, input)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *plugin.State, string) string); ok {
+		r0 = returnFunc(ctx, state, input)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok := ret.Get(1).(func(*plugin.State, string) error); ok {
-		r1 = returnFunc(state, input)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *plugin.State, string) error); ok {
+		r1 = returnFunc(ctx, state, input)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -77,25 +79,31 @@ type Agent_Ask_Call struct {
 }
 
 // Ask is a helper method to define mock.On call
+//   - ctx context.Context
 //   - state *plugin.State
 //   - input string
-func (_e *Agent_Expecter) Ask(state any, input any) *Agent_Ask_Call {
-	return &Agent_Ask_Call{Call: _e.mock.On("Ask", state, input)}
+func (_e *Agent_Expecter) Ask(ctx any, state any, input any) *Agent_Ask_Call {
+	return &Agent_Ask_Call{Call: _e.mock.On("Ask", ctx, state, input)}
 }
 
-func (_c *Agent_Ask_Call) Run(run func(state *plugin.State, input string)) *Agent_Ask_Call {
+func (_c *Agent_Ask_Call) Run(run func(ctx context.Context, state *plugin.State, input string)) *Agent_Ask_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 *plugin.State
+		var arg0 context.Context
 		if args[0] != nil {
-			arg0 = args[0].(*plugin.State)
+			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 *plugin.State
 		if args[1] != nil {
-			arg1 = args[1].(string)
+			arg1 = args[1].(*plugin.State)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
 		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -106,14 +114,14 @@ func (_c *Agent_Ask_Call) Return(s string, err error) *Agent_Ask_Call {
 	return _c
 }
 
-func (_c *Agent_Ask_Call) RunAndReturn(run func(state *plugin.State, input string) (string, error)) *Agent_Ask_Call {
+func (_c *Agent_Ask_Call) RunAndReturn(run func(ctx context.Context, state *plugin.State, input string) (string, error)) *Agent_Ask_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // HandleCommand provides a mock function for the type Agent
-func (_mock *Agent) HandleCommand(line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error) {
-	ret := _mock.Called(line, commands, state)
+func (_mock *Agent) HandleCommand(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error) {
+	ret := _mock.Called(ctx, line, commands, state)
 
 	if len(ret) == 0 {
 		panic("no return value specified for HandleCommand")
@@ -121,18 +129,18 @@ func (_mock *Agent) HandleCommand(line string, commands []plugin.ChatCommand, st
 
 	var r0 *plugin.ChatCommandResponse
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(string, []plugin.ChatCommand, *plugin.State) (*plugin.ChatCommandResponse, error)); ok {
-		return returnFunc(line, commands, state)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []plugin.ChatCommand, *plugin.State) (*plugin.ChatCommandResponse, error)); ok {
+		return returnFunc(ctx, line, commands, state)
 	}
-	if returnFunc, ok := ret.Get(0).(func(string, []plugin.ChatCommand, *plugin.State) *plugin.ChatCommandResponse); ok {
-		r0 = returnFunc(line, commands, state)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []plugin.ChatCommand, *plugin.State) *plugin.ChatCommandResponse); ok {
+		r0 = returnFunc(ctx, line, commands, state)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*plugin.ChatCommandResponse)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(string, []plugin.ChatCommand, *plugin.State) error); ok {
-		r1 = returnFunc(line, commands, state)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []plugin.ChatCommand, *plugin.State) error); ok {
+		r1 = returnFunc(ctx, line, commands, state)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -145,31 +153,37 @@ type Agent_HandleCommand_Call struct {
 }
 
 // HandleCommand is a helper method to define mock.On call
+//   - ctx context.Context
 //   - line string
 //   - commands []plugin.ChatCommand
 //   - state *plugin.State
-func (_e *Agent_Expecter) HandleCommand(line any, commands any, state any) *Agent_HandleCommand_Call {
-	return &Agent_HandleCommand_Call{Call: _e.mock.On("HandleCommand", line, commands, state)}
+func (_e *Agent_Expecter) HandleCommand(ctx any, line any, commands any, state any) *Agent_HandleCommand_Call {
+	return &Agent_HandleCommand_Call{Call: _e.mock.On("HandleCommand", ctx, line, commands, state)}
 }
 
-func (_c *Agent_HandleCommand_Call) Run(run func(line string, commands []plugin.ChatCommand, state *plugin.State)) *Agent_HandleCommand_Call {
+func (_c *Agent_HandleCommand_Call) Run(run func(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State)) *Agent_HandleCommand_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 string
+		var arg0 context.Context
 		if args[0] != nil {
-			arg0 = args[0].(string)
+			arg0 = args[0].(context.Context)
 		}
-		var arg1 []plugin.ChatCommand
+		var arg1 string
 		if args[1] != nil {
-			arg1 = args[1].([]plugin.ChatCommand)
+			arg1 = args[1].(string)
 		}
-		var arg2 *plugin.State
+		var arg2 []plugin.ChatCommand
 		if args[2] != nil {
-			arg2 = args[2].(*plugin.State)
+			arg2 = args[2].([]plugin.ChatCommand)
+		}
+		var arg3 *plugin.State
+		if args[3] != nil {
+			arg3 = args[3].(*plugin.State)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -180,7 +194,7 @@ func (_c *Agent_HandleCommand_Call) Return(chatCommandResponse *plugin.ChatComma
 	return _c
 }
 
-func (_c *Agent_HandleCommand_Call) RunAndReturn(run func(line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)) *Agent_HandleCommand_Call {
+func (_c *Agent_HandleCommand_Call) RunAndReturn(run func(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)) *Agent_HandleCommand_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+
 	"github.com/wmentor/go-magnetar/internal/agent/chat"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
@@ -20,13 +22,15 @@ func NewChatAgentAdapter(agent *chat.ChatAgent, state *plugin.State) *ChatAgentA
 }
 
 // Ask sends user input to the agent and returns the answer.
-func (a *ChatAgentAdapter) Ask(state *plugin.State, input string) (string, error) {
-	return a.agent.Ask(state, input)
+func (a *ChatAgentAdapter) Ask(ctx context.Context, state *plugin.State, input string) (string, error) {
+	return a.agent.Ask(ctx, state, input)
 }
 
 // HandleCommand processes a slash command.
-func (a *ChatAgentAdapter) HandleCommand(line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error) {
-	return a.agent.HandleCommand(line, commands, state)
+func (a *ChatAgentAdapter) HandleCommand(ctx context.Context, line string, commands []plugin.ChatCommand,
+	state *plugin.State,
+) (*plugin.ChatCommandResponse, error) {
+	return a.agent.HandleCommand(ctx, line, commands, state)
 }
 
 // Ensure ChatAgentAdapter implements Agent interface.
