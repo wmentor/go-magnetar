@@ -1,0 +1,253 @@
+package tui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+// handleKey processes keyboard input.
+func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
+	var cmds []tea.Cmd
+	key := msg.String()
+
+	if key == "ctrl+c" || key == "ctrl+d" {
+		m.quitting = true
+		cmds = append(cmds, tea.Quit)
+		return cmds
+	}
+
+	switch key {
+	case "esc":
+		if m.picker.visible {
+			m.hidePicker()
+			m.layout()
+		} else if m.completionPicker.visible {
+			m.hideCompletionPicker()
+			m.layout()
+		}
+	case "enter":
+		return m.handleEnter()
+	case "shift+enter", "alt+enter", "ctrl+j":
+		m.input.InsertString("\n")
+		m.updatePicker()
+		m.syncInputHeight()
+	case "up":
+		if m.picker.visible {
+			m.movePickerSelection(-1)
+		} else if m.completionPicker.visible {
+			m.moveCompletionPickerSelection(-1)
+		} else if record := m.history.Prev(); record != "" {
+			m.input.SetValue(record)
+			m.input.CursorEnd()
+		}
+	case "down":
+		if m.picker.visible {
+			m.movePickerSelection(1)
+		} else if m.completionPicker.visible {
+			m.moveCompletionPickerSelection(1)
+		} else {
+			record := m.history.Next()
+			m.input.SetValue(record)
+			m.input.CursorEnd()
+		}
+	case "pgup":
+		m.viewport.SetYOffset(max(0, m.viewport.YOffset-m.viewport.Height/2))
+	case "pgdown":
+		m.viewport.SetYOffset(m.viewport.YOffset + m.viewport.Height/2)
+	case "shift+up":
+		m.viewport.SetYOffset(max(0, m.viewport.YOffset-1))
+	case "shift+down":
+		m.viewport.SetYOffset(m.viewport.YOffset + 1)
+	case "shift+home":
+		m.viewport.GotoTop()
+	case "shift+end":
+		m.viewport.GotoBottom()
+	case "tab":
+		if m.acceptPicker() {
+			break
+		}
+		if m.completionPicker.visible {
+			// Cycle through completion options
+			m.moveCompletionPickerSelection(1)
+			break
+		}
+		// Try file path completion
+		m.handleTabCompletion()
+	case "ctrl+l":
+		m.blocks = nil
+		m.rendered = nil
+		m.refreshViewport()
+	default:
+		cmds = append(cmds, m.updateInput(msg))
+	}
+	return cmds
+}
+
+// handleEnter processes the Enter key.
+func (m *model) handleEnter() []tea.Cmd {
+	text := strings.TrimSpace(m.input.Value())
+	if text == "" {
+		return nil
+	}
+
+	// If completion picker is visible, accept the current selection
+	if m.completionPicker.visible {
+		m.acceptCompletionPicker()
+		return nil
+	}
+
+	// If picker is visible and input matches a command, accept it.
+	if m.acceptPicker() {
+		return nil
+	}
+
+	// Handle slash commands.
+	if after, ok := strings.CutPrefix(text, "/"); ok {
+		// Check for exit/quit commands
+		cmd := strings.ToLower(after)
+		if cmd == "exit" || cmd == "quit" {
+			m.quitting = true
+			return []tea.Cmd{tea.Quit}
+		}
+		// Display the command in transcript
+		m.appendBlock(slashCommandBlock{text: text})
+		m.resetInput()
+		m.busy = true
+		m.busySince = time.Now()
+		return []tea.Cmd{m.handleCommand(text)}
+	}
+
+	// Check for exit/quit commands without slash
+	trimLine := strings.TrimSpace(text)
+	if trimLine == "exit" || trimLine == "quit" {
+		m.quitting = true
+		return []tea.Cmd{tea.Quit}
+	}
+
+	// Check if this is a shell command.
+	parts := strings.SplitN(trimLine, " ", 2)
+	name := parts[0]
+
+	// Skip if it looks like a question or has uppercase (likely natural language).
+	if name == "what" || name == "where" || strings.ToLower(name) != name {
+		// Fall through to normal agent query.
+	} else if m.isShellCommand(name) {
+		// This is a shell command.
+		if m.busy {
+			m.appendBlock(noticeBlock{text: "Please wait for current request to complete"})
+			return nil
+		}
+		// Save to history
+		if text != "" {
+			m.history.Add(text)
+		}
+		// Display the command in transcript
+		m.appendBlock(shellCommandBlock{text: text})
+		m.resetInput()
+		m.busy = true
+		m.busySince = time.Now()
+		return []tea.Cmd{m.handleShellCommand(text)}
+	}
+
+	// Normal user input.
+	if m.busy {
+		m.appendBlock(noticeBlock{text: "Please wait for current request to complete"})
+		return nil
+	}
+
+	// Save to history
+	if text != "" {
+		m.history.Add(text)
+	}
+
+	m.resetInput()
+	m.appendBlock(userBlock{text: text})
+	m.busy = true
+	m.busySince = time.Now()
+	m.spin.Style = lipgloss.NewStyle().Foreground(colDotThinking)
+	return []tea.Cmd{m.startSend(text)}
+}
+
+// updateInput passes the message to the textarea.
+func (m *model) updateInput(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	m.updatePicker()
+	m.hideCompletionPicker() // Hide completion picker on any input change
+	m.syncInputHeight()
+	return cmd
+}
+
+// handleMouse processes mouse events for viewport scrolling.
+func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd {
+	// Handle mouse wheel for scrolling the viewport.
+	switch msg.Button {
+	case tea.MouseButtonWheelUp:
+		m.viewport.SetYOffset(max(0, m.viewport.YOffset-3))
+	case tea.MouseButtonWheelDown:
+		m.viewport.SetYOffset(m.viewport.YOffset + 3)
+	}
+	return nil
+}
+
+// handleTabCompletion handles tab completion for file paths.
+func (m *model) handleTabCompletion() {
+	text := m.input.Value()
+	if text == "" {
+		return
+	}
+
+	// Get the last word for completion
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return
+	}
+
+	lastWord := words[len(words)-1]
+	completions := completeFilePath(lastWord)
+
+	if len(completions) == 0 {
+		m.hideCompletionPicker()
+		return
+	}
+
+	if len(completions) == 1 {
+		// Single completion - replace the last word
+		completion := completions[0]
+
+		// Check if it's a directory and add separator
+		expandedPath := completion
+		if strings.HasPrefix(completion, "~") {
+			if expanded, err := expandTilde(completion); err == nil {
+				expandedPath = expanded
+			}
+		}
+		if info, err := os.Stat(expandedPath); err == nil && info.IsDir() {
+			if !strings.HasSuffix(completion, string(filepath.Separator)) {
+				completion += string(filepath.Separator)
+			}
+		}
+
+		words[len(words)-1] = completion
+		m.input.SetValue(strings.Join(words, " "))
+		m.input.CursorEnd()
+		m.hideCompletionPicker()
+	} else {
+		// Multiple completions - show picker
+		// First, apply common prefix if it's longer than current input
+		commonPrefix := findCommonPrefix(completions)
+		if commonPrefix != "" && commonPrefix != lastWord {
+			words[len(words)-1] = commonPrefix
+			m.input.SetValue(strings.Join(words, " "))
+			m.input.CursorEnd()
+		}
+		// Show completion picker with all options
+		m.updateCompletionPicker(completions, lastWord)
+		m.layout()
+	}
+}
