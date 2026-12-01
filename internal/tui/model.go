@@ -147,6 +147,7 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 	vp := viewport.New(80, 20)
 	vp.Width = 80
 	vp.Height = 20
+	vp.Style = lipgloss.NewStyle().Padding(0).Margin(0)
 
 	sp := spinner.New()
 	sp.Spinner = statusSpinner
@@ -454,6 +455,7 @@ func (m *model) refreshViewport() {
 	content := sb.String()
 
 	// Apply selection highlighting only during active selection
+	// Apply to full content, but with viewport-adjusted coordinates
 	if m.selecting {
 		content = m.applySelectionHighlight(content)
 	}
@@ -473,8 +475,10 @@ func (m *model) hasSelection() bool { //nolint:unused // skip.
 }
 
 // applySelectionHighlight applies visual highlighting to the selected text.
+// selStart and selEnd are in content coordinates (already include viewport.YOffset).
+// content is the full content (all blocks), not just the visible part.
 func (m *model) applySelectionHighlight(content string) string {
-	// Normalize coordinates
+	// Normalize coordinates (selStart and selEnd are in content coordinates)
 	startX, startY := m.selStart.x, m.selStart.y
 	endX, endY := m.selEnd.x, m.selEnd.y
 
@@ -482,24 +486,22 @@ func (m *model) applySelectionHighlight(content string) string {
 		startX, startY, endX, endY = endX, endY, startX, startY
 	}
 
-	// Adjust for viewport scroll offset
-	viewportOffset := m.viewport.YOffset
-	startY -= viewportOffset
-	endY -= viewportOffset
+	// Split content into lines
+	lines := strings.Split(content, "\n")
 
-	// If selection is completely outside viewport, return content as-is
-	if endY < 0 || startY >= strings.Count(content, "\n")+1 {
+	// If selection is completely outside content, return content as-is
+	if endY < 0 || startY >= len(lines) {
 		return content
 	}
 
-	// Clamp to viewport bounds
+	// Clamp to content bounds
 	if startY < 0 {
 		startY = 0
 		startX = 0
 	}
-
-	// Split content into lines (preserving ANSI codes)
-	lines := strings.Split(content, "\n")
+	if endY >= len(lines) {
+		endY = len(lines) - 1
+	}
 
 	var result strings.Builder
 	for y, line := range lines {
@@ -515,8 +517,18 @@ func (m *model) applySelectionHighlight(content string) string {
 		}
 
 		// This line is (at least partially) in selection
-		// We need to apply highlighting while preserving ANSI codes
-		result.WriteString(applyLineHighlight(line, startX, endX, y == startY, y == endY, stySelect))
+		// For first and last line, we need to determine the correct startX and endX
+		lineStartX := 0
+		lineEndX := len(stripANSI(line)) - 1
+
+		if y == startY {
+			lineStartX = startX
+		}
+		if y == endY {
+			lineEndX = endX
+		}
+
+		result.WriteString(applyLineHighlight(line, lineStartX, lineEndX, y == startY, y == endY, stySelect))
 	}
 
 	return result.String()
@@ -607,7 +619,7 @@ func formatElapsedCompact(d time.Duration) string {
 // getSelectedText extracts the selected text from the viewport.
 // It returns the plain text (without ANSI codes) from the selection.
 func (m *model) getSelectedText() string {
-	// Normalize coordinates (ensure start is before end)
+	// Normalize coordinates (selStart and selEnd are in content coordinates)
 	startX, startY := m.selStart.x, m.selStart.y
 	endX, endY := m.selEnd.x, m.selEnd.y
 
@@ -621,8 +633,27 @@ func (m *model) getSelectedText() string {
 		return ""
 	}
 
+	// Convert content coordinates to viewport coordinates for extraction
+	viewportOffset := m.viewport.YOffset
+	startY -= viewportOffset
+	endY -= viewportOffset
+
 	// Split into lines
 	lines := strings.Split(content, "\n")
+
+	// If selection is completely outside viewport, return empty string
+	if endY < 0 || startY >= len(lines) {
+		return ""
+	}
+
+	// Clamp to viewport bounds
+	if startY < 0 {
+		startY = 0
+		startX = 0
+	}
+	if endY >= len(lines) {
+		endY = len(lines) - 1
+	}
 
 	// Extract plain text from each line (remove ANSI codes)
 	plainLines := make([]string, len(lines))
