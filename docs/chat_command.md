@@ -7,6 +7,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | Command | Aliases | Description |
 |---|---|---|
 | `/agent [agent_name] [request]` | — | List available subagents or switch to a named subagent |
+| `/clear` | — | Clear the terminal screen |
 | `/compact [soft\|full]` | — | Immediately compress conversation history via the summarizer |
 | `/confluence.edit` | — | Edit a Confluence page using Markdown content from a file |
 | `/continue <message>` | — | Continue conversation with the last used subagent |
@@ -138,6 +139,24 @@ compact:
   threshold: 0    # token threshold for automatic compaction (0 = 80% of llm.context)
   save_tail: 6    # trailing messages preserved in soft mode
 ```
+
+## /clear Command
+
+Clear the terminal screen and remove all visible content from the transcript:
+
+```
+> /clear
+```
+
+The command clears the visible output area while preserving the conversation history and context. This is useful for:
+
+- **Cleaning up the workspace**: Remove clutter from the terminal after long conversations
+- **Starting fresh visually**: Clear previous output without losing conversation context
+- **Better readability**: Make room for new content when the screen becomes crowded
+
+You can also use `clear` without the slash prefix, or press `Ctrl+L` to achieve the same result.
+
+**Note:** The command only clears the visual display. The conversation history, indexed documents, and all other state remain intact.
 
 ## /fetch Command
 

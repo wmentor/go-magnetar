@@ -120,6 +120,7 @@ type ChatCommandResponse struct {
 	Content string // If not an empty string, it will be passed to the LLM.
 	Stdout  string // If not an empty string, it will be printed to stdout.
 	Exit    bool   // Exit flag.
+	Clear   bool   // Clear the terminal screen.
 	NoLog   bool   // Don't save response to store.
 }
 
