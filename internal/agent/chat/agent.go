@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/charmbracelet/glamour"
 	"github.com/sashabaranov/go-openai"
 
 	"github.com/wmentor/go-magnetar/internal/agent"
@@ -57,7 +56,6 @@ type ChatAgent struct {
 	cfg        *config.Config
 	llm        *openai.Client
 	summarizer *summarizer.Summarizer
-	renderer   *glamour.TermRenderer
 	messages   []openai.ChatCompletionMessage
 	root       *os.Root
 	toolStore  *tools.Store
@@ -69,14 +67,6 @@ func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService 
 	llmCfg.BaseURL = cfg.ProfileParamString("llm.base_url")
 	llmCfg.HTTPClient = requester.NewFactory(cfg).Get()
 	llmClient := openai.NewClientWithConfig(llmCfg)
-
-	renderer, err := glamour.NewTermRenderer(
-		glamour.WithAutoStyle(),
-		glamour.WithWordWrap(0),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("chat: failed to initialise markdown renderer: %w", err)
-	}
 
 	language := cfg.String("language")
 
@@ -97,7 +87,6 @@ func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService 
 		cfg:        cfg,
 		llm:        llmClient,
 		summarizer: summarizer.New(cfg),
-		renderer:   renderer,
 		messages:   messages,
 		root:       root,
 		toolStore:  toolStore,

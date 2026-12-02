@@ -34,6 +34,10 @@ func TestGetEnabledPlugins(t *testing.T) {
 			name: "no plugins enabled",
 			config: `version: "1.0"
 profile: default
+web:
+  disable:
+    fetch: true
+    search: true
 `,
 			expected: []string{},
 		},
@@ -44,6 +48,10 @@ profile: default
 confluence:
   base_url: https://confluence.example.com
   enable: true
+web:
+  disable:
+    fetch: true
+    search: true
 `,
 			expected: []string{"confluence"},
 		},
@@ -61,6 +69,10 @@ rag:
   llm:
     base_url: https://api.openai.com
   enable: true
+web:
+  disable:
+    fetch: true
+    search: true
 `,
 			expected: []string{"confluence", "github", "rag"},
 		},
@@ -71,6 +83,10 @@ profile: default
 confluence:
   base_url: https://confluence.example.com
   enable: false
+web:
+  disable:
+    fetch: true
+    search: true
 `,
 			expected: []string{},
 		},
@@ -80,6 +96,10 @@ confluence:
 profile: default
 guard:
   enable: true
+web:
+  disable:
+    fetch: true
+    search: true
 `,
 			expected: []string{"guard"},
 		},
@@ -218,6 +238,10 @@ confluence:
 github:
   base_url: https://github.example.com
   enable: true
+web:
+  disable:
+    fetch: true
+    search: true
 `
 	cfg := createTestConfig(t, yamlContent)
 	panel := newPluginsPanel(cfg)
