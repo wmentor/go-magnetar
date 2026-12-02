@@ -15,6 +15,7 @@ var (
 
 	// Status dot colors.
 	colDotReady    = lipgloss.Color("42")  // Green - idle
+	colDotReadOnly = lipgloss.Color("220") // Yellow - read-only mode
 	colDotThinking = lipgloss.Color("208") // Orange - thinking
 
 	// Cyan - tool running.
@@ -33,6 +34,7 @@ var (
 	styTool     = lipgloss.NewStyle().Foreground(colTool).Bold(true)
 	styOK       = lipgloss.NewStyle().Foreground(colOK)
 	styWarn     = lipgloss.NewStyle().Foreground(colWarn)
+	styReadOnly = lipgloss.NewStyle().Foreground(colDotReadOnly)
 	styErr      = lipgloss.NewStyle().Foreground(colErr)
 	styThinking = lipgloss.NewStyle().Foreground(colMuted) //nolint:unused // useful.
 

@@ -116,13 +116,15 @@ func TestPluginsPanelRender(t *testing.T) {
 		plugins  []pluginInfo
 		width    int
 		height   int
+		readOnly bool
 		contains []string
 	}{
 		{
-			name:    "empty plugins list",
-			plugins: []pluginInfo{},
-			width:   30,
-			height:  10,
+			name:     "empty plugins list",
+			plugins:  []pluginInfo{},
+			width:    30,
+			height:   10,
+			readOnly: false,
 			contains: []string{
 				"Plugins",
 				"No plugins enabled",
@@ -133,8 +135,9 @@ func TestPluginsPanelRender(t *testing.T) {
 			plugins: []pluginInfo{
 				{name: "confluence", icon: "📚", enabled: true},
 			},
-			width:  30,
-			height: 10,
+			width:    30,
+			height:   10,
+			readOnly: false,
 			contains: []string{
 				"Plugins",
 				"●",
@@ -148,8 +151,9 @@ func TestPluginsPanelRender(t *testing.T) {
 				{name: "github", icon: "🐙", enabled: true},
 				{name: "rag", icon: "🧠", enabled: true},
 			},
-			width:  30,
-			height: 10,
+			width:    30,
+			height:   10,
+			readOnly: false,
 			contains: []string{
 				"Plugins",
 				"●",
@@ -167,7 +171,7 @@ func TestPluginsPanelRender(t *testing.T) {
 				plugins: tt.plugins,
 			}
 
-			result := panel.render(tt.width, tt.height)
+			result := panel.render(tt.width, tt.height, tt.readOnly)
 
 			for _, expected := range tt.contains {
 				if !strings.Contains(result, expected) {
@@ -176,6 +180,31 @@ func TestPluginsPanelRender(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPluginsPanelRenderWithReadOnly(t *testing.T) {
+	t.Parallel()
+
+	panel := &pluginsPanel{
+		plugins: []pluginInfo{
+			{name: "confluence", icon: "📚", enabled: true},
+		},
+	}
+
+	// Test with ReadOnly = false
+	resultNormal := panel.render(30, 10, false)
+	if !strings.Contains(resultNormal, "●") {
+		t.Error("expected output to contain dot indicator")
+	}
+
+	// Test with ReadOnly = true
+	resultReadOnly := panel.render(30, 10, true)
+	if !strings.Contains(resultReadOnly, "●") {
+		t.Error("expected output to contain dot indicator in read-only mode")
+	}
+
+	// Both should render successfully with the dot indicator
+	// The actual color difference is handled by lipgloss ANSI codes
 }
 
 func TestNewPluginsPanel(t *testing.T) {
