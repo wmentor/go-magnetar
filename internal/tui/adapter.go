@@ -33,5 +33,10 @@ func (a *ChatAgentAdapter) HandleCommand(ctx context.Context, line string, comma
 	return a.agent.HandleCommand(ctx, line, commands, state)
 }
 
+// FormatTokenUsage returns a human-readable string with token usage info.
+func (a *ChatAgentAdapter) FormatTokenUsage() string {
+	return a.agent.FormatTokenUsage()
+}
+
 // Ensure ChatAgentAdapter implements Agent interface.
 var _ Agent = (*ChatAgentAdapter)(nil)

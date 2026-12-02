@@ -132,6 +132,10 @@ func (h *agentHandle) Reset() {
 	})
 }
 
+func (h *agentHandle) TokenUsage() (int, int, int) {
+	return h.a.TokenUsage()
+}
+
 // Ask send the user input to the LLM, handles tool calls, and returns the final answer.
 func (a *ChatAgent) Ask(ctx context.Context, state *plugin.State, userInput string) (string, error) {
 	processedInput := state.MaskService.Process(ctx, userInput)

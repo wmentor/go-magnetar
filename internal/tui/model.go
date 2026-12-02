@@ -33,6 +33,8 @@ type Agent interface {
 	Ask(ctx context.Context, state *plugin.State, input string) (string, error)
 	// HandleCommand processes a slash command.
 	HandleCommand(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)
+	// FormatTokenUsage returns a human-readable string with token usage info (e.g., "52.5K (25%)").
+	FormatTokenUsage() string
 }
 
 // maxBlocks is the maximum number of blocks to keep in memory.
@@ -809,6 +811,12 @@ func (m *model) footerLine() string {
 		left += " (" + m.gitBranch + ")"
 	}
 	right := m.cfg.ProfileParamString("llm.model")
+
+	// Add token usage info before model name
+	if tokenUsage := m.agent.FormatTokenUsage(); tokenUsage != "" {
+		right = tokenUsage + "  " + right
+	}
+
 	line := left
 	if right != "" {
 		gap := m.width - lipgloss.Width(left) - lipgloss.Width(right)

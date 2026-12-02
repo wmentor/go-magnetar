@@ -27,6 +27,9 @@ func (f *fakeAgentHandle) Config() *config.Config    { return f.cfg }
 func (f *fakeAgentHandle) Reconfigure()              {}
 func (f *fakeAgentHandle) Compact(_ ...string) error { return nil }
 func (f *fakeAgentHandle) Reset()                    {}
+func (f *fakeAgentHandle) TokenUsage() (int, int, int) {
+	return 0, 0, 0 // no real token usage in tests
+}
 
 func writeTestConfig(t *testing.T) *config.Config {
 	t.Helper()
@@ -68,42 +71,46 @@ func sampleMessages() []openai.ChatCompletionMessage {
 
 func TestCollectStatsAggregatesBytesAndTokens(t *testing.T) {
 	t.Parallel()
-	got := collectStats(sampleMessages(), "llm-x", "emb-y", 512)
+	got := collectStats(sampleMessages(), "llm-x", "emb-y", 512, 4096, 100, 50, 150)
 	if got.messages != 3 {
 		t.Fatalf("messages = %d, want 3", got.messages)
-	}
-	// bytes: role+content per message plus tool call name+arguments
-	wantBytes := len("system") + len("You are a helpful assistant.") +
-		len("search") + len(`{"q":"go"}`) +
-		len("user") + len("hello") +
-		len("assistant") + len("world")
-	if got.bytes != wantBytes {
-		t.Fatalf("bytes = %d, want %d", got.bytes, wantBytes)
 	}
 	if got.llmModel != "llm-x" || got.ragModel != "emb-y" || got.vectorSize != 512 {
 		t.Fatalf("config fields not carried through: %+v", got)
 	}
-	if got.tokens <= 0 {
-		t.Fatalf("tokens = %d, want a positive estimate", got.tokens)
+	if got.promptTokens != 100 || got.completionTokens != 50 || got.totalTokens != 150 {
+		t.Fatalf("token usage = %d/%d/%d, want 100/50/150", got.promptTokens, got.completionTokens, got.totalTokens)
+	}
+	if got.contextSize != 4096 {
+		t.Fatalf("contextSize = %d, want 4096", got.contextSize)
+	}
+	if got.contextPercent != 3 { // 150 * 100 / 4096 = 3
+		t.Fatalf("contextPercent = %d, want 3", got.contextPercent)
 	}
 }
 
 func TestFormatStatsMarkdownRendersTable(t *testing.T) {
 	t.Parallel()
+
+	// Test with actual token usage
 	got := formatStatsMarkdown(contextStats{
-		messages:   3,
-		tokens:     42,
-		bytes:      168,
-		llmModel:   "llm-x",
-		ragModel:   "emb-y",
-		vectorSize: 512,
+		messages:         3,
+		llmModel:         "llm-x",
+		ragModel:         "emb-y",
+		vectorSize:       512,
+		contextSize:      4096,
+		promptTokens:     100,
+		completionTokens: 50,
+		totalTokens:      150,
+		contextPercent:   3,
 	})
 	for _, want := range []string{
 		"## Context statistics",
 		"| Metric | Value |",
 		"| Messages | 3 |",
-		"| Tokens | ~42 (estimated) |",
-		"| Bytes |",
+		"| Tokens | 150 / 4096 (3%) |",
+		"| Prompt tokens | 100 |",
+		"| Completion tokens | 50 |",
 		"| LLM model | llm-x |",
 		"| RAG model | emb-y |",
 		"| Vector size | 512 |",
@@ -111,6 +118,17 @@ func TestFormatStatsMarkdownRendersTable(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("markdown missing %q:\n%s", want, got)
 		}
+	}
+
+	// Test without actual token usage (no token rows shown)
+	got2 := formatStatsMarkdown(contextStats{
+		messages:   3,
+		llmModel:   "llm-x",
+		ragModel:   "emb-y",
+		vectorSize: 512,
+	})
+	if strings.Contains(got2, "| Tokens") {
+		t.Errorf("should not show tokens when totalTokens is 0:\n%s", got2)
 	}
 }
 

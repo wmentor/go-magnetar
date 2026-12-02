@@ -154,4 +154,7 @@ type AgentHandle interface {
 	Compact(mode ...string) error
 	// Reset clears conversation history, keeping only the system prompt.
 	Reset()
+	// TokenUsage returns the actual token usage from the last LLM request:
+	// promptTokens, completionTokens, totalTokens.
+	TokenUsage() (int, int, int)
 }

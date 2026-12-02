@@ -41,6 +41,10 @@ func (a *mockAgent) Reset() {
 func (a *mockAgent) Reconfigure() {
 }
 
+func (a *mockAgent) TokenUsage() (int, int, int) {
+	return 0, 0, 0
+}
+
 func TestSaveSessionCommand(t *testing.T) {
 	t.Parallel()
 

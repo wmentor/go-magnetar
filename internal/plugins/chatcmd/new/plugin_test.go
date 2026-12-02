@@ -38,6 +38,10 @@ func (a *mockAgent) Reset() {
 func (a *mockAgent) Reconfigure() {
 }
 
+func (a *mockAgent) TokenUsage() (int, int, int) {
+	return 0, 0, 0
+}
+
 type mockHub struct {
 	commands []plugin.ChatCommand
 }
