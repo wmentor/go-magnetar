@@ -1,0 +1,464 @@
+package agent
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/sashabaranov/go-openai"
+
+	"github.com/wmentor/go-magnetar/internal/agent/summarizer"
+	"github.com/wmentor/go-magnetar/internal/config"
+	"github.com/wmentor/go-magnetar/internal/gmutex"
+	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/tools"
+)
+
+const (
+	NoProgressCountMax  = 4
+	MaxAskLoopIteration = 75
+
+	// CharsPerToken is a rough approximation used for context-window budget estimation.
+	// OpenAI models average ~4 UTF-8 characters per token.
+	CharsPerToken = 4
+
+	// ReservedOutputFraction is the share of context budget reserved for the model reply (20%).
+	ReservedOutputFraction = 5
+)
+
+// ToolRecord identifies a tool call by name and arguments.
+type ToolRecord struct {
+	Name string
+	Args string
+}
+
+// PrinterAdapter abstracts logging operations for agents.
+type PrinterAdapter interface {
+	Error(msg string, keysAndValues ...any)
+	Warn(msg string, keysAndValues ...any)
+	Debug(msg string, keysAndValues ...any)
+}
+
+// ToolStoreAdapter abstracts tool store operations for agents.
+type ToolStoreAdapter interface {
+	Tools() []tools.Tool
+	GetTool(name string) (tools.Tool, error)
+}
+
+// MaskServiceAdapter abstracts mask service operations for agents.
+type MaskServiceAdapter interface {
+	Process(ctx context.Context, input string) string
+}
+
+// AgentConfig holds common configuration for agents.
+type AgentConfig struct {
+	Config      *config.Config
+	LLM         *openai.Client
+	Messages    []openai.ChatCompletionMessage
+	ToolStore   ToolStoreAdapter
+	MaskService MaskServiceAdapter
+	Summarizer  *summarizer.Summarizer
+	Printer     PrinterAdapter
+	LogPrefix   string
+}
+
+// BaseAgent provides common functionality shared between chat and subagent implementations.
+type BaseAgent struct {
+	cfg         *config.Config
+	llm         *openai.Client
+	summarizer  *summarizer.Summarizer
+	messages    []openai.ChatCompletionMessage
+	toolStore   ToolStoreAdapter
+	maskService MaskServiceAdapter
+	printer     PrinterAdapter
+	logPrefix   string
+}
+
+// NewBaseAgent creates a new BaseAgent from the given configuration.
+func NewBaseAgent(ac *AgentConfig) *BaseAgent {
+	return &BaseAgent{
+		cfg:         ac.Config,
+		llm:         ac.LLM,
+		summarizer:  ac.Summarizer,
+		messages:    ac.Messages,
+		toolStore:   ac.ToolStore,
+		maskService: ac.MaskService,
+		printer:     ac.Printer,
+		logPrefix:   ac.LogPrefix,
+	}
+}
+
+// Messages returns the current message history.
+func (b *BaseAgent) Messages() []openai.ChatCompletionMessage {
+	return b.messages
+}
+
+// SetMessages replaces the message history.
+func (b *BaseAgent) SetMessages(msgs []openai.ChatCompletionMessage) {
+	b.messages = msgs
+}
+
+// Config returns the agent's configuration.
+func (b *BaseAgent) Config() *config.Config {
+	return b.cfg
+}
+
+// SetLLM replaces the LLM client (used for reconfiguration).
+func (b *BaseAgent) SetLLM(llm *openai.Client) {
+	b.llm = llm
+}
+
+// Summarizer returns the agent's summarizer instance.
+func (b *BaseAgent) Summarizer() *summarizer.Summarizer {
+	return b.summarizer
+}
+
+// ProcessInput processes the given input through the mask service.
+func (b *BaseAgent) ProcessInput(ctx context.Context, input string) string {
+	if b.maskService == nil {
+		return input
+	}
+	return b.maskService.Process(ctx, input)
+}
+
+// EstimateTokens returns a rough token count for a single message.
+func EstimateTokens(m openai.ChatCompletionMessage) int {
+	chars := len(m.Role) + len(m.Content)
+	for _, tc := range m.ToolCalls {
+		chars += len(tc.Function.Name) + len(tc.Function.Arguments)
+	}
+	t := max(chars/CharsPerToken, 1)
+	return t
+}
+
+// TrimMessages returns a copy of messages that fits within the context window.
+func (b *BaseAgent) TrimMessages(reservedOutputTokens int) []openai.ChatCompletionMessage {
+	if b.cfg.ProfileParamInt("llm.context") <= 0 {
+		return b.messages
+	}
+
+	budget := b.cfg.ProfileParamInt("llm.context") - reservedOutputTokens
+	if budget <= 0 {
+		budget = b.cfg.ProfileParamInt("llm.context")
+	}
+
+	system := b.messages[0]
+	budget -= EstimateTokens(system)
+
+	tail := b.messages[1:]
+	keep := make([]openai.ChatCompletionMessage, 0, len(tail))
+	for _, t := range slices.Backward(tail) {
+		cost := EstimateTokens(t)
+		if budget-cost < 0 {
+			break
+		}
+		budget -= cost
+		keep = append(keep, t)
+	}
+
+	for l, r := 0, len(keep)-1; l < r; l, r = l+1, r-1 {
+		keep[l], keep[r] = keep[r], keep[l]
+	}
+
+	trimmed := make([]openai.ChatCompletionMessage, 0, 1+len(keep))
+	trimmed = append(trimmed, system)
+	trimmed = append(trimmed, keep...)
+
+	if dropped := len(tail) - len(keep); dropped > 0 {
+		b.printer.Debug(b.logPrefix+": trimmed message history to fit context window",
+			"dropped", dropped, "kept", len(keep))
+	}
+
+	return trimmed
+}
+
+// CompactIfNeeded checks whether the message history has reached the compaction
+// threshold and, if so, replaces messages with a summarized version.
+func (b *BaseAgent) CompactIfNeeded() {
+	if b.summarizer == nil {
+		return
+	}
+	if !b.summarizer.NeedsCompaction(b.messages) {
+		return
+	}
+	compacted, err := b.summarizer.Compact(b.messages)
+	if err != nil {
+		b.printer.Error(b.logPrefix+": history compaction failed, continuing with full history", "err", err)
+		return
+	}
+	b.messages = compacted
+}
+
+// AskLoopConfig holds configuration for the Ask loop.
+type AskLoopConfig struct {
+	// Temperature is the LLM temperature (can be overridden per-agent).
+	Temperature float32
+	// OnInfiniteLoop is called when an infinite loop is detected.
+	// If nil, the default behavior is to return the last answer content.
+	// If provided, it should return the content and error to return.
+	OnInfiniteLoop func(beginIndex int, messages []openai.ChatCompletionMessage, lastAnswerContent string) (string, error)
+}
+
+// AskLoop executes the common ask loop logic.
+// userInput should already be processed by MaskService if needed.
+func (b *BaseAgent) AskLoop(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
+	defer cancel()
+
+	b.CompactIfNeeded()
+
+	b.messages = append(b.messages, openai.ChatCompletionMessage{
+		Role:    openai.ChatMessageRoleUser,
+		Content: userInput,
+	})
+
+	beginIndex := len(b.messages)
+
+	// Build tool list from registered plugins.
+	tools := make([]openai.Tool, 0, 32)
+
+	for _, t := range b.toolStore.Tools() {
+		def := t.Definition()
+		tools = append(tools, def)
+	}
+
+	noProgressCount := 0
+
+	lastAnswerContent := ""
+
+	alreadyDoneToolCalls := map[ToolRecord]struct{}{}
+	allToolCallStat := map[ToolRecord]int{}
+
+	var agentCounter atomic.Int64
+
+	for range MaxAskLoopIteration {
+		reserved := 0
+		if b.cfg.ProfileParamInt("llm.context") > 0 {
+			reserved = b.cfg.ProfileParamInt("llm.context") / ReservedOutputFraction
+		}
+		trimmed := b.TrimMessages(reserved)
+
+		// When the search tool call limit has been reached, send the request
+		// without any tools so the LLM is forced to produce a final text answer
+		// instead of attempting further tool calls (which would loop forever).
+		activeTools := tools
+
+		resp, err := b.llm.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
+			Model:           b.cfg.ProfileParamString("llm.model"),
+			Messages:        trimmed,
+			Tools:           activeTools,
+			Temperature:     loopCfg.Temperature,
+			TopP:            float32(b.cfg.ProfileParamFloat64("llm.top_p")),
+			ReasoningEffort: b.cfg.ProfileParamString("llm.reasoning_effort"),
+		})
+		if err != nil {
+			return "", fmt.Errorf("%s: LLM request failed: %w", b.logPrefix, err)
+		}
+
+		if len(resp.Choices) == 0 {
+			return "", fmt.Errorf("%s: empty response from LLM", b.logPrefix)
+		}
+
+		choice := resp.Choices[0]
+		b.messages = append(b.messages, choice.Message)
+
+		if choice.FinishReason == openai.FinishReasonLength {
+			b.printer.Error(b.logPrefix + ": LLM response was truncated (finish_reason=length); the answer may be incomplete")
+			// Return whatever content we have; continuing would just repeat the same truncated response
+			return choice.Message.Content, nil
+		}
+
+		if choice.FinishReason == openai.FinishReasonToolCalls { //nolint:nestif // later.
+			type toolResult struct {
+				toolCall openai.ToolCall
+				result   string
+				err      error
+			}
+
+			results := make(chan toolResult, len(choice.Message.ToolCalls))
+
+			var wg sync.WaitGroup
+
+			// executeTool runs a single tool call and sends the result to results.
+			executeTool := func(tc openai.ToolCall) {
+				name := tc.Function.Name
+				args := tc.Function.Arguments
+
+				var result string
+				if tool, err := b.toolStore.GetTool(name); err == nil {
+					if !tool.IsAgent {
+						if tool.Sequential {
+							gmutex.Lock()
+							defer gmutex.Unlock()
+						} else {
+							gmutex.RLock()
+							defer gmutex.RUnlock()
+						}
+					} else {
+						if err := WaitCanRun(ctx, &agentCounter, false); err != nil {
+							result = fmt.Sprintf("run agent error: %s", err.Error())
+							results <- toolResult{toolCall: tc, result: result}
+							return
+						}
+						defer func() {
+							agentCounter.Add(-1)
+						}()
+					}
+					result = tool.Execute(ctx, []byte(args))
+				} else {
+					result = "error: unknown tool " + name
+				}
+
+				results <- toolResult{toolCall: tc, result: result}
+			}
+
+			// Split tool calls into parallel and sequential buckets.
+			// Sequential tools (e.g. edit, file_write) must not run
+			// concurrently because they mutate shared state (the filesystem).
+			var toolCalls []openai.ToolCall
+
+			for _, toolCall := range choice.Message.ToolCalls {
+				toolKey := ToolRecord{Name: toolCall.Function.Name, Args: toolCall.Function.Arguments}
+
+				tool, err := b.toolStore.GetTool(toolCall.Function.Name)
+				if err != nil {
+					b.messages = append(b.messages, openai.ChatCompletionMessage{
+						Role:       openai.ChatMessageRoleTool,
+						Content:    "error: unknown tool " + toolCall.Function.Name,
+						ToolCallID: toolCall.ID,
+					})
+					b.printer.Error("unknown tool call", "tool", toolKey.Name, "args", toolKey.Args)
+					continue
+				}
+
+				if tool.RateLimit == 0 {
+					if _, has := alreadyDoneToolCalls[toolKey]; has {
+						b.messages = append(b.messages, openai.ChatCompletionMessage{
+							Role:       openai.ChatMessageRoleTool,
+							Content:    LoopToolResponse,
+							ToolCallID: toolCall.ID,
+						})
+						b.printer.Warn("llm require double tool call", "tool", toolKey.Name, "args", toolKey.Args)
+						continue
+					}
+					alreadyDoneToolCalls[toolKey] = struct{}{}
+				}
+
+				// Determine the rate limit key: use ToolKey if UseToolKey is true, otherwise use Name
+				rateLimitKey := ToolRecord{Name: toolCall.Function.Name}
+				if tool.UseToolKey {
+					rateLimitKey = toolKey
+				}
+
+				allToolCallStat[rateLimitKey]++
+				if tool.RateLimit > 0 && tool.RateLimit < allToolCallStat[rateLimitKey] {
+					b.messages = append(b.messages, openai.ChatCompletionMessage{
+						Role:       openai.ChatMessageRoleTool,
+						Content:    LoopToolResponse,
+						ToolCallID: toolCall.ID,
+					})
+					b.printer.Warn("tool call limit reached", "tool", toolKey.Name, "args", toolKey.Args)
+					continue
+				}
+
+				toolCalls = append(toolCalls, toolCall)
+			}
+
+			noProgressCount++
+
+			// Run parallel tools concurrently.
+			for _, tc := range toolCalls {
+				noProgressCount = 0
+				wg.Add(1)
+				go func(tc openai.ToolCall) {
+					defer wg.Done()
+					executeTool(tc)
+				}(tc)
+			}
+			wg.Wait()
+
+			close(results)
+
+			for r := range results {
+				message := r.result
+				if r.err != nil {
+					b.printer.Error(b.logPrefix+": tool execution failed", "tool", r.toolCall.Function.Name, "err", r.err)
+					message = r.err.Error()
+				}
+
+				b.messages = append(b.messages, openai.ChatCompletionMessage{
+					Role:       openai.ChatMessageRoleTool,
+					Content:    message,
+					ToolCallID: r.toolCall.ID,
+				})
+			}
+
+			lastAnswerContent = choice.Message.Content
+
+			if noProgressCount >= NoProgressCountMax {
+				b.printer.Warn("broke potential infinite loop")
+				if beginIndex < len(b.messages) {
+					b.messages = b.messages[:beginIndex]
+				}
+				if loopCfg.OnInfiniteLoop != nil {
+					return loopCfg.OnInfiniteLoop(beginIndex, b.messages, lastAnswerContent)
+				}
+				return lastAnswerContent, nil
+			}
+
+			continue
+		}
+
+		return choice.Message.Content, nil
+	}
+
+	b.printer.Warn("broke potential infinite loop")
+	if beginIndex < len(b.messages) {
+		b.messages = b.messages[:beginIndex]
+	}
+	if loopCfg.OnInfiniteLoop != nil {
+		return loopCfg.OnInfiniteLoop(beginIndex, b.messages, lastAnswerContent)
+	}
+	return lastAnswerContent, nil
+}
+
+// GlobalPrinterAdapter wraps the global printer functions to implement PrinterAdapter.
+type GlobalPrinterAdapter struct{}
+
+func (GlobalPrinterAdapter) Error(msg string, keysAndValues ...any) {
+	printer.Error(msg, keysAndValues...)
+}
+
+func (GlobalPrinterAdapter) Warn(msg string, keysAndValues ...any) {
+	printer.Warn(msg, keysAndValues...)
+}
+
+func (GlobalPrinterAdapter) Debug(msg string, keysAndValues ...any) {
+	printer.Debug(msg, keysAndValues...)
+}
+
+// ToolStoreWrapper wraps *tools.Store to implement ToolStoreAdapter.
+type ToolStoreWrapper struct {
+	Store *tools.Store
+}
+
+func (t *ToolStoreWrapper) Tools() []tools.Tool {
+	return t.Store.Tools()
+}
+
+func (t *ToolStoreWrapper) GetTool(name string) (tools.Tool, error) {
+	return t.Store.GetTool(name)
+}
+
+// MaskServiceWrapper wraps plugin.MaskService to implement MaskServiceAdapter.
+type MaskServiceWrapper struct {
+	Service plugin.MaskService
+}
+
+func (m *MaskServiceWrapper) Process(ctx context.Context, input string) string {
+	return m.Service.Process(ctx, input)
+}

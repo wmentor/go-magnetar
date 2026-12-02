@@ -3,20 +3,14 @@ package chat
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"os"
-	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
-	"time"
 
 	"github.com/sashabaranov/go-openai"
 
 	"github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/agent/summarizer"
 	"github.com/wmentor/go-magnetar/internal/config"
-	"github.com/wmentor/go-magnetar/internal/gmutex"
 	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -25,15 +19,6 @@ import (
 
 //go:embed prompt.txt
 var systemPrompt []byte
-
-const (
-	noProgressCountMax  = 4
-	maxAskLoopIteration = 75
-
-	// charsPerToken is a rough approximation used for context-window budget estimation.
-	// OpenAI models average ~4 UTF-8 characters per token.
-	charsPerToken = 4
-)
 
 // projectContextFiles lists project context files in priority order; the first one found is loaded.
 var projectContextFiles = []string{"AGENTS.md", "CLAUDE.md"}
@@ -53,12 +38,7 @@ func loadProjectContext(root *os.Root) (string, []byte, bool) {
 
 // ChatAgent is an interactive REPL-based chat agent backed by a RAG knowledge base.
 type ChatAgent struct {
-	cfg        *config.Config
-	llm        *openai.Client
-	summarizer *summarizer.Summarizer
-	messages   []openai.ChatCompletionMessage
-	root       *os.Root
-	toolStore  *tools.Store
+	*agent.BaseAgent
 }
 
 // New creates a new ChatAgent instance.
@@ -83,25 +63,27 @@ func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService 
 		},
 	}
 
+	baseAgent := agent.NewBaseAgent(&agent.AgentConfig{
+		Config:      cfg,
+		LLM:         llmClient,
+		Messages:    messages,
+		ToolStore:   &agent.ToolStoreWrapper{Store: toolStore},
+		MaskService: &agent.MaskServiceWrapper{Service: maskService},
+		Summarizer:  summarizer.New(cfg),
+		Printer:     agent.GlobalPrinterAdapter{},
+		LogPrefix:   "chat",
+	})
+
 	return &ChatAgent{
-		cfg:        cfg,
-		llm:        llmClient,
-		summarizer: summarizer.New(cfg),
-		messages:   messages,
-		root:       root,
-		toolStore:  toolStore,
+		BaseAgent: baseAgent,
 	}, nil
 }
 
 func (a *ChatAgent) Reconfigure() {
-	llmCfg := openai.DefaultConfig(a.cfg.ProfileParamString("llm.api_key"))
-	llmCfg.BaseURL = a.cfg.ProfileParamString("llm.base_url")
-	llmCfg.HTTPClient = requester.NewFactory(a.cfg).Get()
-	a.llm = openai.NewClientWithConfig(llmCfg)
-}
-
-func (a *ChatAgent) SetMessages(msgs []openai.ChatCompletionMessage) {
-	a.messages = msgs
+	llmCfg := openai.DefaultConfig(a.Config().ProfileParamString("llm.api_key"))
+	llmCfg.BaseURL = a.Config().ProfileParamString("llm.base_url")
+	llmCfg.HTTPClient = requester.NewFactory(a.Config()).Get()
+	a.SetLLM(openai.NewClientWithConfig(llmCfg))
 }
 
 // --- AgentHandle implementation ---
@@ -117,327 +99,48 @@ func (h *agentHandle) Reconfigure() {
 }
 
 func (h *agentHandle) Messages() []openai.ChatCompletionMessage {
-	out := make([]openai.ChatCompletionMessage, len(h.a.messages))
-	copy(out, h.a.messages)
+	out := make([]openai.ChatCompletionMessage, len(h.a.Messages()))
+	copy(out, h.a.Messages())
 	return out
 }
 
 func (h *agentHandle) SetMessages(msgs []openai.ChatCompletionMessage) {
-	h.a.messages = msgs
+	h.a.SetMessages(msgs)
 }
 
 func (h *agentHandle) Config() *config.Config {
-	return h.a.cfg
+	return h.a.Config()
 }
 
 func (h *agentHandle) Compact(mode ...string) error {
-	compacted, err := h.a.summarizer.Compact(h.a.messages, mode...)
+	compacted, err := h.a.Summarizer().Compact(h.a.Messages(), mode...)
 	if err != nil {
 		return err
 	}
-	h.a.messages = compacted
+	h.a.SetMessages(compacted)
 	return nil
 }
 
 func (h *agentHandle) Reset() {
 	printer.Info("chat: starting new session, clearing context")
-	h.a.messages = []openai.ChatCompletionMessage{
+	msgs := h.a.Messages()
+	h.a.SetMessages([]openai.ChatCompletionMessage{
 		{
 			Role:    openai.ChatMessageRoleSystem,
-			Content: h.a.messages[0].Content, // preserve the current system prompt
+			Content: msgs[0].Content, // preserve the current system prompt
 		},
-	}
-}
-
-// --- Token / context helpers ---
-
-// estimateTokens returns a rough token count for a single message.
-func estimateTokens(m openai.ChatCompletionMessage) int {
-	chars := len(m.Role) + len(m.Content)
-	for _, tc := range m.ToolCalls {
-		chars += len(tc.Function.Name) + len(tc.Function.Arguments)
-	}
-	t := max(chars/charsPerToken, 1)
-	return t
-}
-
-// trimMessages returns a copy of a.messages that fits within the context window.
-func (a *ChatAgent) trimMessages(reservedOutputTokens int) []openai.ChatCompletionMessage {
-	if a.cfg.ProfileParamInt("llm.context") <= 0 {
-		return a.messages
-	}
-
-	budget := a.cfg.ProfileParamInt("llm.context") - reservedOutputTokens
-	if budget <= 0 {
-		budget = a.cfg.ProfileParamInt("llm.context")
-	}
-
-	system := a.messages[0]
-	budget -= estimateTokens(system)
-
-	tail := a.messages[1:]
-	keep := make([]openai.ChatCompletionMessage, 0, len(tail))
-	for _, t := range slices.Backward(tail) {
-		cost := estimateTokens(t)
-		if budget-cost < 0 {
-			break
-		}
-		budget -= cost
-		keep = append(keep, t)
-	}
-
-	for l, r := 0, len(keep)-1; l < r; l, r = l+1, r-1 {
-		keep[l], keep[r] = keep[r], keep[l]
-	}
-
-	trimmed := make([]openai.ChatCompletionMessage, 0, 1+len(keep))
-	trimmed = append(trimmed, system)
-	trimmed = append(trimmed, keep...)
-
-	if dropped := len(tail) - len(keep); dropped > 0 {
-		printer.Debug("chat: trimmed message history to fit context window",
-			"dropped", dropped, "kept", len(keep))
-	}
-
-	return trimmed
-}
-
-// reservedOutputFraction is the share of context budget reserved for the model reply (20%).
-const reservedOutputFraction = 5
-
-// compactIfNeeded checks whether the message history has reached the compaction
-// threshold and, if so, replaces a.messages with a summarized version.
-func (a *ChatAgent) compactIfNeeded() {
-	if !a.summarizer.NeedsCompaction(a.messages) {
-		return
-	}
-	compacted, err := a.summarizer.Compact(a.messages)
-	if err != nil {
-		printer.Error("chat: history compaction failed, continuing with full history", "err", err)
-		return
-	}
-	a.messages = compacted
-}
-
-type toolRecord struct {
-	Name string
-	Args string
-}
-
-// ask sends the user input to the LLM, handles tool calls, and returns the final answer.
-func (a *ChatAgent) Ask(ctx context.Context, state *plugin.State, userInput string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
-	defer cancel()
-
-	a.compactIfNeeded()
-
-	a.messages = append(a.messages, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleUser,
-		Content: state.MaskService.Process(ctx, userInput),
 	})
+}
 
-	beginIndex := len(a.messages)
+// Ask send the user input to the LLM, handles tool calls, and returns the final answer.
+func (a *ChatAgent) Ask(ctx context.Context, state *plugin.State, userInput string) (string, error) {
+	processedInput := state.MaskService.Process(ctx, userInput)
 
-	// Build tool list and dispatch map from registered plugins.
-	tools := make([]openai.Tool, 0, 32)
-
-	for _, t := range state.ToolStore.Tools() {
-		def := t.Definition()
-		tools = append(tools, def)
+	loopCfg := &agent.AskLoopConfig{
+		Temperature: float32(a.Config().ProfileParamFloat64("llm.temperature")),
 	}
 
-	noProgressCount := 0
-
-	lastAnswerContent := ""
-
-	alreadyDoneToolCalls := map[toolRecord]struct{}{}
-	allToolCallStat := map[toolRecord]int{}
-
-	var agentCounter atomic.Int64
-
-	for range maxAskLoopIteration {
-		reserved := 0
-		if a.cfg.ProfileParamInt("llm.context") > 0 {
-			reserved = a.cfg.ProfileParamInt("llm.context") / reservedOutputFraction
-		}
-		trimmed := a.trimMessages(reserved)
-
-		// When the search tool call limit has been reached, send the request
-		// without any tools so the LLM is forced to produce a final text answer
-		// instead of attempting further tool calls (which would loop forever).
-		activeTools := tools
-
-		resp, err := a.llm.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
-			Model:           a.cfg.ProfileParamString("llm.model"),
-			Messages:        trimmed,
-			Tools:           activeTools,
-			Temperature:     float32(a.cfg.ProfileParamFloat64("llm.temperature")),
-			TopP:            float32(a.cfg.ProfileParamFloat64("llm.top_p")),
-			ReasoningEffort: a.cfg.ProfileParamString("llm.reasoning_effort"),
-		})
-		if err != nil {
-			return "", fmt.Errorf("chat: LLM request failed: %w", err)
-		}
-
-		if len(resp.Choices) == 0 {
-			return "", fmt.Errorf("chat: empty response from LLM")
-		}
-
-		choice := resp.Choices[0]
-		a.messages = append(a.messages, choice.Message)
-
-		if choice.FinishReason == openai.FinishReasonLength {
-			printer.Error("chat: LLM response was truncated (finish_reason=length); the answer may be incomplete")
-			// Return whatever content we have; continuing would just repeat the same truncated response
-			return choice.Message.Content, nil
-		}
-
-		if choice.FinishReason == openai.FinishReasonToolCalls { //nolint:nestif // later.
-			type toolResult struct {
-				toolCall openai.ToolCall
-				result   string
-				err      error
-			}
-
-			results := make(chan toolResult, len(choice.Message.ToolCalls))
-
-			var wg sync.WaitGroup
-
-			// executeTool runs a single tool call and sends the result to results.
-			executeTool := func(tc openai.ToolCall) {
-				name := tc.Function.Name
-				args := tc.Function.Arguments
-
-				var result string
-				if tool, err := state.ToolStore.GetTool(name); err == nil {
-					if !tool.IsAgent {
-						if tool.Sequential {
-							gmutex.Lock()
-							defer gmutex.Unlock()
-						} else {
-							gmutex.RLock()
-							defer gmutex.RUnlock()
-						}
-					} else {
-						if err := agent.WaitCanRun(ctx, &agentCounter, false); err != nil {
-							result = fmt.Sprintf("run agent error: %s", err.Error())
-							results <- toolResult{toolCall: tc, result: result}
-							return
-						}
-						defer func() {
-							agentCounter.Add(-1)
-						}()
-					}
-					result = tool.Execute(ctx, []byte(args))
-				} else {
-					result = "error: unknown tool " + name
-				}
-
-				results <- toolResult{toolCall: tc, result: result}
-			}
-
-			// Split tool calls into parallel and sequential buckets.
-			// Sequential tools (e.g. edit, file_write) must not run
-			// concurrently because they mutate shared state (the filesystem).
-			var tools []openai.ToolCall
-
-			for _, toolCall := range choice.Message.ToolCalls {
-				toolKey := toolRecord{Name: toolCall.Function.Name, Args: toolCall.Function.Arguments}
-
-				tool, err := state.ToolStore.GetTool(toolCall.Function.Name)
-				if err != nil {
-					a.messages = append(a.messages, openai.ChatCompletionMessage{
-						Role:       openai.ChatMessageRoleTool,
-						Content:    "error: unknown tool " + toolCall.Function.Name,
-						ToolCallID: toolCall.ID,
-					})
-					printer.Error("unknown tool call", "tool", toolKey.Name, "args", toolKey.Args)
-					continue
-				}
-
-				if tool.RateLimit == 0 {
-					if _, has := alreadyDoneToolCalls[toolKey]; has {
-						a.messages = append(a.messages, openai.ChatCompletionMessage{
-							Role:       openai.ChatMessageRoleTool,
-							Content:    agent.LoopToolResponse,
-							ToolCallID: toolCall.ID,
-						})
-						printer.Warn("llm require double tool call", "tool", toolKey.Name, "args", toolKey.Args)
-						continue
-					}
-					alreadyDoneToolCalls[toolKey] = struct{}{}
-				}
-
-				// Determine the rate limit key: use ToolKey if UseToolKey is true, otherwise use Name
-				rateLimitKey := toolRecord{Name: toolCall.Function.Name}
-				if tool.UseToolKey {
-					rateLimitKey = toolKey
-				}
-
-				allToolCallStat[rateLimitKey]++
-				if tool.RateLimit > 0 && tool.RateLimit < allToolCallStat[rateLimitKey] {
-					a.messages = append(a.messages, openai.ChatCompletionMessage{
-						Role:       openai.ChatMessageRoleTool,
-						Content:    agent.LoopToolResponse,
-						ToolCallID: toolCall.ID,
-					})
-					printer.Warn("tool call limit reached", "tool", toolKey.Name, "args", toolKey.Args)
-					continue
-				}
-
-				tools = append(tools, toolCall)
-			}
-
-			noProgressCount++
-
-			// Run parallel tools concurrently.
-			for _, tc := range tools {
-				noProgressCount = 0
-				wg.Add(1)
-				go func(tc openai.ToolCall) {
-					defer wg.Done()
-					executeTool(tc)
-				}(tc)
-			}
-			wg.Wait()
-
-			close(results)
-
-			for r := range results {
-				message := r.result
-				if r.err != nil {
-					printer.Error("chat: tool execution failed", "tool", r.toolCall.Function.Name, "err", r.err)
-					message = r.err.Error()
-				}
-
-				a.messages = append(a.messages, openai.ChatCompletionMessage{
-					Role:       openai.ChatMessageRoleTool,
-					Content:    message,
-					ToolCallID: r.toolCall.ID,
-				})
-			}
-
-			lastAnswerContent = choice.Message.Content
-
-			if noProgressCount >= noProgressCountMax {
-				printer.Warn("broke potential infinite loop")
-				if beginIndex < len(a.messages) {
-					a.messages = a.messages[:beginIndex]
-				}
-				return lastAnswerContent, nil
-			}
-
-			continue
-		}
-
-		return choice.Message.Content, nil
-	}
-
-	printer.Warn("broke potential infinite loop")
-	if beginIndex < len(a.messages) {
-		a.messages = a.messages[:beginIndex]
-	}
-	return lastAnswerContent, nil
+	return a.AskLoop(ctx, processedInput, loopCfg)
 }
 
 // HandleCommand processes a slash-command entered by the user.
