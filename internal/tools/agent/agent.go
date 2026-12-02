@@ -79,9 +79,6 @@ func (t *Tool) Exec(ctx context.Context, params *AgentParams) (any, error) {
 		return nil, fmt.Errorf("failed to ask subagent %q: %w", t.agentName, err)
 	}
 
-	t.state.Printer.PrintRaw("agent response: ")
-	t.state.Printer.PrintRaw(response)
-
 	return &tools.Response{
 		Status: tools.StatusOK,
 		Result: response,

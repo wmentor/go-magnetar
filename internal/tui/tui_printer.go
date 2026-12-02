@@ -26,6 +26,11 @@ type errorMsg struct {
 	params  []any
 }
 
+// rawOutputMsg is sent when raw output needs to be displayed.
+type rawOutputMsg struct {
+	data string
+}
+
 // tuiPrinter implements printer.Printer for TUI mode.
 // It sends messages to the Bubble Tea model via a program.
 type tuiPrinter struct {
@@ -98,7 +103,13 @@ func (p *tuiPrinter) Print(typeIcon string, message string, params ...any) {
 }
 
 func (p *tuiPrinter) PrintRaw(data string) {
-	if p.fallback != nil {
+	p.mu.Lock()
+	prog := p.program
+	p.mu.Unlock()
+
+	if prog != nil {
+		prog.Send(rawOutputMsg{data: data})
+	} else if p.fallback != nil {
 		p.fallback.PrintRaw(data)
 	}
 }

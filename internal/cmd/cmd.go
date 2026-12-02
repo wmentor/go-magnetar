@@ -153,6 +153,7 @@ func Execute() error {
 		Config:           cfg,
 		ReadOnly:         root.ReadOnly,
 		ModeServer:       root.MCP || root.Server,
+		Stream:           isInteractive, // Enable streaming for interactive TUI mode
 		SkillStore:       skillStore,
 		ResponseStore:    responseStore,
 		ToolStore:        toolStore,

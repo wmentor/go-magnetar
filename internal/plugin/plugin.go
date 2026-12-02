@@ -10,6 +10,7 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/stream"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -57,6 +58,8 @@ type State struct {
 	Printer          printer.Printer   // output printer.
 	ReadOnly         bool              // if true, disable file write operations.
 	ModeServer       bool              // work in MCP mode or HTTP server mode.
+	Stream           bool              // if true, enable streaming for agent responses.
+	StreamHandler    stream.Handler    // handler for streaming responses; used when Stream is true.
 	SkillStore       SkillStore        // skill storage interface.
 	ResponseStore    ResponseStore     // response storage interface (circular buffer with capacity DefaultResponseStoreSize).
 	TimingEnabled    atomic.Bool       // if true, the chat REPL prints how long each answer took (/timing, --enable-timing).
@@ -117,11 +120,12 @@ type ChatCommandInput struct {
 
 // ChatCommandResponse is returned by ChatCommand.Execute.
 type ChatCommandResponse struct {
-	Content string // If not an empty string, it will be passed to the LLM.
-	Stdout  string // If not an empty string, it will be printed to stdout.
-	Exit    bool   // Exit flag.
-	Clear   bool   // Clear the terminal screen.
-	NoLog   bool   // Don't save response to store.
+	Content  string // If not an empty string, it will be passed to the LLM.
+	Stdout   string // If not an empty string, it will be printed to stdout.
+	Exit     bool   // Exit flag.
+	Clear    bool   // Clear the terminal screen.
+	NoLog    bool   // Don't save response to store.
+	Streamed bool   // Response was already streamed via StreamHandler, don't display again.
 }
 
 // ChatCommand is a slash command available in the chat REPL.

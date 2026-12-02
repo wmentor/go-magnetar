@@ -21,6 +21,7 @@ type Agent struct {
 	name        string
 	Temperature *float64
 	printer     printer.Printer
+	state       *plugin.State
 }
 
 // New creates a new Agent instance.
@@ -83,6 +84,7 @@ func New(agentName string, state *plugin.State) (*Agent, error) {
 		name:        agentName,
 		Temperature: a.Temperature,
 		printer:     state.Printer,
+		state:       state,
 	}, nil
 }
 
@@ -102,6 +104,11 @@ func (a *Agent) Ask(ctx context.Context, input string) (string, error) {
 		OnInfiniteLoop: func(beginIndex int, messages []openai.ChatCompletionMessage, lastAnswerContent string) (string, error) {
 			return "", agent.ErrInfiniteLoop
 		},
+	}
+
+	// Use StreamHandler from state if streaming is enabled
+	if a.state != nil && a.state.Stream && a.state.StreamHandler != nil {
+		loopCfg.StreamHandler = a.state.StreamHandler
 	}
 
 	return a.AskLoop(ctx, processedInput, loopCfg)

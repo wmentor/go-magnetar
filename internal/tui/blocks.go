@@ -57,6 +57,48 @@ func (b textBlock) render(width int, md *glamour.TermRenderer) string {
 	return strings.Trim(out, "\n")
 }
 
+// streamingTextBlock renders streaming assistant text (rendered as markdown).
+// The streaming flag indicates whether the stream is still active.
+type streamingTextBlock struct {
+	text      string
+	streaming bool
+}
+
+func (b *streamingTextBlock) render(width int, md *glamour.TermRenderer) string {
+	if md == nil {
+		return wrapText(b.text, width)
+	}
+	out, err := md.Render(b.text)
+	if err != nil {
+		return wrapText(b.text, width)
+	}
+	rendered := strings.Trim(out, "\n")
+	// Add a cursor indicator while streaming
+	if b.streaming {
+		rendered += styDim.Render(" ▍")
+	}
+	return rendered
+}
+
+// streamingReasoningBlock renders streaming reasoning/thinking content.
+type streamingReasoningBlock struct {
+	text      string
+	streaming bool
+}
+
+func (b *streamingReasoningBlock) render(width int, _ *glamour.TermRenderer) string {
+	// Compact ASCII-style reasoning indicator
+	prefix := styMuted.Render("~ ")
+	// Remove excessive whitespace/newlines for compact display
+	compactText := strings.Join(strings.Fields(b.text), " ")
+	content := styMuted.Render(wrapText(compactText, width-2))
+	result := prefix + content
+	if b.streaming {
+		result += styDim.Render(" ▍")
+	}
+	return result
+}
+
 // shellOutputBlock renders shell command output as plain text (preserving newlines).
 type shellOutputBlock struct{ text string }
 
