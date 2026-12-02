@@ -50,10 +50,10 @@ type Options struct {
 
 // model is the main bubbletea model for the TUI.
 type model struct {
-	cfg     *config.Config
-	state   *plugin.State
-	agent   Agent
-	version string
+	cfg       *config.Config
+	state     *plugin.State
+	agent     Agent
+	version   string
 	cwd       string
 	gitBranch string
 
@@ -262,7 +262,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sendResultMsg:
 		// Refresh cwd and git branch after command execution
 		m.refreshCwdAndBranch()
-		
+
 		elapsed := time.Since(m.busySince)
 		m.busy = false
 		if msg.clear {
