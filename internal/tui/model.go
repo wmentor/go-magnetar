@@ -54,7 +54,8 @@ type model struct {
 	state   *plugin.State
 	agent   Agent
 	version string
-	cwd     string
+	cwd       string
+	gitBranch string
 
 	width, height int
 
@@ -174,6 +175,8 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 		}
 	}
 
+	gitBranch := detectGitBranch(absCWD)
+
 	versionStr := version.GetVersion()
 
 	modelTag := opts.Config.ProfileParamString("llm.model")
@@ -189,6 +192,7 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 		agent:        opts.Agent,
 		version:      versionStr,
 		cwd:          cwd,
+		gitBranch:    gitBranch,
 		viewport:     vp,
 		input:        ta,
 		spin:         sp,
@@ -201,10 +205,11 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 
 	// Welcome banner.
 	m.blocks = append(m.blocks, splashBlock{
-		version:  versionStr,
-		isStable: version.IsStable(versionStr),
-		model:    modelTag,
-		cwd:      cwd,
+		version:   versionStr,
+		isStable:  version.IsStable(versionStr),
+		model:     modelTag,
+		cwd:       cwd,
+		gitBranch: gitBranch,
 	})
 
 	return m, nil
@@ -255,6 +260,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.handleMouse(msg)...)
 
 	case sendResultMsg:
+		// Refresh cwd and git branch after command execution
+		m.refreshCwdAndBranch()
+		
 		elapsed := time.Since(m.busySince)
 		m.busy = false
 		if msg.clear {
@@ -757,9 +765,49 @@ func stripANSI(s string) string {
 	return result.String()
 }
 
-// footerLine renders the footer with cwd and model info.
+// refreshCwdAndBranch updates the current working directory and git branch.
+func (m *model) refreshCwdAndBranch() {
+	absCWD, err := os.Getwd()
+	if err != nil {
+		return
+	}
+	cwd := absCWD
+	if home, err := os.UserHomeDir(); err == nil {
+		if rel, err := filepath.Rel(home, cwd); err == nil && !strings.HasPrefix(rel, "..") {
+			cwd = "~/" + rel
+		}
+	}
+	m.cwd = cwd
+	m.gitBranch = detectGitBranch(absCWD)
+}
+
+// detectGitBranch returns the current git branch name if git is available
+// and the directory is inside a git repository. Returns empty string otherwise.
+func detectGitBranch(dir string) string {
+	if _, err := exec.LookPath("git"); err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	branch := strings.TrimSpace(string(out))
+	if branch == "" || branch == "HEAD" {
+		return ""
+	}
+	return branch
+}
+
+// footerLine renders the footer with cwd, git branch, and model info.
 func (m *model) footerLine() string {
 	left := m.cwd
+	if m.gitBranch != "" {
+		left += " (" + m.gitBranch + ")"
+	}
 	right := m.cfg.ProfileParamString("llm.model")
 	line := left
 	if right != "" {

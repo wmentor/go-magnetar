@@ -136,10 +136,11 @@ func (b resultSummaryBlock) render(width int, _ *glamour.TermRenderer) string {
 
 // splashBlock is the welcome banner shown at startup.
 type splashBlock struct {
-	version  string
-	isStable bool
-	model    string
-	cwd      string
+	version   string
+	isStable  bool
+	model     string
+	cwd       string
+	gitBranch string
 }
 
 func (b splashBlock) render(width int, _ *glamour.TermRenderer) string {
@@ -164,6 +165,11 @@ func (b splashBlock) render(width int, _ *glamour.TermRenderer) string {
 	if b.cwd != "" {
 		sb.WriteString(styDim.Render("  Dir:   "))
 		sb.WriteString(styLabel.Render(b.cwd))
+		sb.WriteString("\n")
+	}
+	if b.gitBranch != "" {
+		sb.WriteString(styDim.Render("  Git:   "))
+		sb.WriteString(styLabel.Render(b.gitBranch))
 		sb.WriteString("\n")
 	}
 	sb.WriteString("\n")
