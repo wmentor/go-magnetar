@@ -328,7 +328,7 @@ func (a *ChatAgent) Ask(ctx context.Context, state *plugin.State, userInput stri
 							agentCounter.Add(-1)
 						}()
 					}
-					result = tool.Execute(context.Background(), []byte(args))
+					result = tool.Execute(ctx, []byte(args))
 				} else {
 					result = "error: unknown tool " + name
 				}
