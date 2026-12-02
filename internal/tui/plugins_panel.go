@@ -34,8 +34,14 @@ func getEnabledPlugins(cfg *config.Config) []pluginInfo {
 	if cfg.String("jira.base_url") != "" && cfg.Bool("jira.enable") {
 		plugins = append(plugins, pluginInfo{name: "jira", icon: "🎫", enabled: true})
 	}
+	if cfg.Bool("mask.enable") {
+		plugins = append(plugins, pluginInfo{name: "mask", icon: "🛡️", enabled: true})
+	}
 	if cfg.String("rag.llm.base_url") != "" && cfg.Bool("rag.enable") {
 		plugins = append(plugins, pluginInfo{name: "rag", icon: "🧠", enabled: true})
+	}
+	if cfg.String("slack.token") != "" && cfg.Bool("slack.enable") {
+		plugins = append(plugins, pluginInfo{name: "slack", icon: "📧", enabled: true})
 	}
 	if cfg.String("smtp.host") != "" && cfg.Bool("smtp.enable") {
 		plugins = append(plugins, pluginInfo{name: "smtp", icon: "📧", enabled: true})
@@ -44,7 +50,10 @@ func getEnabledPlugins(cfg *config.Config) []pluginInfo {
 		plugins = append(plugins, pluginInfo{name: "ssh", icon: "🔐", enabled: true})
 	}
 	if cfg.String("telegram.bot_token") != "" && cfg.Bool("telegram.enable") {
-		plugins = append(plugins, pluginInfo{name: "telegram", icon: "✈️", enabled: true})
+		plugins = append(plugins, pluginInfo{name: "telegram", icon: "📧", enabled: true})
+	}
+	if !cfg.Bool("web.disable.fetch") || !cfg.Bool("web.disable.search") {
+		plugins = append(plugins, pluginInfo{name: "web", icon: "🔭", enabled: true})
 	}
 
 	return plugins
