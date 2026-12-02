@@ -65,6 +65,7 @@ func defaultValues() map[string]any {
 		"ssh.remote_dir":             "",                      // remote working directory (optional, default: $HOME)
 		"ssh.timeout":                120,                     // SSH command timeout in seconds (default: 120)
 		"compact.mode":               "soft",                  // compacting strategy: soft or compact (default: soft)
+		"compact.threshold_ratio":    0.8,                     // ratio of llm.context for compaction threshold (default: 0.8 = 80%)
 		"web.proxy.http":             os.Getenv("HTTP_PROXY"),
 		"web.proxy.https":            os.Getenv("HTTPS_PROXY"),
 		"web.proxy.noproxy":          os.Getenv("NO_PROXY"),
