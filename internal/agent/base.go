@@ -76,6 +76,11 @@ type BaseAgent struct {
 	maskService MaskServiceAdapter
 	printer     PrinterAdapter
 	logPrefix   string
+
+	// Token usage tracking
+	lastPromptTokens     int
+	lastCompletionTokens int
+	lastTotalTokens      int
 }
 
 // NewBaseAgent creates a new BaseAgent from the given configuration.
@@ -123,6 +128,56 @@ func (b *BaseAgent) ProcessInput(ctx context.Context, input string) string {
 		return input
 	}
 	return b.maskService.Process(ctx, input)
+}
+
+// TokenUsage returns the token usage statistics from the last LLM request.
+// Returns promptTokens, completionTokens, totalTokens.
+func (b *BaseAgent) TokenUsage() (int, int, int) {
+	return b.lastPromptTokens, b.lastCompletionTokens, b.lastTotalTokens
+}
+
+// ContextUsagePercent returns the percentage of context window used based on the last request.
+// Returns 0 if context size is not configured.
+func (b *BaseAgent) ContextUsagePercent() int {
+	contextSize := b.cfg.ProfileParamInt("llm.context")
+	if contextSize <= 0 || b.lastTotalTokens == 0 {
+		return 0
+	}
+	return (b.lastTotalTokens * 100) / contextSize
+}
+
+// FormatTokenUsage returns a human-readable string like "52.5K (25%)".
+func (b *BaseAgent) FormatTokenUsage() string {
+	if b.lastTotalTokens == 0 {
+		return ""
+	}
+
+	// Format tokens as K if >= 1000
+	var tokenStr string
+	if b.lastTotalTokens >= 1000 {
+		k := float64(b.lastTotalTokens) / 1000.0
+		if k == float64(int(k)) {
+			tokenStr = fmt.Sprintf("%.0fK", k)
+		} else {
+			tokenStr = fmt.Sprintf("%.1fK", k)
+		}
+	} else {
+		tokenStr = fmt.Sprintf("%d", b.lastTotalTokens)
+	}
+
+	// Add percentage if context is configured
+	percent := b.ContextUsagePercent()
+	if percent > 0 {
+		return fmt.Sprintf("%s (%d%%)", tokenStr, percent)
+	}
+	return tokenStr
+}
+
+// updateTokenUsage updates the token usage statistics from an LLM response.
+func (b *BaseAgent) updateTokenUsage(usage openai.Usage) {
+	b.lastPromptTokens = usage.PromptTokens
+	b.lastCompletionTokens = usage.CompletionTokens
+	b.lastTotalTokens = usage.TotalTokens
 }
 
 // EstimateTokens returns a rough token count for a single message.
@@ -182,15 +237,47 @@ func (b *BaseAgent) CompactIfNeeded() {
 	if b.summarizer == nil {
 		return
 	}
-	if !b.summarizer.NeedsCompaction(b.messages) {
+
+	// Use real token count from last request if available, otherwise fall back to estimation
+	needsCompaction := false
+	if b.lastTotalTokens > 0 {
+		threshold := b.compactionThreshold()
+		if threshold > 0 && b.lastTotalTokens >= threshold {
+			needsCompaction = true
+		}
+	} else {
+		// Fall back to estimation-based compaction
+		needsCompaction = b.summarizer.NeedsCompaction(b.messages)
+	}
+
+	if !needsCompaction {
 		return
 	}
+
 	compacted, err := b.summarizer.Compact(b.messages)
 	if err != nil {
 		b.printer.Error(b.logPrefix+": history compaction failed, continuing with full history", "err", err)
 		return
 	}
 	b.messages = compacted
+
+	// Reset token usage after compaction since the message history changed
+	b.lastPromptTokens = 0
+	b.lastCompletionTokens = 0
+	b.lastTotalTokens = 0
+}
+
+// compactionThreshold returns the token threshold for triggering compaction.
+func (b *BaseAgent) compactionThreshold() int {
+	// Try to get explicit threshold from config
+	if cfgThreshold := b.cfg.Int("compact.threshold"); cfgThreshold > 0 {
+		return cfgThreshold
+	}
+	// Otherwise use 80% of context window
+	if cfgContext := b.cfg.ProfileParamInt("llm.context"); cfgContext > 0 {
+		return cfgContext * 4 / 5
+	}
+	return 0
 }
 
 // AskLoopConfig holds configuration for the Ask loop.
@@ -258,6 +345,9 @@ func (b *BaseAgent) AskLoop(ctx context.Context, userInput string, loopCfg *AskL
 		if err != nil {
 			return "", fmt.Errorf("%s: LLM request failed: %w", b.logPrefix, err)
 		}
+
+		// Update token usage statistics
+		b.updateTokenUsage(resp.Usage)
 
 		if len(resp.Choices) == 0 {
 			return "", fmt.Errorf("%s: empty response from LLM", b.logPrefix)

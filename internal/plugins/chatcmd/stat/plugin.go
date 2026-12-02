@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/docker/go-units"
 	"github.com/sashabaranov/go-openai"
 
 	"github.com/wmentor/go-magnetar/internal/http/requester"
@@ -29,11 +28,16 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 		Execute: func(_ context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
 			msgs := params.AgentHandler.Messages()
 			cfg := params.AgentHandler.Config()
+			promptTokens, completionTokens, totalTokens := params.AgentHandler.TokenUsage()
 			stats := collectStats(
 				msgs,
 				cfg.ProfileParamString("llm.model"),
 				cfg.String("rag.llm.model"),
 				cfg.Int("rag.llm.vector_size"),
+				cfg.ProfileParamInt("llm.context"),
+				promptTokens,
+				completionTokens,
+				totalTokens,
 			)
 			return &plugin.ChatCommandResponse{Stdout: formatStatsMarkdown(stats)}, nil
 		},
@@ -44,11 +48,14 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 // contextStats aggregates context usage numbers for rendering.
 type contextStats struct {
 	messages          int
-	tokens            int
-	bytes             int
 	llmModel          string
 	ragModel          string
 	vectorSize        int
+	contextSize       int
+	promptTokens      int
+	completionTokens  int
+	totalTokens       int
+	contextPercent    int
 	totalRequests     int64
 	chatRequests      int64
 	embeddingRequests int64
@@ -60,24 +67,25 @@ type contextStats struct {
 
 // collectStats computes context statistics from the conversation history and
 // the effective configuration. It performs no I/O.
-func collectStats(msgs []openai.ChatCompletionMessage, llmModel, ragModel string, vectorSize int) contextStats {
-	var totalBytes, totalTokens int
-	for _, m := range msgs {
-		b := len(m.Role) + len(m.Content)
-		for _, tc := range m.ToolCalls {
-			b += len(tc.Function.Name) + len(tc.Function.Arguments)
-		}
-		totalBytes += b
-		totalTokens += max(b/4, 1)
+func collectStats(msgs []openai.ChatCompletionMessage, llmModel, ragModel string, vectorSize, contextSize,
+	promptTokens, completionTokens, totalTokens int,
+) contextStats {
+	// Calculate context usage percentage
+	contextPercent := 0
+	if contextSize > 0 && totalTokens > 0 {
+		contextPercent = (totalTokens * 100) / contextSize
 	}
 
 	return contextStats{
 		messages:          len(msgs),
-		tokens:            totalTokens,
-		bytes:             totalBytes,
 		llmModel:          llmModel,
 		ragModel:          ragModel,
 		vectorSize:        vectorSize,
+		contextSize:       contextSize,
+		promptTokens:      promptTokens,
+		completionTokens:  completionTokens,
+		totalTokens:       totalTokens,
+		contextPercent:    contextPercent,
 		totalRequests:     requester.GetTotalRequests(),
 		chatRequests:      requester.GetChatCompletionsRequests(),
 		embeddingRequests: requester.GetEmbeddingRequests(),
@@ -96,8 +104,18 @@ func formatStatsMarkdown(s contextStats) string {
 	sb.WriteString("| Metric | Value |\n")
 	sb.WriteString("|---|---|\n")
 	fmt.Fprintf(&sb, "| Messages | %d |\n", s.messages)
-	fmt.Fprintf(&sb, "| Tokens | ~%d (estimated) |\n", s.tokens)
-	fmt.Fprintf(&sb, "| Bytes | %s |\n", units.HumanSize(float64(s.bytes)))
+
+	// Show token usage with real data if available
+	if s.totalTokens > 0 {
+		if s.contextSize > 0 {
+			fmt.Fprintf(&sb, "| Tokens | %d / %d (%d%%) |\n", s.totalTokens, s.contextSize, s.contextPercent)
+		} else {
+			fmt.Fprintf(&sb, "| Tokens | %d |\n", s.totalTokens)
+		}
+		fmt.Fprintf(&sb, "| Prompt tokens | %d |\n", s.promptTokens)
+		fmt.Fprintf(&sb, "| Completion tokens | %d |\n", s.completionTokens)
+	}
+
 	fmt.Fprintf(&sb, "| LLM model | %s |\n", s.llmModel)
 	fmt.Fprintf(&sb, "| RAG model | %s |\n", s.ragModel)
 	fmt.Fprintf(&sb, "| Vector size | %d |\n", s.vectorSize)

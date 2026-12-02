@@ -51,6 +51,10 @@ func (m *mockAgent) HandleCommand(ctx context.Context, line string, commands []p
 	}
 }
 
+func (m *mockAgent) FormatTokenUsage() string {
+	return ""
+}
+
 func (m *mockAgent) wasAskCalled() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()

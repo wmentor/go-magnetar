@@ -306,3 +306,62 @@ func (_c *AgentHandle_SetMessages_Call) RunAndReturn(run func(chatCompletionMess
 	_c.Run(run)
 	return _c
 }
+
+// TokenUsage provides a mock function for the type AgentHandle
+func (_mock *AgentHandle) TokenUsage() (int, int, int) {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for TokenUsage")
+	}
+
+	var r0 int
+	var r1 int
+	var r2 int
+	if returnFunc, ok := ret.Get(0).(func() (int, int, int)); ok {
+		return returnFunc()
+	}
+	if returnFunc, ok := ret.Get(0).(func() int); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func() int); ok {
+		r1 = returnFunc()
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+	if returnFunc, ok := ret.Get(2).(func() int); ok {
+		r2 = returnFunc()
+	} else {
+		r2 = ret.Get(2).(int)
+	}
+	return r0, r1, r2
+}
+
+// AgentHandle_TokenUsage_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TokenUsage'
+type AgentHandle_TokenUsage_Call struct {
+	*mock.Call
+}
+
+// TokenUsage is a helper method to define mock.On call
+func (_e *AgentHandle_Expecter) TokenUsage() *AgentHandle_TokenUsage_Call {
+	return &AgentHandle_TokenUsage_Call{Call: _e.mock.On("TokenUsage")}
+}
+
+func (_c *AgentHandle_TokenUsage_Call) Run(run func()) *AgentHandle_TokenUsage_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *AgentHandle_TokenUsage_Call) Return(n int, n1 int, n2 int) *AgentHandle_TokenUsage_Call {
+	_c.Call.Return(n, n1, n2)
+	return _c
+}
+
+func (_c *AgentHandle_TokenUsage_Call) RunAndReturn(run func() (int, int, int)) *AgentHandle_TokenUsage_Call {
+	_c.Call.Return(run)
+	return _c
+}
