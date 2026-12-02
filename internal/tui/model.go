@@ -339,7 +339,7 @@ func (m *model) View() string {
 	// Render plugins panel
 	pluginsWidth := m.pluginsWidth()
 	pluginsHeight := m.viewport.Height
-	pluginsView := m.pluginsPanel.render(pluginsWidth, pluginsHeight)
+	pluginsView := m.pluginsPanel.render(pluginsWidth, pluginsHeight, m.state.ReadOnly)
 
 	// Create main content area (left column)
 	mainContent := m.viewport.View()
@@ -625,8 +625,14 @@ func applyLineHighlight(line string, startX, endX int, isFirstLine, isLastLine b
 // statusLine renders the status bar.
 func (m *model) statusLine() string {
 	if !m.busy {
-		dot := lipgloss.NewStyle().Foreground(colDotReady).Render("●")
-		return truncate(" "+dot+" "+styMuted.Render("ready"), max(m.width, 1))
+		dotColor := colDotReady
+		label := styMuted.Render("ready")
+		if m.state.ReadOnly {
+			dotColor = colDotReadOnly
+			label = styReadOnly.Render("ready [readonly]")
+		}
+		dot := lipgloss.NewStyle().Foreground(dotColor).Render("●")
+		return truncate(" "+dot+" "+label, max(m.width, 1))
 	}
 
 	elapsed := time.Since(m.busySince)

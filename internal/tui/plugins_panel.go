@@ -65,7 +65,7 @@ func newPluginsPanel(cfg *config.Config) *pluginsPanel {
 }
 
 // render renders the plugins panel.
-func (p *pluginsPanel) render(width, height int) string {
+func (p *pluginsPanel) render(width, height int, readOnly bool) string {
 	p.width = width
 	p.height = height
 
@@ -86,9 +86,13 @@ func (p *pluginsPanel) render(width, height int) string {
 		sb.WriteString(styMuted.Render("  No plugins enabled"))
 		sb.WriteString("\n")
 	} else {
+		// Use yellow dot when in read-only mode, green otherwise
+		dotColor := colDotReady
+		if readOnly {
+			dotColor = colDotReadOnly
+		}
 		for _, plugin := range p.plugins {
-			// Green dot indicator like in status line
-			dot := lipgloss.NewStyle().Foreground(colDotReady).Render("●")
+			dot := lipgloss.NewStyle().Foreground(dotColor).Render("●")
 			line := styPluginItem.Render("  " + dot + " " + plugin.name)
 			sb.WriteString(line)
 			sb.WriteString("\n")
