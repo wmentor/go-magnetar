@@ -55,6 +55,7 @@ type model struct {
 	cfg       *config.Config
 	state     *plugin.State
 	agent     Agent
+	program   *tea.Program
 	version   string
 	cwd       string
 	gitBranch string
@@ -125,9 +126,17 @@ func Run(opts Options) error {
 
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
 
+	// Set the program in the model for streaming support
+	m.setProgram(p)
+
 	// Set the program in the printer so it can send messages
 	if tuiPrinter, ok := opts.State.Printer.(*tuiPrinter); ok {
 		tuiPrinter.setProgram(p)
+	}
+
+	// Set the stream handler in state if streaming is enabled
+	if opts.State.Stream {
+		opts.State.StreamHandler = newTUIStreamHandler(p)
 	}
 
 	_, err = p.Run()
@@ -229,6 +238,11 @@ func hasDarkBackground() bool { //nolint:unparam // it's ok.
 	return true
 }
 
+// setProgram sets the tea.Program for streaming support.
+func (m *model) setProgram(p *tea.Program) {
+	m.program = p
+}
+
 // Init starts nothing: the spinner ticks only while a turn is running.
 func (m *model) Init() tea.Cmd {
 	return nil
@@ -241,6 +255,7 @@ type sendResultMsg struct {
 	isShellOutput bool
 	clear         bool
 	content       string // Content to send to the agent
+	streamed      bool   // Response was already streamed via StreamHandler
 }
 
 // Update handles messages.
@@ -275,13 +290,25 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.appendBlock(errorBlock{err: msg.err})
 		} else {
-			if msg.answer != "" {
+			// Check if we have a streaming block - if so, don't duplicate the content
+			hasStreamingBlock := false
+			if len(m.blocks) > 0 {
+				switch m.blocks[len(m.blocks)-1].(type) {
+				case *streamingTextBlock, *streamingReasoningBlock:
+					hasStreamingBlock = true
+				}
+			}
+
+			if msg.answer != "" && !hasStreamingBlock && !msg.streamed {
 				m.state.ResponseStore.Push(msg.answer)
 				if msg.isShellOutput {
 					m.appendBlock(shellOutputBlock{text: msg.answer})
 				} else {
 					m.appendBlock(textBlock{text: msg.answer})
 				}
+			} else if msg.answer != "" && (hasStreamingBlock || msg.streamed) {
+				// Store the response even if we streamed it
+				m.state.ResponseStore.Push(msg.answer)
 			}
 			// Always show completion time for commands
 			m.appendBlock(resultSummaryBlock{
@@ -313,6 +340,121 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			message: msg.message,
 			params:  msg.params,
 		})
+
+	case streamContentMsg:
+		// Handle streaming content - append to current streaming block or create new one
+		// Finalize reasoning block if exists
+		if len(m.blocks) > 0 {
+			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
+				lastBlock.streaming = false
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+			}
+		}
+
+		if len(m.blocks) == 0 {
+			// Skip whitespace-only content when there's no existing text block
+			// This prevents creating empty blocks from reasoning newlines
+			if strings.TrimSpace(msg.content) == "" {
+				return m, tea.Batch(cmds...)
+			}
+			m.appendBlock(&streamingTextBlock{text: msg.content, streaming: true})
+		} else {
+			// Check if last block is a streaming text block
+			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock); ok {
+				lastBlock.text += msg.content
+				// Mark this block as needing re-render
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+			} else {
+				// Skip whitespace-only content when creating a new text block
+				// This prevents creating empty blocks from reasoning newlines
+				if strings.TrimSpace(msg.content) == "" {
+					return m, tea.Batch(cmds...)
+				}
+				m.appendBlock(&streamingTextBlock{text: msg.content, streaming: true})
+			}
+		}
+		m.refreshViewport()
+
+	case streamReasoningMsg:
+		// Handle reasoning content - accumulate in streaming reasoning block
+		// Finalize text block if exists
+		if len(m.blocks) > 0 {
+			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock); ok {
+				lastBlock.streaming = false
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+			}
+		}
+
+		// Only process non-empty content
+		if msg.content == "" {
+			return m, tea.Batch(cmds...)
+		}
+
+		if len(m.blocks) == 0 {
+			m.appendBlock(&streamingReasoningBlock{text: msg.content, streaming: true})
+		} else {
+			// Check if last block is a streaming reasoning block
+			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
+				lastBlock.text += msg.content
+				// Mark this block as needing re-render
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+			} else {
+				m.appendBlock(&streamingReasoningBlock{text: msg.content, streaming: true})
+			}
+		}
+		m.refreshViewport()
+		m.refreshViewport()
+
+	case streamToolCallMsg:
+		// Finalize reasoning block when tool call is received
+		if len(m.blocks) > 0 {
+			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
+				lastBlock.streaming = false
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+				m.refreshViewport()
+			}
+		}
+
+	case streamCompleteMsg:
+		// Streaming completed - finalize the streaming block if exists
+		if len(m.blocks) > 0 {
+			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock); ok {
+				lastBlock.streaming = false
+				// Mark this block as needing re-render to remove cursor
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+				m.refreshViewport()
+			} else if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
+				lastBlock.streaming = false
+				// Mark this block as needing re-render to remove cursor
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+				m.refreshViewport()
+			}
+		}
+
+	case streamErrorMsg:
+		// Handle streaming error
+		m.appendBlock(errorBlock(msg))
+
+	case rawOutputMsg:
+		// Handle raw output - append as text block
+		if msg.data != "" {
+			m.appendBlock(textBlock{text: msg.data})
+			m.refreshViewport()
+		}
 
 	case infoMsg:
 		m.appendBlock(noticeBlock{text: formatInfoMessage(msg.message, msg.params)})
@@ -480,9 +622,8 @@ func (m *model) refreshViewport() {
 		if i > 0 {
 			sb.WriteString("\n")
 		}
-		if i < len(m.rendered) {
-			sb.WriteString(m.rendered[i])
-		} else {
+		// Render block if not already rendered or if marked for re-render (empty string)
+		if i >= len(m.rendered) || m.rendered[i] == "" {
 			out := b.render(mainWidth, m.md)
 			if i < len(m.rendered) {
 				m.rendered[i] = out
@@ -490,6 +631,8 @@ func (m *model) refreshViewport() {
 				m.rendered = append(m.rendered, out)
 			}
 			sb.WriteString(out)
+		} else {
+			sb.WriteString(m.rendered[i])
 		}
 	}
 
@@ -845,7 +988,7 @@ func (m *model) resetInput() {
 	m.syncInputHeight()
 }
 
-// startSend begins an agent turn.
+// startSend begins an agent turn with streaming enabled.
 func (m *model) startSend(text string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -853,6 +996,7 @@ func (m *model) startSend(text string) tea.Cmd {
 		m.cancelFunc = cancel
 		m.cancelMu.Unlock()
 
+		// Stream handler is already set in state by tui.Run
 		answer, err := m.agent.Ask(ctx, m.state, text)
 
 		m.cancelMu.Lock()
@@ -884,9 +1028,10 @@ func (m *model) handleCommand(line string) tea.Cmd {
 		}
 		if resp != nil {
 			return sendResultMsg{
-				answer:  resp.Stdout,
-				clear:   resp.Clear,
-				content: resp.Content,
+				answer:   resp.Stdout,
+				clear:    resp.Clear,
+				content:  resp.Content,
+				streamed: resp.Streamed,
 			}
 		}
 		return sendResultMsg{}

@@ -144,6 +144,11 @@ func (a *ChatAgent) Ask(ctx context.Context, state *plugin.State, userInput stri
 		Temperature: float32(a.Config().ProfileParamFloat64("llm.temperature")),
 	}
 
+	// Use StreamHandler from state if streaming is enabled
+	if state.Stream && state.StreamHandler != nil {
+		loopCfg.StreamHandler = state.StreamHandler
+	}
+
 	return a.AskLoop(ctx, processedInput, loopCfg)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/gmutex"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/stream"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -285,6 +287,9 @@ func (b *BaseAgent) compactionThreshold() int {
 type AskLoopConfig struct {
 	// Temperature is the LLM temperature (can be overridden per-agent).
 	Temperature float32
+	// StreamHandler enables streaming mode when non-nil.
+	// When set, the LLM response will be streamed and events will be sent to the handler.
+	StreamHandler stream.Handler
 	// OnInfiniteLoop is called when an infinite loop is detected.
 	// If nil, the default behavior is to return the last answer content.
 	// If provided, it should return the content and error to return.
@@ -293,7 +298,18 @@ type AskLoopConfig struct {
 
 // AskLoop executes the common ask loop logic.
 // userInput should already be processed by MaskService if needed.
+// If loopCfg.StreamHandler is non-nil, streaming mode is used.
 func (b *BaseAgent) AskLoop(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
+	if loopCfg.StreamHandler != nil {
+		return b.askLoopStreaming(ctx, userInput, loopCfg)
+	}
+	return b.askLoopNonStreaming(ctx, userInput, loopCfg)
+}
+
+// askLoopNonStreaming executes the ask loop using non-streaming API calls.
+//
+//nolint:dupl // Similar structure to askLoopStreaming is intentional for clarity
+func (b *BaseAgent) askLoopNonStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
@@ -511,6 +527,350 @@ func (b *BaseAgent) AskLoop(ctx context.Context, userInput string, loopCfg *AskL
 	if beginIndex < len(b.messages) {
 		b.messages = b.messages[:beginIndex]
 	}
+	if loopCfg.OnInfiniteLoop != nil {
+		return loopCfg.OnInfiniteLoop(beginIndex, b.messages, lastAnswerContent)
+	}
+	return lastAnswerContent, nil
+}
+
+// askLoopStreaming executes the ask loop using streaming API calls.
+//
+//nolint:dupl // Similar structure to askLoopNonStreaming is intentional for clarity
+func (b *BaseAgent) askLoopStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
+	defer cancel()
+
+	b.CompactIfNeeded()
+
+	b.messages = append(b.messages, openai.ChatCompletionMessage{
+		Role:    openai.ChatMessageRoleUser,
+		Content: userInput,
+	})
+
+	beginIndex := len(b.messages)
+
+	// Build tool list from registered plugins.
+	tools := make([]openai.Tool, 0, 32)
+
+	for _, t := range b.toolStore.Tools() {
+		def := t.Definition()
+		tools = append(tools, def)
+	}
+
+	noProgressCount := 0
+	lastAnswerContent := ""
+	alreadyDoneToolCalls := map[ToolRecord]struct{}{}
+	allToolCallStat := map[ToolRecord]int{}
+	var agentCounter atomic.Int64
+
+	for range MaxAskLoopIteration {
+		// Check for context cancellation before starting new iteration
+		if err := ctx.Err(); err != nil {
+			loopCfg.StreamHandler.OnError(ctx, err)
+			return "", fmt.Errorf("%s: context cancelled: %w", b.logPrefix, err)
+		}
+
+		reserved := 0
+		if b.cfg.ProfileParamInt("llm.context") > 0 {
+			reserved = b.cfg.ProfileParamInt("llm.context") / ReservedOutputFraction
+		}
+		trimmed := b.TrimMessages(reserved)
+
+		activeTools := tools
+
+		stream, err := b.llm.CreateChatCompletionStream(ctx, openai.ChatCompletionRequest{
+			Model:           b.cfg.ProfileParamString("llm.model"),
+			Messages:        trimmed,
+			Tools:           activeTools,
+			Temperature:     loopCfg.Temperature,
+			TopP:            float32(b.cfg.ProfileParamFloat64("llm.top_p")),
+			ReasoningEffort: b.cfg.ProfileParamString("llm.reasoning_effort"),
+			StreamOptions:   &openai.StreamOptions{IncludeUsage: true},
+		})
+		if err != nil {
+			loopCfg.StreamHandler.OnError(ctx, fmt.Errorf("%s: LLM stream request failed: %w", b.logPrefix, err))
+			return "", fmt.Errorf("%s: LLM stream request failed: %w", b.logPrefix, err)
+		}
+
+		// Accumulate streamed content and tool calls
+		var fullContent strings.Builder
+		var finishReason openai.FinishReason
+		toolCallsMap := make(map[int]*openai.ToolCall) // index -> tool call accumulator
+
+		for {
+			response, err := stream.Recv()
+			if err != nil {
+				stream.Close()
+				if err.Error() == "EOF" {
+					break
+				}
+				// Check if context was cancelled
+				if ctx.Err() != nil {
+					loopCfg.StreamHandler.OnError(ctx, ctx.Err())
+					return "", fmt.Errorf("%s: context cancelled during stream: %w", b.logPrefix, ctx.Err())
+				}
+				loopCfg.StreamHandler.OnError(ctx, fmt.Errorf("%s: stream receive error: %w", b.logPrefix, err))
+				return "", fmt.Errorf("%s: stream receive error: %w", b.logPrefix, err)
+			}
+
+			if len(response.Choices) == 0 {
+				// Update token usage if present (usually in the last chunk)
+				if response.Usage != nil {
+					b.updateTokenUsage(*response.Usage)
+				}
+				continue
+			}
+
+			choice := response.Choices[0]
+			delta := choice.Delta
+			finishReason = choice.FinishReason
+
+			// Accumulate text content
+			if delta.Content != "" {
+				fullContent.WriteString(delta.Content)
+				if err := loopCfg.StreamHandler.OnContent(ctx, delta.Content); err != nil {
+					stream.Close()
+					// Check if handler error is due to context cancellation
+					if ctx.Err() != nil {
+						loopCfg.StreamHandler.OnError(ctx, ctx.Err())
+						return "", fmt.Errorf("%s: context cancelled in handler: %w", b.logPrefix, ctx.Err())
+					}
+					loopCfg.StreamHandler.OnError(ctx, fmt.Errorf("%s: stream handler error: %w", b.logPrefix, err))
+					return "", fmt.Errorf("%s: stream handler error: %w", b.logPrefix, err)
+				}
+			}
+
+			// Handle reasoning content
+			if delta.ReasoningContent != "" {
+				if err := loopCfg.StreamHandler.OnReasoning(ctx, delta.ReasoningContent); err != nil {
+					stream.Close()
+					if ctx.Err() != nil {
+						loopCfg.StreamHandler.OnError(ctx, ctx.Err())
+						return "", fmt.Errorf("%s: context cancelled in handler: %w", b.logPrefix, ctx.Err())
+					}
+					loopCfg.StreamHandler.OnError(ctx, fmt.Errorf("%s: stream handler reasoning error: %w", b.logPrefix, err))
+					return "", fmt.Errorf("%s: stream handler reasoning error: %w", b.logPrefix, err)
+				}
+			}
+
+			// Accumulate tool calls by index
+			for _, tc := range delta.ToolCalls {
+				var idx int
+				if tc.Index != nil {
+					idx = *tc.Index
+				}
+				if existing, ok := toolCallsMap[idx]; ok {
+					// Accumulate partial tool call
+					existing.Function.Arguments += tc.Function.Arguments
+					if tc.Function.Name != "" {
+						existing.Function.Name = tc.Function.Name
+					}
+					if tc.ID != "" {
+						existing.ID = tc.ID
+					}
+				} else {
+					// New tool call
+					toolCallsMap[idx] = &openai.ToolCall{
+						Index: tc.Index,
+						ID:    tc.ID,
+						Function: openai.FunctionCall{
+							Name:      tc.Function.Name,
+							Arguments: tc.Function.Arguments,
+						},
+					}
+				}
+			}
+
+			// Update token usage if present
+			if response.Usage != nil {
+				b.updateTokenUsage(*response.Usage)
+			}
+		}
+
+		stream.Close()
+
+		// Convert tool calls map to slice
+		toolCalls := make([]openai.ToolCall, 0, len(toolCallsMap))
+		for _, tc := range toolCallsMap {
+			toolCalls = append(toolCalls, *tc)
+		}
+
+		// Create the assistant message
+		assistantMessage := openai.ChatCompletionMessage{
+			Role:    openai.ChatMessageRoleAssistant,
+			Content: fullContent.String(),
+		}
+		if len(toolCalls) > 0 {
+			assistantMessage.ToolCalls = toolCalls
+		}
+
+		b.messages = append(b.messages, assistantMessage)
+
+		if finishReason == openai.FinishReasonLength {
+			b.printer.Error(b.logPrefix + ": LLM response was truncated (finish_reason=length); the answer may be incomplete")
+			_ = loopCfg.StreamHandler.OnComplete(ctx)
+			return fullContent.String(), nil
+		}
+
+		if finishReason == openai.FinishReasonToolCalls { //nolint:nestif // later
+			type toolResult struct {
+				toolCall openai.ToolCall
+				result   string
+				err      error
+			}
+
+			results := make(chan toolResult, len(toolCalls))
+			var wg sync.WaitGroup
+
+			// Notify handler about tool calls before execution
+			for _, tc := range toolCalls {
+				if err := loopCfg.StreamHandler.OnToolCall(ctx, tc); err != nil {
+					// Check if error is due to context cancellation
+					if ctx.Err() != nil {
+						loopCfg.StreamHandler.OnError(ctx, ctx.Err())
+						return "", fmt.Errorf("%s: context cancelled in tool call handler: %w", b.logPrefix, ctx.Err())
+					}
+					b.printer.Error(b.logPrefix+": stream handler tool call error", "tool", tc.Function.Name, "err", err)
+				}
+			}
+
+			// executeTool runs a single tool call and sends the result to results.
+			executeTool := func(tc openai.ToolCall) {
+				name := tc.Function.Name
+				args := tc.Function.Arguments
+
+				var result string
+				if tool, err := b.toolStore.GetTool(name); err == nil {
+					if !tool.IsAgent {
+						if tool.Sequential {
+							gmutex.Lock()
+							defer gmutex.Unlock()
+						} else {
+							gmutex.RLock()
+							defer gmutex.RUnlock()
+						}
+					} else {
+						if err := WaitCanRun(ctx, &agentCounter, false); err != nil {
+							result = fmt.Sprintf("run agent error: %s", err.Error())
+							results <- toolResult{toolCall: tc, result: result}
+							return
+						}
+						defer func() {
+							agentCounter.Add(-1)
+						}()
+					}
+					result = tool.Execute(ctx, []byte(args))
+				} else {
+					result = "error: unknown tool " + name
+				}
+
+				results <- toolResult{toolCall: tc, result: result}
+			}
+
+			var filteredToolCalls []openai.ToolCall
+
+			for _, toolCall := range toolCalls {
+				toolKey := ToolRecord{Name: toolCall.Function.Name, Args: toolCall.Function.Arguments}
+
+				tool, err := b.toolStore.GetTool(toolCall.Function.Name)
+				if err != nil {
+					b.messages = append(b.messages, openai.ChatCompletionMessage{
+						Role:       openai.ChatMessageRoleTool,
+						Content:    "error: unknown tool " + toolCall.Function.Name,
+						ToolCallID: toolCall.ID,
+					})
+					b.printer.Error("unknown tool call", "tool", toolKey.Name, "args", toolKey.Args)
+					continue
+				}
+
+				if tool.RateLimit == 0 {
+					if _, has := alreadyDoneToolCalls[toolKey]; has {
+						b.messages = append(b.messages, openai.ChatCompletionMessage{
+							Role:       openai.ChatMessageRoleTool,
+							Content:    LoopToolResponse,
+							ToolCallID: toolCall.ID,
+						})
+						b.printer.Warn("llm require double tool call", "tool", toolKey.Name, "args", toolKey.Args)
+						continue
+					}
+					alreadyDoneToolCalls[toolKey] = struct{}{}
+				}
+
+				rateLimitKey := ToolRecord{Name: toolCall.Function.Name}
+				if tool.UseToolKey {
+					rateLimitKey = toolKey
+				}
+
+				allToolCallStat[rateLimitKey]++
+				if tool.RateLimit > 0 && tool.RateLimit < allToolCallStat[rateLimitKey] {
+					b.messages = append(b.messages, openai.ChatCompletionMessage{
+						Role:       openai.ChatMessageRoleTool,
+						Content:    LoopToolResponse,
+						ToolCallID: toolCall.ID,
+					})
+					b.printer.Warn("tool call limit reached", "tool", toolKey.Name, "args", toolKey.Args)
+					continue
+				}
+
+				filteredToolCalls = append(filteredToolCalls, toolCall)
+			}
+
+			noProgressCount++
+
+			// Run parallel tools concurrently.
+			for _, tc := range filteredToolCalls {
+				noProgressCount = 0
+				wg.Add(1)
+				go func(tc openai.ToolCall) {
+					defer wg.Done()
+					executeTool(tc)
+				}(tc)
+			}
+			wg.Wait()
+
+			close(results)
+
+			for r := range results {
+				message := r.result
+				if r.err != nil {
+					b.printer.Error(b.logPrefix+": tool execution failed", "tool", r.toolCall.Function.Name, "err", r.err)
+					message = r.err.Error()
+				}
+
+				b.messages = append(b.messages, openai.ChatCompletionMessage{
+					Role:       openai.ChatMessageRoleTool,
+					Content:    message,
+					ToolCallID: r.toolCall.ID,
+				})
+			}
+
+			lastAnswerContent = fullContent.String()
+
+			if noProgressCount >= NoProgressCountMax {
+				b.printer.Warn("broke potential infinite loop")
+				if beginIndex < len(b.messages) {
+					b.messages = b.messages[:beginIndex]
+				}
+				_ = loopCfg.StreamHandler.OnComplete(ctx)
+				if loopCfg.OnInfiniteLoop != nil {
+					return loopCfg.OnInfiniteLoop(beginIndex, b.messages, lastAnswerContent)
+				}
+				return lastAnswerContent, nil
+			}
+
+			continue
+		}
+
+		// Final text response
+		_ = loopCfg.StreamHandler.OnComplete(ctx)
+		return fullContent.String(), nil
+	}
+
+	b.printer.Warn("broke potential infinite loop")
+	if beginIndex < len(b.messages) {
+		b.messages = b.messages[:beginIndex]
+	}
+	_ = loopCfg.StreamHandler.OnComplete(ctx)
 	if loopCfg.OnInfiniteLoop != nil {
 		return loopCfg.OnInfiniteLoop(beginIndex, b.messages, lastAnswerContent)
 	}
