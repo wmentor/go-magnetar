@@ -18,7 +18,7 @@ const (
 	guardTimeout = 2 * time.Minute
 )
 
-const guardPrompt = `You are a security guard that analyzes shell commands for safety.
+const guardSystemPrompt = `You are a security guard that analyzes shell commands for safety.
 
 Your task is to analyze the command and determine if it's safe to execute.
 
@@ -49,11 +49,7 @@ ALWAYS check for danger patterns FIRST. Only if no danger patterns are found, ch
 
 IMPORTANT: If the command uses only utilities from the allowed list and has NO dangerous patterns, you MUST return allowed=true.
 IMPORTANT: If you are uncertain about whether the command is safe, ALWAYS return allow=false with a
-reason explaining your concerns. Err on the side of caution - better to block a safe command than to allow a dangerous one.
-
-Command to analyze:
-{{COMMAND}}
-`
+reason explaining your concerns. Err on the side of caution - better to block a safe command than to allow a dangerous one.`
 
 type Guard struct {
 	cfg plugin.Config
@@ -93,19 +89,22 @@ func (g *Guard) CheckSecurity(command string, readOnly bool) (bool, string, erro
 		}
 	}
 
-	prompt := strings.ReplaceAll(guardPrompt, "{{COMMAND}}", command)
-
 	// Get allowed utilities from config and build the allowed utilities section
 	allowedUtilitiesText := "ls, pwd"
 	if len(allowedUtilities) > 0 {
 		allowedUtilitiesText = strings.Join(allowedUtilities, ", ")
 	}
-	prompt = strings.ReplaceAll(prompt, "{{ALLOWED_UTILITIES}}", allowedUtilitiesText)
+
+	prompt := strings.ReplaceAll(guardSystemPrompt, "{{ALLOWED_UTILITIES}}", allowedUtilitiesText)
 
 	messages := []openai.ChatCompletionMessage{
 		{
 			Role:    openai.ChatMessageRoleSystem,
 			Content: prompt,
+		},
+		{
+			Role:    openai.ChatMessageRoleUser,
+			Content: command,
 		},
 	}
 
