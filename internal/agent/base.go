@@ -140,29 +140,29 @@ func (b *BaseAgent) TokenUsage() (int, int, int) {
 // Returns 0 if context size is not configured.
 func (b *BaseAgent) ContextUsagePercent() int {
 	contextSize := b.cfg.ProfileParamInt("llm.context")
-	if contextSize <= 0 || b.lastTotalTokens == 0 {
+	if contextSize <= 0 || b.lastPromptTokens == 0 {
 		return 0
 	}
-	return (b.lastTotalTokens * 100) / contextSize
+	return (b.lastPromptTokens * 100) / contextSize
 }
 
 // FormatTokenUsage returns a human-readable string like "52.5K (25%)".
 func (b *BaseAgent) FormatTokenUsage() string {
-	if b.lastTotalTokens == 0 {
+	if b.lastPromptTokens == 0 {
 		return ""
 	}
 
 	// Format tokens as K if >= 1000
 	var tokenStr string
-	if b.lastTotalTokens >= 1000 {
-		k := float64(b.lastTotalTokens) / 1000.0
+	if b.lastPromptTokens >= 1000 {
+		k := float64(b.lastPromptTokens) / 1000.0
 		if k == float64(int(k)) {
 			tokenStr = fmt.Sprintf("%.0fK", k)
 		} else {
 			tokenStr = fmt.Sprintf("%.1fK", k)
 		}
 	} else {
-		tokenStr = fmt.Sprintf("%d", b.lastTotalTokens)
+		tokenStr = fmt.Sprintf("%d", b.lastPromptTokens)
 	}
 
 	// Add percentage if context is configured
@@ -238,11 +238,11 @@ func (b *BaseAgent) CompactIfNeeded() {
 		return
 	}
 
-	// Use real token count from last request if available, otherwise fall back to estimation
+	// Use real prompt token count from last request if available, otherwise fall back to estimation
 	needsCompaction := false
-	if b.lastTotalTokens > 0 {
+	if b.lastPromptTokens > 0 {
 		threshold := b.compactionThreshold()
-		if threshold > 0 && b.lastTotalTokens >= threshold {
+		if threshold > 0 && b.lastPromptTokens >= threshold {
 			needsCompaction = true
 		}
 	} else {
@@ -269,13 +269,14 @@ func (b *BaseAgent) CompactIfNeeded() {
 
 // compactionThreshold returns the token threshold for triggering compaction.
 func (b *BaseAgent) compactionThreshold() int {
-	// Try to get explicit threshold from config
+	// Try to get explicit threshold from config (absolute token count)
 	if cfgThreshold := b.cfg.Int("compact.threshold"); cfgThreshold > 0 {
 		return cfgThreshold
 	}
-	// Otherwise use 80% of context window
+	// Otherwise use threshold_ratio of context window
 	if cfgContext := b.cfg.ProfileParamInt("llm.context"); cfgContext > 0 {
-		return cfgContext * 4 / 5
+		ratio := b.cfg.Float64("compact.threshold_ratio")
+		return int(float64(cfgContext) * ratio)
 	}
 	return 0
 }

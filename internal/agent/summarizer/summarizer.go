@@ -46,13 +46,14 @@ func New(cfg *config.Config) *Summarizer {
 }
 
 // threshold returns the effective token threshold for triggering compaction.
-// If compact.threshold is not set (≤ 0), defaults to 80 % of llm.context.
+// If compact.threshold is not set (≤ 0), uses threshold_ratio of llm.context.
 func (s *Summarizer) threshold() int {
 	if cfgThreshold := s.cfg.Int("compact.threshold"); cfgThreshold > 0 {
 		return cfgThreshold
 	}
 	if cfgContext := s.cfg.ProfileParamInt("llm.context"); cfgContext > 0 {
-		return cfgContext * 4 / 5
+		ratio := s.cfg.Float64("compact.threshold_ratio")
+		return int(float64(cfgContext) * ratio)
 	}
 	return 0 // no limit configured
 }
