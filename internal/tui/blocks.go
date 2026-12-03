@@ -57,6 +57,22 @@ func (b textBlock) render(width int, md *glamour.TermRenderer) string {
 	return strings.Trim(out, "\n")
 }
 
+// diffBlock renders diff output with raw ANSI colors (no markdown rendering).
+type diffBlock struct{ text string }
+
+func (b diffBlock) render(width int, _ *glamour.TermRenderer) string {
+	// Render each line separately to preserve ANSI colors and avoid markdown processing.
+	lines := strings.Split(b.text, "\n")
+	var sb strings.Builder
+	for i, line := range lines {
+		if i > 0 {
+			sb.WriteByte('\n')
+		}
+		sb.WriteString(line)
+	}
+	return sb.String()
+}
+
 // streamingTextBlock renders streaming assistant text (rendered as markdown).
 // The streaming flag indicates whether the stream is still active.
 type streamingTextBlock struct {

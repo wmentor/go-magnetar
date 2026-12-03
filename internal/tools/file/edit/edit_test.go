@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sergi/go-diff/diffmatchpatch"
-
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -377,7 +375,6 @@ func TestFileEditCodecFormats(t *testing.T) {
 
 // Helper function for tests (copied from edit.go)
 func outputDiff(p printer.Printer, oldText string, newText string) {
-	dmp := diffmatchpatch.New()
-	diffs := dmp.DiffMain(oldText, newText, false)
-	p.PrintRaw(dmp.DiffPrettyText(diffs))
+	lines := computeDiff(oldText, newText)
+	p.PrintRaw(formatDiff(lines))
 }
