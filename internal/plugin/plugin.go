@@ -126,6 +126,8 @@ type ChatCommandResponse struct {
 	Clear    bool   // Clear the terminal screen.
 	NoLog    bool   // Don't save response to store.
 	Streamed bool   // Response was already streamed via StreamHandler, don't display again.
+	Raw      bool   // If true, Stdout is rendered as raw text (no markdown processing).
+	Language string // Programming language for syntax highlighting (e.g., "go", "python").
 }
 
 // ChatCommand is a slash command available in the chat REPL.

@@ -73,6 +73,34 @@ func (b diffBlock) render(width int, _ *glamour.TermRenderer) string {
 	return sb.String()
 }
 
+// rawTextBlock renders plain text without markdown processing.
+type rawTextBlock struct{ text string }
+
+func (b rawTextBlock) render(width int, _ *glamour.TermRenderer) string {
+	// Preserve original text with line breaks, no markdown processing.
+	// Replace tabs with spaces for consistent visual width and mouse selection.
+	return expandTabs(b.text)
+}
+
+// codeBlock renders code with syntax highlighting.
+type codeBlock struct {
+	text     string
+	language string
+}
+
+func (b codeBlock) render(width int, _ *glamour.TermRenderer) string {
+	// Use chroma for syntax highlighting if language is specified.
+	if b.language != "" {
+		if highlighted, err := highlightCode(b.text, b.language); err == nil {
+			// Replace tabs with spaces for consistent visual width and mouse selection.
+			return expandTabs(highlighted)
+		}
+	}
+	// Fallback to raw text if highlighting fails or no language specified.
+	// Replace tabs with spaces for consistent visual width and mouse selection.
+	return expandTabs(b.text)
+}
+
 // streamingTextBlock renders streaming assistant text (rendered as markdown).
 // The streaming flag indicates whether the stream is still active.
 type streamingTextBlock struct {
