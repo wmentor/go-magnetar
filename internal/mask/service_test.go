@@ -59,7 +59,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 14 records (including google_api_key and slack_token)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 15 records when mask is enabled, got %d", len(srv.records))
 	}
 }
@@ -80,7 +80,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no email)
-	if len(srv.records) != 14 {
+	if len(srv.records) != 15 {
 		t.Errorf("expected 14 records when email is skipped, got %d", len(srv.records))
 	}
 }
@@ -101,7 +101,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no phone)
-	if len(srv.records) != 14 {
+	if len(srv.records) != 15 {
 		t.Errorf("expected 14 records when phone is skipped, got %d", len(srv.records))
 	}
 }
@@ -122,7 +122,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no iban)
-	if len(srv.records) != 14 {
+	if len(srv.records) != 15 {
 		t.Errorf("expected 14 records when iban is skipped, got %d", len(srv.records))
 	}
 }
@@ -143,7 +143,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no jwt)
-	if len(srv.records) != 14 {
+	if len(srv.records) != 15 {
 		t.Errorf("expected 14 records when jwt is skipped, got %d", len(srv.records))
 	}
 }
@@ -164,7 +164,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no ip)
-	if len(srv.records) != 14 {
+	if len(srv.records) != 15 {
 		t.Errorf("expected 14 records when ip is skipped, got %d", len(srv.records))
 	}
 }
@@ -186,7 +186,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 12 records (no email, no phone)
-	if len(srv.records) != 13 {
+	if len(srv.records) != 14 {
 		t.Errorf("expected 13 records when email and phone are skipped, got %d", len(srv.records))
 	}
 }
@@ -2053,6 +2053,129 @@ mask:
 	}
 }
 
+func TestProcessURLCredentialMasking(t *testing.T) {
+	t.Parallel()
+
+	const enabled = `version: "1.0"
+profile: test
+mask:
+  enable: true
+`
+	const skipped = `version: "1.0"
+profile: test
+mask:
+  enable: true
+  skip:
+    credentials: true
+`
+
+	tests := []struct {
+		name  string
+		yaml  string
+		input string
+		want  string
+	}{
+		{
+			name:  "credentials in a URL",
+			yaml:  enabled,
+			input: "GET https://user:s3cr3t@example.com/private",
+			want:  "GET https://[MASKED_CREDENTIALS]@example.com/private",
+		},
+		{
+			name:  "the scheme in any case",
+			yaml:  enabled,
+			input: "HTTP://bob:hunter2@example.com",
+			want:  "HTTP://[MASKED_CREDENTIALS]@example.com",
+		},
+		{
+			name:  "two URLs in one input",
+			yaml:  enabled,
+			input: "from https://a:one@first.example to http://b:two@second.example/",
+			want:  "from https://[MASKED_CREDENTIALS]@first.example to http://[MASKED_CREDENTIALS]@second.example/",
+		},
+		{
+			name:  "special characters in the password",
+			yaml:  enabled,
+			input: "https://svc:p%40ss-w0rd!@db.example.com:5432/app",
+			want:  "https://[MASKED_CREDENTIALS]@db.example.com:5432/app",
+		},
+		{
+			name:  "an empty password is still a credential",
+			yaml:  enabled,
+			input: "https://user:@example.com/x",
+			want:  "https://[MASKED_CREDENTIALS]@example.com/x",
+		},
+		{
+			name:  "an empty user is still a credential",
+			yaml:  enabled,
+			input: "https://:pass@example.com/x",
+			want:  "https://[MASKED_CREDENTIALS]@example.com/x",
+		},
+		{
+			name:  "a colon with nothing either side is not a credential",
+			yaml:  enabled,
+			input: "https://:@example.com/x",
+			want:  "https://:@example.com/x",
+		},
+		{
+			name:  "a URL without credentials is unchanged",
+			yaml:  enabled,
+			input: "see https://example.com/path?q=1 and http://localhost:8080/health",
+			want:  "see https://example.com/path?q=1 and http://localhost:8080/health",
+		},
+		{
+			name:  "an email is still an email",
+			yaml:  enabled,
+			input: "write to bob@example.com",
+			want:  "write to [MASKED_EMAIL]",
+		},
+		{
+			name:  "masking an already masked URL is stable",
+			yaml:  enabled,
+			input: "https://[MASKED_CREDENTIALS]@example.com/x",
+			want:  "https://[MASKED_CREDENTIALS]@example.com/x",
+		},
+		{
+			// The rule of this package is off, but the email rule still takes the `password@host` part for an address,
+			// as it did before this rule existed: the password is not left in the clear either way.
+			name:  "skip.credentials leaves the user and password to the other rules",
+			yaml:  skipped,
+			input: "https://user:s3cr3t@example.com/private",
+			want:  "https://user:[MASKED_EMAIL]/private",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := NewService(loadTestConfig(t, tt.yaml))
+			if got := srv.Process(context.Background(), tt.input); got != tt.want {
+				t.Errorf("Process() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewServiceWithSkipCredentials(t *testing.T) {
+	t.Parallel()
+
+	cfg := loadTestConfig(t, `version: "1.0"
+profile: test
+
+mask:
+  enable: true
+  skip:
+    credentials: true
+`)
+	srv := NewService(cfg)
+
+	// Service should have 15 records (no url_credentials)
+	if len(srv.records) != 15 {
+		t.Errorf("expected 15 records when credentials are skipped, got %d", len(srv.records))
+	}
+}
+
 func TestNewServiceWithSkipBearer(t *testing.T) {
 	t.Parallel()
 
@@ -2067,7 +2190,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 14 records (no bearer)
-	if len(srv.records) != 14 {
+	if len(srv.records) != 15 {
 		t.Errorf("expected 14 records when bearer is skipped, got %d", len(srv.records))
 	}
 }
