@@ -39,7 +39,7 @@ func newTestTools(t *testing.T, yaml string) *Tool {
 
 	// Create a valid printer and request factory for tests
 	p := printer.GetDefault()
-	return New(cfg, p, rootFS, &plugin.State{Config: cfg, ReadOnly: false, ResponseStore: responseStore})
+	return New(cfg, p, &plugin.State{Config: cfg, ReadOnly: false, ResponseStore: responseStore, Root: rootFS})
 }
 
 // parseResult parses the result from Exec which can be either a string or *tools.Response
@@ -74,7 +74,7 @@ func TestFileListSuccess(t *testing.T) {
 	g := newTestTools(t, "")
 
 	// Create some test files
-	rootDir := g.root.Name()
+	rootDir := g.state.Root.Name()
 	if err := os.WriteFile(filepath.Join(rootDir, "file1.txt"), []byte("content1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestFileListWithFilter(t *testing.T) {
 	g := newTestTools(t, "")
 
 	// Create some test files
-	rootDir := g.root.Name()
+	rootDir := g.state.Root.Name()
 	if err := os.WriteFile(filepath.Join(rootDir, "file1.txt"), []byte("content1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestFileListWithGlobPattern(t *testing.T) {
 	g := newTestTools(t, "")
 
 	// Create some test files
-	rootDir := g.root.Name()
+	rootDir := g.state.Root.Name()
 	if err := os.WriteFile(filepath.Join(rootDir, "test_file1.txt"), []byte("content1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestFileListWithDirectories(t *testing.T) {
 	g := newTestTools(t, "")
 
 	// Create directories
-	rootDir := g.root.Name()
+	rootDir := g.state.Root.Name()
 	subdir1 := filepath.Join(rootDir, "dir1")
 	subdir2 := filepath.Join(rootDir, "dir2")
 	if err := os.Mkdir(subdir1, 0o755); err != nil {
@@ -273,7 +273,7 @@ func TestFileListWithPathBasedFilter(t *testing.T) {
 	g := newTestTools(t, "")
 
 	// Create directory structure
-	rootDir := g.root.Name()
+	rootDir := g.state.Root.Name()
 	subdir := filepath.Join(rootDir, "internal", "plugins")
 	if err := os.MkdirAll(subdir, 0o755); err != nil {
 		t.Fatal(err)
@@ -313,7 +313,7 @@ func TestFileListWithDoubleStarPattern(t *testing.T) {
 	g := newTestTools(t, "")
 
 	// Create nested directory structure
-	rootDir := g.root.Name()
+	rootDir := g.state.Root.Name()
 	subdir1 := filepath.Join(rootDir, "internal", "plugins", "gitlab")
 	subdir2 := filepath.Join(rootDir, "internal", "tools")
 	if err := os.MkdirAll(subdir1, 0o755); err != nil {

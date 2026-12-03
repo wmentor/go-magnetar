@@ -30,15 +30,13 @@ type FileEditParams struct {
 type Tool struct {
 	cfg     *config.Config
 	printer printer.Printer
-	root    *os.Root
 	state   *plugin.State
 }
 
 // NewTool creates a new Tool instance.
-func NewTool(cfg *config.Config, p printer.Printer, root *os.Root, state *plugin.State) *Tool {
+func NewTool(cfg *config.Config, p printer.Printer, state *plugin.State) *Tool {
 	return &Tool{
 		cfg:     cfg,
-		root:    root,
 		state:   state,
 		printer: p,
 	}
@@ -134,9 +132,9 @@ func (t *Tool) isSafePath(filename string) bool {
 	var absPath string
 	var err error
 
-	if t.root != nil {
+	if t.state.Root != nil {
 		// Resolve relative to root
-		rootName := t.root.Name()
+		rootName := t.state.Root.Name()
 		if filepath.IsAbs(filename) {
 			absPath, err = filepath.Abs(filename)
 		} else {
@@ -151,11 +149,11 @@ func (t *Tool) isSafePath(filename string) bool {
 		return false
 	}
 
-	if t.root == nil {
+	if t.state.Root == nil {
 		return false
 	}
 
-	rootPath := t.root.Name()
+	rootPath := t.state.Root.Name()
 	relPath, err := filepath.Rel(rootPath, absPath)
 	if err != nil {
 		return false
@@ -200,10 +198,10 @@ func (t *Tool) readFileContent(filename string) (string, error) {
 	var data []byte
 	var err error
 
-	if t.root == nil {
+	if t.state.Root == nil {
 		data, err = os.ReadFile(filename)
 	} else {
-		data, err = t.root.ReadFile(filename)
+		data, err = t.state.Root.ReadFile(filename)
 	}
 	if err != nil {
 		return "", err
@@ -215,11 +213,11 @@ func (t *Tool) readFileContent(filename string) (string, error) {
 func (t *Tool) writeFileContent(filename string, content string) error {
 	// Create directories if they don't exist
 	dir := filepath.Dir(filename)
-	if err := t.root.MkdirAll(dir, 0o755); err != nil {
+	if err := t.state.Root.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 
-	return t.root.WriteFile(filename, []byte(content), 0o644)
+	return t.state.Root.WriteFile(filename, []byte(content), 0o644)
 }
 
 func (t *Tool) outputDiff(oldText string, newText string) {
