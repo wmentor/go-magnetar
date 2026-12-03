@@ -43,6 +43,7 @@ type Globals struct {
 	MCP       bool     `help:"launch in MCP server mode"`
 	Server    bool     `help:"launch in HTTP server mode"`
 	Daemon    bool     `long:"daemon" short:"d" help:"Run as daemon"`
+	NoStream  bool     `long:"no-stream" help:"Disable streaming"`
 	Prompt    []string `arg:"" optional:"" help:"Prompt to execute directly"`
 }
 
@@ -153,7 +154,7 @@ func Execute() error {
 		Config:           cfg,
 		ReadOnly:         root.ReadOnly,
 		ModeServer:       root.MCP || root.Server,
-		Stream:           isInteractive, // Enable streaming for interactive TUI mode
+		Stream:           isInteractive && !root.NoStream, // Enable streaming for interactive TUI mode
 		SkillStore:       skillStore,
 		ResponseStore:    responseStore,
 		ToolStore:        toolStore,
