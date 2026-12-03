@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 
 	"github.com/pkg/errors"
-	"github.com/sergi/go-diff/diffmatchpatch"
 
 	"github.com/wmentor/go-magnetar/internal/codec"
 	"github.com/wmentor/go-magnetar/internal/config"
@@ -217,7 +216,6 @@ func (t *Tool) writeFileContent(filename string, content string) error {
 }
 
 func (t *Tool) outputDiff(oldText string, newText string) {
-	dmp := diffmatchpatch.New()
-	diffs := dmp.DiffMain(oldText, newText, false)
-	t.printer.PrintRaw(dmp.DiffPrettyText(diffs))
+	lines := computeDiff(oldText, newText)
+	t.printer.PrintRaw(formatDiff(lines))
 }

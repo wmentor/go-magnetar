@@ -33,7 +33,6 @@ require (
 	github.com/qdrant/go-client v1.19.2
 	github.com/razvandimescu/gopdf v0.10.2
 	github.com/sashabaranov/go-openai v1.43.0
-	github.com/sergi/go-diff v1.4.0
 	github.com/sevlyar/go-daemon v0.1.7
 	github.com/stretchr/testify v1.12.1
 	github.com/wmentor/html v1.0.5

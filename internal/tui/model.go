@@ -451,9 +451,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.appendBlock(errorBlock(msg))
 
 	case rawOutputMsg:
-		// Handle raw output - append as text block
+		// Handle raw output - append as diff block to preserve ANSI colors
 		if msg.data != "" {
-			m.appendBlock(textBlock{text: msg.data})
+			m.appendBlock(diffBlock{text: msg.data})
 			m.refreshViewport()
 		}
 
