@@ -197,7 +197,14 @@ func (t *Tool) readFileContent(filename string) (string, error) {
 		)
 	}
 
-	data, err := t.root.ReadFile(filename)
+	var data []byte
+	var err error
+
+	if t.root == nil {
+		data, err = os.ReadFile(filename)
+	} else {
+		data, err = t.root.ReadFile(filename)
+	}
 	if err != nil {
 		return "", err
 	}
