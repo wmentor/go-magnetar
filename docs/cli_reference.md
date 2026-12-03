@@ -16,6 +16,7 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `<prompt>` | Direct prompt argument(s). When provided, runs in non-interactive mode and executes the prompt(s) as input. Multiple arguments are joined with newlines. |
 | `-d, --daemon` | Run as a background daemon. Requires `--mcp` with `mcp.mode: http` configuration. Starts go-magnetar in detached mode, suitable for long-running server processes. |
 | `--mcp` | Launch in MCP (Model Context Protocol) server mode. For detailed configuration options (stdio/HTTP modes) and usage examples, see [docs/mcp_mode.md](./mcp_mode.md). |
+| `--no-stream` | Disable streaming in TUI. By default, the TUI streams responses in real-time. When this flag is set, responses are displayed only after completion. |
 | `-h, --help` | Show help and exit. |
 | `-v, --version` | Show version information and exit. |
 
@@ -61,6 +62,9 @@ go-magnetar --daemon --mcp "What is go-magnetar?"
 
 # Combined flags
 go-magnetar -p production --read-only
+
+# Disable streaming in TUI
+go-magnetar --no-stream
 
 # Use custom config directory
 go-magnetar --config-dir /custom/path
