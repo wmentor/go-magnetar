@@ -105,7 +105,8 @@ type shellOutputBlock struct{ text string }
 func (b shellOutputBlock) render(width int, _ *glamour.TermRenderer) string {
 	// Render as plain text, preserving all newlines
 	// Don't use lipgloss Width rendering as it may affect newlines
-	return b.text
+	// Replace tabs with spaces for consistent visual width
+	return expandTabs(b.text)
 }
 
 // noticeBlock is a quiet one-line status note.
@@ -293,5 +294,35 @@ func formatInfoMessage(message string, params []any) string {
 		sb.WriteString(value)
 	}
 
+	return sb.String()
+}
+
+// tabWidth is the number of spaces used to represent a tab character.
+const tabWidth = 4
+
+// expandTabs replaces tab characters with spaces, using tab stops at every tabWidth columns.
+// This ensures consistent visual width for text selection and display.
+func expandTabs(s string) string {
+	if !strings.ContainsRune(s, '\t') {
+		return s
+	}
+
+	var sb strings.Builder
+	col := 0
+	for _, r := range s {
+		switch r {
+		case '\t':
+			// Tab stops at every tabWidth columns
+			spaces := tabWidth - (col % tabWidth)
+			sb.WriteString(strings.Repeat(" ", spaces))
+			col += spaces
+		case '\n':
+			sb.WriteRune(r)
+			col = 0
+		default:
+			sb.WriteRune(r)
+			col++
+		}
+	}
 	return sb.String()
 }

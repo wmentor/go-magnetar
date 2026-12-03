@@ -19,6 +19,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	hstore "github.com/wmentor/go-magnetar/internal/history"
@@ -525,7 +526,7 @@ func (m *model) layout() {
 
 	// Calculate widths for left and right columns
 	pluginsWidth := m.pluginsWidth()
-	mainWidth := m.width - pluginsWidth - 1 // -1 for separator
+	mainWidth := m.width - pluginsWidth - 2 // -2 for separator ("  ")
 
 	m.viewport.Width = mainWidth
 	m.viewport.Height = vpH
@@ -703,7 +704,7 @@ func (m *model) applySelectionHighlight(content string) string {
 		// This line is (at least partially) in selection
 		// For first and last line, we need to determine the correct startX and endX
 		lineStartX := 0
-		lineEndX := len(stripANSI(line)) - 1
+		lineEndX := len(ansi.Strip(line)) - 1
 
 		if y == startY {
 			lineStartX = startX
@@ -720,11 +721,8 @@ func (m *model) applySelectionHighlight(content string) string {
 
 // applyLineHighlight applies highlighting to a single line while preserving ANSI codes.
 func applyLineHighlight(line string, startX, endX int, isFirstLine, isLastLine bool, style lipgloss.Style) string {
-	// Parse the line to extract characters and their positions
-	// We need to handle ANSI codes properly
-
 	// Strip ANSI codes for character counting
-	plainText := stripANSI(line)
+	plainText := ansi.Strip(line)
 	runes := []rune(plainText)
 
 	if len(runes) == 0 {
@@ -848,7 +846,7 @@ func (m *model) getSelectedText() string {
 	// Extract plain text from each line (remove ANSI codes)
 	plainLines := make([]string, len(lines))
 	for i, line := range lines {
-		plainLines[i] = stripANSI(line)
+		plainLines[i] = ansi.Strip(line)
 	}
 
 	// Extract selected text
@@ -884,29 +882,6 @@ func (m *model) getSelectedText() string {
 		}
 	}
 
-	return result.String()
-}
-
-// stripANSI removes ANSI escape codes from a string.
-func stripANSI(s string) string {
-	// Simple ANSI escape code removal
-	// ANSI codes start with ESC [ and end with a letter
-	var result strings.Builder
-	inEscape := false
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\033' {
-			inEscape = true
-			continue
-		}
-		if inEscape {
-			// Skip until we find a letter (end of escape sequence)
-			if s[i] >= 'A' && s[i] <= 'Z' || s[i] >= 'a' && s[i] <= 'z' {
-				inEscape = false
-			}
-			continue
-		}
-		result.WriteByte(s[i])
-	}
 	return result.String()
 }
 
