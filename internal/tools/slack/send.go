@@ -136,7 +136,10 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 	defer resp.Body.Close()
 
 	// Slack answers 200 even for a rejected message, so the body decides.
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("slack: failed to read response body: %w", err)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("slack: API returned status %d: %s", resp.StatusCode, string(raw))
 	}
