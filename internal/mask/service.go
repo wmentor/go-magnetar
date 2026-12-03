@@ -60,6 +60,14 @@ func NewService(cfg *config.Config) *Service {
 		})
 	}
 
+	if !cfg.Bool("mask.skip.bearer") {
+		// "Bearer <token>" as sent in an Authorization header. The token is
+		// replaced and the scheme word is kept. A JWT is left to the jwt rule
+		// above, and a token made only of lowercase letters is treated as prose
+		// ("bearer tokens are ..."), not a secret.
+		srv.registerFunc("bearer_token", `(?i)\b(Bearer\s+)([A-Za-z0-9\-._~+/]{8,}=*)`, maskBearer)
+	}
+
 	if !cfg.Bool("mask.skip.ip") {
 		rawRules := cfg.Strings("mask.skip.ip")
 		if len(rawRules) == 0 {
@@ -192,3 +200,16 @@ var slackTokenRe = regexp.MustCompile(`\bxox(?:b|p|a|r|s|e|c|d|o|w)-[a-zA-Z0-9-]
 func MaskSlackTokens(input string) string {
 	return slackTokenRe.ReplaceAllString(input, "[MASKED_TOKEN]")
 }
+
+var lowercaseWordRe = regexp.MustCompile(`^[a-z]+$`)
+
+// maskBearer keeps the "Bearer " prefix of a match and masks the token after it.
+func maskBearer(match string) string {
+	m := bearerRe.FindStringSubmatch(match)
+	if m == nil || lowercaseWordRe.MatchString(m[2]) || isJWT(m[2]) {
+		return match
+	}
+	return m[1] + "[MASKED_TOKEN]"
+}
+
+var bearerRe = regexp.MustCompile(`(?i)^(Bearer\s+)([A-Za-z0-9\-._~+/]{8,}=*)$`)

@@ -16,6 +16,7 @@ mask:
     phone: false        # skip phone number masking (default: false)
     iban: false         # skip IBAN masking (default: false)
     ip: false           # skip IP address masking (default: false)
+    bearer: false       # skip masking of `Bearer <token>` values (default: false)
 ```
 
 You can also specify exclusion rules for `mask.skip.ip`:
@@ -38,6 +39,7 @@ mask:
 | `mask.skip.phone` | boolean | Skip phone number masking (default: `false`) |
 | `mask.skip.iban` | boolean | Skip IBAN masking (default: `false`) |
 | `mask.skip.ip` | boolean or array of strings | Skip IP address masking or specify exclusion rules (default: `false`) |
+| `mask.skip.bearer` | boolean | Skip masking of `Bearer <token>` values (default: `false`) |
 
 ## How It Works
 

@@ -59,8 +59,8 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 14 records (including google_api_key and slack_token)
-	if len(srv.records) != 14 {
-		t.Errorf("expected 14 records when mask is enabled, got %d", len(srv.records))
+	if len(srv.records) != 15 {
+		t.Errorf("expected 15 records when mask is enabled, got %d", len(srv.records))
 	}
 }
 
@@ -80,8 +80,8 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no email)
-	if len(srv.records) != 13 {
-		t.Errorf("expected 13 records when email is skipped, got %d", len(srv.records))
+	if len(srv.records) != 14 {
+		t.Errorf("expected 14 records when email is skipped, got %d", len(srv.records))
 	}
 }
 
@@ -101,8 +101,8 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no phone)
-	if len(srv.records) != 13 {
-		t.Errorf("expected 13 records when phone is skipped, got %d", len(srv.records))
+	if len(srv.records) != 14 {
+		t.Errorf("expected 14 records when phone is skipped, got %d", len(srv.records))
 	}
 }
 
@@ -122,8 +122,8 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no iban)
-	if len(srv.records) != 13 {
-		t.Errorf("expected 13 records when iban is skipped, got %d", len(srv.records))
+	if len(srv.records) != 14 {
+		t.Errorf("expected 14 records when iban is skipped, got %d", len(srv.records))
 	}
 }
 
@@ -143,8 +143,8 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no jwt)
-	if len(srv.records) != 13 {
-		t.Errorf("expected 13 records when jwt is skipped, got %d", len(srv.records))
+	if len(srv.records) != 14 {
+		t.Errorf("expected 14 records when jwt is skipped, got %d", len(srv.records))
 	}
 }
 
@@ -164,8 +164,8 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no ip)
-	if len(srv.records) != 13 {
-		t.Errorf("expected 13 records when ip is skipped, got %d", len(srv.records))
+	if len(srv.records) != 14 {
+		t.Errorf("expected 14 records when ip is skipped, got %d", len(srv.records))
 	}
 }
 
@@ -186,8 +186,8 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 12 records (no email, no phone)
-	if len(srv.records) != 12 {
-		t.Errorf("expected 12 records when email and phone are skipped, got %d", len(srv.records))
+	if len(srv.records) != 13 {
+		t.Errorf("expected 13 records when email and phone are skipped, got %d", len(srv.records))
 	}
 }
 
@@ -1967,4 +1967,107 @@ func repeatChar(c byte, n int) string {
 		result[i] = c
 	}
 	return string(result)
+}
+
+func TestProcessBearerMasking(t *testing.T) {
+	t.Parallel()
+
+	const enabled = `version: "1.0"
+profile: test
+mask:
+  enable: true
+`
+	const skipped = `version: "1.0"
+profile: test
+mask:
+  enable: true
+  skip:
+    bearer: true
+`
+
+	tests := []struct {
+		name  string
+		yaml  string
+		input string
+		want  string
+	}{
+		{
+			name:  "opaque token in an Authorization header",
+			yaml:  enabled,
+			input: "Authorization: Bearer abc123DEF456ghi789",
+			want:  "Authorization: Bearer [MASKED_TOKEN]",
+		},
+		{
+			name:  "scheme word in any case",
+			yaml:  enabled,
+			input: "authorization: bearer Xy12-34_zz.56~78+9/0==",
+			want:  "authorization: bearer [MASKED_TOKEN]",
+		},
+		{
+			name:  "two tokens in one input",
+			yaml:  enabled,
+			input: "old Bearer tok_AAAA1111 new Bearer tok_BBBB2222 done",
+			want:  "old Bearer [MASKED_TOKEN] new Bearer [MASKED_TOKEN] done",
+		},
+		{
+			name:  "a JWT is left to the jwt rule",
+			yaml:  enabled,
+			input: "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig123",
+			want:  "Authorization: Bearer [MASK_TOKEN]",
+		},
+		{
+			name:  "prose about bearer tokens is unchanged",
+			yaml:  enabled,
+			input: "A bearer tokens header carries the credentials",
+			want:  "A bearer tokens header carries the credentials",
+		},
+		{
+			name:  "short value after Bearer is unchanged",
+			yaml:  enabled,
+			input: "Bearer ab12",
+			want:  "Bearer ab12",
+		},
+		{
+			name:  "masking an already masked value is stable",
+			yaml:  enabled,
+			input: "Authorization: Bearer [MASKED_TOKEN]",
+			want:  "Authorization: Bearer [MASKED_TOKEN]",
+		},
+		{
+			name:  "skip.bearer leaves the token alone",
+			yaml:  skipped,
+			input: "Authorization: Bearer abc123DEF456ghi789",
+			want:  "Authorization: Bearer abc123DEF456ghi789",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := NewService(loadTestConfig(t, tt.yaml))
+			if got := srv.Process(context.Background(), tt.input); got != tt.want {
+				t.Errorf("Process() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewServiceWithSkipBearer(t *testing.T) {
+	t.Parallel()
+
+	cfg := loadTestConfig(t, `version: "1.0"
+profile: test
+
+mask:
+  enable: true
+  skip:
+    bearer: true
+`)
+	srv := NewService(cfg)
+
+	// Service should have 14 records (no bearer)
+	if len(srv.records) != 14 {
+		t.Errorf("expected 14 records when bearer is skipped, got %d", len(srv.records))
+	}
 }
