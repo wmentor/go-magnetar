@@ -257,6 +257,8 @@ type sendResultMsg struct {
 	clear         bool
 	content       string // Content to send to the agent
 	streamed      bool   // Response was already streamed via StreamHandler
+	raw           bool   // Render as raw text (no markdown processing)
+	language      string // Programming language for syntax highlighting
 }
 
 // Update handles messages.
@@ -291,31 +293,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.appendBlock(errorBlock{err: msg.err})
 		} else {
-			// Check if we have a streaming block - if so, don't duplicate the content
-			hasStreamingBlock := false
-			if len(m.blocks) > 0 {
-				switch m.blocks[len(m.blocks)-1].(type) {
-				case *streamingTextBlock, *streamingReasoningBlock:
-					hasStreamingBlock = true
-				}
-			}
-
-			if msg.answer != "" && !hasStreamingBlock && !msg.streamed {
-				m.state.ResponseStore.Push(msg.answer)
-				if msg.isShellOutput {
-					m.appendBlock(shellOutputBlock{text: msg.answer})
-				} else {
-					m.appendBlock(textBlock{text: msg.answer})
-				}
-			} else if msg.answer != "" && (hasStreamingBlock || msg.streamed) {
-				// Store the response even if we streamed it
-				m.state.ResponseStore.Push(msg.answer)
-			}
-			// Always show completion time for commands
-			m.appendBlock(resultSummaryBlock{
-				label:   "Done",
-				elapsed: elapsed,
-			})
+			m.handleSendResult(msg, elapsed)
 		}
 		m.layout()
 
@@ -651,6 +629,53 @@ func (m *model) refreshViewport() {
 		m.viewport.GotoBottom()
 	} else {
 		m.viewport.SetYOffset(previousOffset)
+	}
+}
+
+// handleSendResult processes a successful command result.
+func (m *model) handleSendResult(msg sendResultMsg, elapsed time.Duration) {
+	// Check if we have a streaming block - if so, don't duplicate the content
+	hasStreamingBlock := m.hasStreamingBlock()
+
+	if msg.answer != "" && !hasStreamingBlock && !msg.streamed {
+		m.state.ResponseStore.Push(msg.answer)
+		m.appendAnswerBlock(msg)
+	} else if msg.answer != "" && (hasStreamingBlock || msg.streamed) {
+		// Store the response even if we streamed it
+		m.state.ResponseStore.Push(msg.answer)
+	}
+
+	// Always show completion time for commands
+	m.appendBlock(resultSummaryBlock{
+		label:   "Done",
+		elapsed: elapsed,
+	})
+}
+
+// hasStreamingBlock checks if the last block is a streaming block.
+func (m *model) hasStreamingBlock() bool {
+	if len(m.blocks) == 0 {
+		return false
+	}
+	switch m.blocks[len(m.blocks)-1].(type) {
+	case *streamingTextBlock, *streamingReasoningBlock:
+		return true
+	}
+	return false
+}
+
+// appendAnswerBlock appends the appropriate block based on the message type.
+func (m *model) appendAnswerBlock(msg sendResultMsg) {
+	if msg.isShellOutput {
+		m.appendBlock(shellOutputBlock{text: msg.answer})
+	} else if msg.raw {
+		if msg.language != "" {
+			m.appendBlock(codeBlock{text: msg.answer, language: msg.language})
+		} else {
+			m.appendBlock(rawTextBlock{text: msg.answer})
+		}
+	} else {
+		m.appendBlock(textBlock{text: msg.answer})
 	}
 }
 
@@ -1007,6 +1032,8 @@ func (m *model) handleCommand(line string) tea.Cmd {
 				clear:    resp.Clear,
 				content:  resp.Content,
 				streamed: resp.Streamed,
+				raw:      resp.Raw,
+				language: resp.Language,
 			}
 		}
 		return sendResultMsg{}

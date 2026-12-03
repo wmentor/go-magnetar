@@ -45,6 +45,14 @@ func TestReadCommand(t *testing.T) {
 				if !contains(response.Stdout, "Line 3") {
 					t.Errorf("expected stdout to contain 'Line 3', got: %s", response.Stdout)
 				}
+				// Check that Raw flag is set
+				if !response.Raw {
+					t.Error("expected Raw flag to be true")
+				}
+				// Check that Language is detected
+				if response.Language != "markdown" {
+					t.Errorf("expected Language to be 'markdown', got %q", response.Language)
+				}
 			},
 		},
 		{
@@ -109,6 +117,66 @@ func TestReadCommand(t *testing.T) {
 			}
 
 			tt.check(t, response)
+		})
+	}
+}
+
+func TestDetectLanguage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		filename string
+		want     string
+	}{
+		{"main.go", "go"},
+		{"script.py", "python"},
+		{"app.js", "javascript"},
+		{"app.ts", "typescript"},
+		{"component.jsx", "javascript"},
+		{"component.tsx", "typescript"},
+		{"lib.rs", "rust"},
+		{"main.c", "c"},
+		{"main.cpp", "cpp"},
+		{"header.h", "c"},
+		{"header.hpp", "cpp"},
+		{"App.java", "java"},
+		{"script.rb", "ruby"},
+		{"index.php", "php"},
+		{"app.swift", "swift"},
+		{"Main.kt", "kotlin"},
+		{"build.gradle", "groovy"},
+		{"script.sh", "bash"},
+		{"config.yaml", "yaml"},
+		{"config.yml", "yaml"},
+		{"data.json", "json"},
+		{"page.html", "html"},
+		{"page.htm", "html"},
+		{"styles.css", "css"},
+		{"query.sql", "sql"},
+		{"readme.md", "markdown"},
+		{"config.toml", "toml"},
+		{"config.ini", "ini"},
+		{"config.cfg", "ini"},
+		{"script.lua", "lua"},
+		{"analysis.r", "r"},
+		{"app.dart", "dart"},
+		{"module.ex", "elixir"},
+		{"module.exs", "elixir"},
+		{"server.erl", "erlang"},
+		{"Main.hs", "haskell"},
+		{"script.pl", "perl"},
+		{"module.pm", "perl"},
+		{"unknown.xyz", ""},
+		{"noext", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.filename, func(t *testing.T) {
+			t.Helper()
+			got := detectLanguage(tt.filename)
+			if got != tt.want {
+				t.Errorf("detectLanguage(%q) = %q, want %q", tt.filename, got, tt.want)
+			}
 		})
 	}
 }

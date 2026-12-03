@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/wmentor/go-magnetar/internal/common"
@@ -69,5 +70,78 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 	}
 
 	p.state.ResponseStore.Push(text)
-	return &plugin.ChatCommandResponse{Stdout: text}, nil
+
+	// Detect language for syntax highlighting
+	language := detectLanguage(filename)
+
+	return &plugin.ChatCommandResponse{
+		Stdout:   text,
+		Raw:      true, // Render as raw text to preserve line breaks
+		Language: language,
+	}, nil
+}
+
+// detectLanguage detects the programming language from a file extension.
+// This is a local copy to avoid circular dependency with tui package.
+func detectLanguage(filename string) string {
+	ext := filepath.Ext(filename)
+	if len(ext) > 0 {
+		ext = ext[1:] // Remove the dot
+	}
+
+	ext = strings.ToLower(ext)
+
+	// Map file extensions to language names.
+	languageMap := map[string]string{
+		"go":     "go",
+		"py":     "python",
+		"js":     "javascript",
+		"ts":     "typescript",
+		"jsx":    "javascript",
+		"tsx":    "typescript",
+		"rs":     "rust",
+		"c":      "c",
+		"cpp":    "cpp",
+		"cc":     "cpp",
+		"h":      "c",
+		"hpp":    "cpp",
+		"java":   "java",
+		"rb":     "ruby",
+		"php":    "php",
+		"swift":  "swift",
+		"kt":     "kotlin",
+		"scala":  "scala",
+		"sh":     "bash",
+		"bash":   "bash",
+		"zsh":    "bash",
+		"yaml":   "yaml",
+		"yml":    "yaml",
+		"json":   "json",
+		"xml":    "xml",
+		"html":   "html",
+		"htm":    "html",
+		"css":    "css",
+		"sql":    "sql",
+		"md":     "markdown",
+		"toml":   "toml",
+		"ini":    "ini",
+		"cfg":    "ini",
+		"lua":    "lua",
+		"r":      "r",
+		"dart":   "dart",
+		"ex":     "elixir",
+		"exs":    "elixir",
+		"erl":    "erlang",
+		"hs":     "haskell",
+		"ml":     "ocaml",
+		"pl":     "perl",
+		"pm":     "perl",
+		"groovy": "groovy",
+		"gradle": "groovy",
+	}
+
+	if lang, ok := languageMap[ext]; ok {
+		return lang
+	}
+	return ""
 }
