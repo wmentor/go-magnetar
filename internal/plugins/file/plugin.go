@@ -26,7 +26,7 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	s.ToolStore.RegisterOurToolMCP(p.tool.NameMCP(), p.tool.Description(), p.tool.Exec)
 
 	// Register file_list tool
-	listTool := list.New(cfg, s.Printer, plugin.GetRoot(), s)
+	listTool := list.New(cfg, s.Printer, s)
 	s.ToolStore.Register(listTool.Name(), listTool.Description(), listTool.Exec)
 
 	// Register file_write tool
@@ -34,7 +34,7 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	s.ToolStore.Register(writeTool.Name(), writeTool.Description(), writeTool.Exec, tools.OptionSequential())
 
 	// Register edit tool
-	editTool := edit.NewTool(cfg, s.Printer, plugin.GetRoot(), s)
+	editTool := edit.NewTool(cfg, s.Printer, s)
 	s.ToolStore.Register(editTool.Name(), editTool.Description(), editTool.FileEdit, tools.OptionSequential())
 	return nil
 }

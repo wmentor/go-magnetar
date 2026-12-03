@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -25,16 +24,14 @@ type FileListParams struct {
 type Tool struct {
 	cfg     *config.Config
 	printer printer.Printer
-	root    *os.Root
 	state   *plugin.State
 }
 
 // New creates a new Tool instance.
-func New(cfg *config.Config, p printer.Printer, root *os.Root, state *plugin.State) *Tool {
+func New(cfg *config.Config, p printer.Printer, state *plugin.State) *Tool {
 	return &Tool{
 		cfg:     cfg,
 		printer: p,
-		root:    root,
 		state:   state,
 	}
 }
@@ -51,7 +48,7 @@ func (t *Tool) Description() string {
 
 // Exec executes the file_list tool and returns the list of files.
 func (t *Tool) Exec(ctx context.Context, params *FileListParams) (any, error) {
-	if t.root == nil {
+	if t.state.Root == nil {
 		t.printer.Error("file_list: root filesystem is not set")
 		return &tools.Response{
 			Status: tools.StatusOK,
@@ -68,12 +65,12 @@ func (t *Tool) Exec(ctx context.Context, params *FileListParams) (any, error) {
 
 	var results []string
 
-	err := filepath.WalkDir(t.root.Name(), func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(t.state.Root.Name(), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 
-		relPath, err := filepath.Rel(t.root.Name(), p)
+		relPath, err := filepath.Rel(t.state.Root.Name(), p)
 		if err != nil {
 			return err
 		}
@@ -108,7 +105,7 @@ func (t *Tool) Exec(ctx context.Context, params *FileListParams) (any, error) {
 		return nil
 	})
 	if err != nil {
-		t.printer.Error("file_list: failed to walk directory", "path", t.root.Name(), "err", err)
+		t.printer.Error("file_list: failed to walk directory", "path", t.state.Root.Name(), "err", err)
 		return nil, fmt.Errorf("file_list: failed to walk directory: %w", err)
 	}
 
