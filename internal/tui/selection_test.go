@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestStripANSI(t *testing.T) {
@@ -43,9 +45,9 @@ func TestStripANSI(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Helper()
-			got := stripANSI(tt.input)
+			got := ansi.Strip(tt.input)
 			if got != tt.want {
-				t.Errorf("stripANSI(%q) = %q, want %q", tt.input, got, tt.want)
+				t.Errorf("ansi.Strip(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
 	}
@@ -228,6 +230,67 @@ func TestApplyLineHighlight(t *testing.T) {
 			got := applyLineHighlight(tt.line, tt.startX, tt.endX, tt.isFirstLine, tt.isLastLine, stySelect)
 			if !strings.Contains(got, tt.wantContains) {
 				t.Errorf("applyLineHighlight() = %q, want to contain %q", got, tt.wantContains)
+			}
+		})
+	}
+}
+
+func TestExpandTabs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "no tabs",
+			input: "Hello, World!",
+			want:  "Hello, World!",
+		},
+		{
+			name:  "single tab at start",
+			input: "\tHello",
+			want:  "    Hello",
+		},
+		{
+			name:  "tab after text",
+			input: "Hi\tHello",
+			want:  "Hi  Hello",
+		},
+		{
+			name:  "multiple tabs",
+			input: "\t\tHello",
+			want:  "        Hello",
+		},
+		{
+			name:  "tab with newline",
+			input: "\tHello\n\tWorld",
+			want:  "    Hello\n    World",
+		},
+		{
+			name:  "git status style",
+			input: "\tmodified:   go.mod",
+			want:  "    modified:   go.mod",
+		},
+		{
+			name:  "empty string",
+			input: "",
+			want:  "",
+		},
+		{
+			name:  "only tabs",
+			input: "\t\t",
+			want:  "        ",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			got := expandTabs(tt.input)
+			if got != tt.want {
+				t.Errorf("expandTabs(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
 	}
