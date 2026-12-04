@@ -127,10 +127,6 @@ func Execute() error {
 	}
 	defer rootFS.Close()
 
-	// Provide the agent's working-directory root to plugins that need
-	// filesystem access (generic file tools, web preprocessor).
-	plugin.SetRoot(rootFS)
-
 	printer.Verbose(cfg.Bool("verbose") && root.File == "" && !root.MCP && prompt.Len() == 0 && !isPipe)
 
 	maskService := mask.NewService(cfg)
@@ -189,7 +185,7 @@ func Execute() error {
 		return nil
 	}
 
-	agent, err := chat.New(cfg, rootFS, toolStore, state.MaskService)
+	agent, err := chat.New(cfg, state)
 	if err != nil {
 		return err
 	}

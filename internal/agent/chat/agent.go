@@ -14,7 +14,6 @@ import (
 	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
-	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
 //go:embed prompt.txt
@@ -39,10 +38,11 @@ func loadProjectContext(root *os.Root) (string, []byte, bool) {
 // ChatAgent is an interactive REPL-based chat agent backed by a RAG knowledge base.
 type ChatAgent struct {
 	*agent.BaseAgent
+	state *plugin.State
 }
 
 // New creates a new ChatAgent instance.
-func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService plugin.MaskService) (*ChatAgent, error) {
+func New(cfg *config.Config, state *plugin.State) (*ChatAgent, error) {
 	llmCfg := openai.DefaultConfig(cfg.ProfileParamString("llm.api_key"))
 	llmCfg.BaseURL = cfg.ProfileParamString("llm.base_url")
 	llmCfg.HTTPClient = requester.NewFactory(cfg).Get()
@@ -52,14 +52,14 @@ func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService 
 
 	systemContent := strings.ReplaceAll(string(systemPrompt), "{{LANGUAGE}}", language)
 
-	if name, content, ok := loadProjectContext(root); ok {
+	if name, content, ok := loadProjectContext(state.Root); ok {
 		systemContent = systemContent + "\n\n# Project context (from " + name + ")\n\n" + string(content)
 	}
 
 	messages := []openai.ChatCompletionMessage{
 		{
 			Role:    openai.ChatMessageRoleSystem,
-			Content: maskService.Process(context.Background(), systemContent),
+			Content: state.MaskService.Process(context.Background(), systemContent),
 		},
 	}
 
@@ -67,8 +67,8 @@ func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService 
 		Config:      cfg,
 		LLM:         llmClient,
 		Messages:    messages,
-		ToolStore:   &agent.ToolStoreWrapper{Store: toolStore},
-		MaskService: &agent.MaskServiceWrapper{Service: maskService},
+		ToolStore:   &agent.ToolStoreWrapper{Store: state.ToolStore},
+		MaskService: &agent.MaskServiceWrapper{Service: state.MaskService},
 		Summarizer:  summarizer.New(cfg),
 		Printer:     agent.GlobalPrinterAdapter{},
 		LogPrefix:   "chat",
@@ -76,6 +76,7 @@ func New(cfg *config.Config, root *os.Root, toolStore *tools.Store, maskService 
 
 	return &ChatAgent{
 		BaseAgent: baseAgent,
+		state:     state,
 	}, nil
 }
 

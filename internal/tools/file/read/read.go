@@ -33,16 +33,14 @@ type FileReadParams struct {
 type Tool struct {
 	cfg     *config.Config
 	printer printer.Printer
-	root    *os.Root
 	state   *plugin.State
 }
 
 // New creates a new Tool instance.
-func New(cfg *config.Config, p printer.Printer, root *os.Root, state *plugin.State) *Tool {
+func New(cfg *config.Config, p printer.Printer, state *plugin.State) *Tool {
 	return &Tool{
 		cfg:     cfg,
 		printer: p,
-		root:    root,
 		state:   state,
 	}
 }
@@ -224,10 +222,10 @@ func (t *Tool) Exec(ctx context.Context, params *FileReadParams) (any, error) {
 	var f *os.File
 	var err error
 
-	if t.root == nil || t.state.ModeServer {
+	if t.state.Root == nil || t.state.ModeServer {
 		f, err = os.Open(params.Filename)
 	} else {
-		f, err = t.root.Open(params.Filename)
+		f, err = t.state.Root.Open(params.Filename)
 	}
 	if err != nil {
 		t.printer.Error("file_read: failed to open file", "file", params.Filename, "err", err)
