@@ -27,7 +27,6 @@ internal/
       new/plugin.go              — /new   (calls AgentHandle.Reset())
       compact/plugin.go          — /compact (calls AgentHandle.Compact())
       stat/plugin.go             — /stat  (reads AgentHandle.Messages() + Config())
-      less/plugin.go             — /less  (view last answer with less)
       write/plugin.go            — /write (write content to file)
       version/plugin.go          — /version (print version)
       readonly/plugin.go         — /readonly (toggle readonly mode)
