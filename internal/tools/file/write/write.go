@@ -3,7 +3,6 @@ package write
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -29,16 +28,14 @@ type FileWriteParams struct {
 type Tool struct {
 	cfg     *config.Config
 	printer printer.Printer
-	root    *os.Root
 	state   *plugin.State
 }
 
 // New creates a new Tool instance.
-func New(cfg *config.Config, p printer.Printer, root *os.Root, state *plugin.State) *Tool {
+func New(cfg *config.Config, p printer.Printer, state *plugin.State) *Tool {
 	return &Tool{
 		cfg:     cfg,
 		printer: p,
-		root:    root,
 		state:   state,
 	}
 }
@@ -69,7 +66,7 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 
 	t.printer.ToolCall(printer.IconSave, "file_write", "file", params.Filename)
 
-	if t.root == nil {
+	if t.state.Root == nil {
 		t.printer.Error("file_write: root filesystem is not set", "file", params.Filename)
 		return nil, errors.New("root filesystem is not set")
 	}
@@ -84,7 +81,7 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 
 	// Create directories if they don't exist
 	dir := filepath.Dir(params.Filename)
-	if err := t.root.MkdirAll(dir, 0o755); err != nil {
+	if err := t.state.Root.MkdirAll(dir, 0o755); err != nil {
 		t.printer.Error("file_write: failed to create directories", "file", params.Filename, "dir", dir, "err", err)
 		return nil, fmt.Errorf("file_write: failed to create directories: %w", err)
 	}
@@ -92,7 +89,7 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 	// Check if the file extension is handled by a codec (binary/structured formats)
 	ext := strings.ToLower(filepath.Ext(params.Filename))
 	if wc, err := codec.GetWriteCodec(ext); err == nil {
-		if err = t.root.WriteFile(params.Filename, []byte{}, 0o644); err != nil {
+		if err = t.state.Root.WriteFile(params.Filename, []byte{}, 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
@@ -109,13 +106,13 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 	if _, err := codec.GetCodec(ext); err == nil {
 		// For codec-handled formats, write directly without validation
 		// The codec will handle the file during read operations
-		if err := t.root.WriteFile(params.Filename, []byte(params.Content), 0o644); err != nil {
+		if err := t.state.Root.WriteFile(params.Filename, []byte(params.Content), 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
 	} else {
 		// For plain text files, write directly
-		if err := t.root.WriteFile(params.Filename, []byte(params.Content), 0o644); err != nil {
+		if err := t.state.Root.WriteFile(params.Filename, []byte(params.Content), 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}

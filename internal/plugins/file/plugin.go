@@ -30,7 +30,7 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	s.ToolStore.Register(listTool.Name(), listTool.Description(), listTool.Exec)
 
 	// Register file_write tool
-	writeTool := write.New(cfg, s.Printer, plugin.GetRoot(), s)
+	writeTool := write.New(cfg, s.Printer, s)
 	s.ToolStore.Register(writeTool.Name(), writeTool.Description(), writeTool.Exec, tools.OptionSequential())
 
 	// Register edit tool

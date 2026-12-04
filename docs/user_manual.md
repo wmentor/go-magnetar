@@ -207,10 +207,8 @@ Run go-magnetar as a background daemon in detached mode. This is useful for long
 
 > **Note:** Daemon mode is only available for MCP servers running over HTTP/HTTPS. You must use the `--mcp` flag along with `--daemon`.
 
-### `--enable-timing` — show execution time
 
 ```
-go-magnetar --enable-timing
 ```
 
 Prints the execution time after every answer (`— Execution time: 1.234s`). The flag only sets the starting value: the `/timing on|off` chat command still turns the display on and off during the session.

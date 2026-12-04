@@ -39,7 +39,6 @@ type Globals struct {
 	Skill     string   `help:"Skill name to apply at startup"`
 	Session   string   `type:"path" help:"Load conversation session from file"`
 	ReadOnly  bool     `long:"read-only" help:"Run in read-only mode"`
-	Timing    bool     `name:"enable-timing" help:"Show the execution time of every answer"`
 	MCP       bool     `help:"launch in MCP server mode"`
 	Server    bool     `help:"launch in HTTP server mode"`
 	Daemon    bool     `long:"daemon" short:"d" help:"Run as daemon"`
@@ -165,7 +164,6 @@ func Execute() error {
 		Root:             rootFS,
 		WebProcStore:     processor.NewStore(),
 	}
-	state.TimingEnabled.Store(root.Timing)
 
 	if cfg.Bool("rag.enable") && cfg.String("rag.llm.base_url") != "" {
 		// Create store instance

@@ -29,7 +29,6 @@ import (
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/session"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/skill"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/stat"
-	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/timing"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/tool"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/tools"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/version"
