@@ -5,8 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	agentcore "github.com/wmentor/go-magnetar/internal/agent"
-	"github.com/wmentor/go-magnetar/internal/agent/subagent"
+	"github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/tools"
@@ -33,7 +32,7 @@ func NewTool(agentName string, state *plugin.State) *Tool {
 
 // Name returns the tool name.
 func (t *Tool) Name() string {
-	return "agent_" + agentcore.NormalizeAgentName(t.agentName)
+	return "agent_" + agent.NormalizeAgentName(t.agentName)
 }
 
 // Description returns the tool description.
@@ -62,7 +61,7 @@ func (t *Tool) Exec(ctx context.Context, params *AgentParams) (any, error) {
 	}
 
 	// Create subagent
-	sa, err := subagent.New(t.agentName, t.state)
+	sa, err := agent.New(t.agentName, t.state)
 	if err != nil {
 		t.state.Printer.Error("agent: failed to create subagent", "agent", t.agentName, "err", err)
 		return nil, fmt.Errorf("failed to create subagent %q: %w", t.agentName, err)
@@ -71,7 +70,7 @@ func (t *Tool) Exec(ctx context.Context, params *AgentParams) (any, error) {
 	// Execute request
 	response, err := sa.Ask(ctx, params.Message)
 	if err != nil {
-		if errors.Is(err, agentcore.ErrInfiniteLoop) {
+		if errors.Is(err, agent.ErrInfiniteLoop) {
 			t.state.Printer.Error("agent: infinite loop detected", "agent", t.agentName)
 			return nil, fmt.Errorf("infinite loop detected in subagent %q: %w", t.agentName, err)
 		}

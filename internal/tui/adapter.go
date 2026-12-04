@@ -3,18 +3,18 @@ package tui
 import (
 	"context"
 
-	"github.com/wmentor/go-magnetar/internal/agent/chat"
+	"github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
 // ChatAgentAdapter adapts chat.ChatAgent to the tui.Agent interface.
 type ChatAgentAdapter struct {
-	agent *chat.ChatAgent
+	agent *agent.Agent
 	state *plugin.State
 }
 
 // NewChatAgentAdapter creates a new adapter for ChatAgent.
-func NewChatAgentAdapter(agent *chat.ChatAgent, state *plugin.State) *ChatAgentAdapter {
+func NewChatAgentAdapter(agent *agent.Agent, state *plugin.State) *ChatAgentAdapter {
 	return &ChatAgentAdapter{
 		agent: agent,
 		state: state,
@@ -23,7 +23,7 @@ func NewChatAgentAdapter(agent *chat.ChatAgent, state *plugin.State) *ChatAgentA
 
 // Ask sends user input to the agent and returns the answer.
 func (a *ChatAgentAdapter) Ask(ctx context.Context, state *plugin.State, input string) (string, error) {
-	return a.agent.Ask(ctx, state, input)
+	return a.agent.Ask(ctx, input)
 }
 
 // HandleCommand processes a slash command.

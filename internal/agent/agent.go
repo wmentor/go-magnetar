@@ -9,11 +9,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pkg/errors"
 	"github.com/sashabaranov/go-openai"
 
 	"github.com/wmentor/go-magnetar/internal/agent/summarizer"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/gmutex"
+	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/stream"
@@ -43,6 +45,7 @@ type PrinterAdapter interface {
 	Error(msg string, keysAndValues ...any)
 	Warn(msg string, keysAndValues ...any)
 	Debug(msg string, keysAndValues ...any)
+	ToolCall(typeIcon string, message string, params ...any)
 }
 
 // ToolStoreAdapter abstracts tool store operations for agents.
@@ -69,7 +72,9 @@ type AgentConfig struct {
 }
 
 // BaseAgent provides common functionality shared between chat and subagent implementations.
-type BaseAgent struct {
+type Agent struct {
+	name        string
+	Temperature *float64
 	cfg         *config.Config
 	llm         *openai.Client
 	summarizer  *summarizer.Summarizer
@@ -78,6 +83,8 @@ type BaseAgent struct {
 	maskService MaskServiceAdapter
 	printer     PrinterAdapter
 	logPrefix   string
+	state       *plugin.State
+	isMain      bool
 
 	// Token usage tracking
 	lastPromptTokens     int
@@ -85,9 +92,69 @@ type BaseAgent struct {
 	lastTotalTokens      int
 }
 
+// New creates a new Agent instance.
+func New(agentName string, state *plugin.State) (*Agent, error) {
+	a, err := state.AgentStore.Get(agentName)
+	if err != nil {
+		return nil, fmt.Errorf("get agent %q error: %w", agentName, err)
+	}
+
+	toolStore, err := state.ToolStore.CloneWith(a.AvailableTools...)
+	if err != nil {
+		return nil, errors.Wrap(err, "init tool store")
+	}
+
+	var cfg *config.Config
+	if state != nil && state.Config != nil {
+		cfg = state.Config.Copy()
+	}
+
+	if a.Profile != "" {
+		if err = cfg.SetProfile(a.Profile); err != nil {
+			return nil, fmt.Errorf("set profile %q error: %w", a.Profile, err)
+		}
+	}
+
+	language := cfg.String("language")
+
+	systemContent := strings.ReplaceAll(a.Prompt, "{{LANGUAGE}}", language)
+
+	if a.LoadContext {
+		if name, content, ok := loadProjectContext(state.Root); ok {
+			systemContent = systemContent + "\n\n# Project context (from " + name + ")\n\n" + string(content)
+		}
+	}
+
+	llmCfg := openai.DefaultConfig(cfg.ProfileParamString("llm.api_key"))
+	llmCfg.BaseURL = cfg.ProfileParamString("llm.base_url")
+	llmCfg.HTTPClient = state.RequesterFactory.Get()
+	llmClient := openai.NewClientWithConfig(llmCfg)
+
+	messages := []openai.ChatCompletionMessage{
+		{
+			Role:    openai.ChatMessageRoleSystem,
+			Content: state.MaskService.Process(context.Background(), systemContent),
+		},
+	}
+
+	return &Agent{
+		name:        agentName,
+		Temperature: a.Temperature,
+		cfg:         cfg,
+		llm:         llmClient,
+		summarizer:  summarizer.New(cfg),
+		messages:    messages,
+		toolStore:   &ToolStoreWrapper{Store: toolStore},
+		maskService: &MaskServiceWrapper{Service: state.MaskService},
+		printer:     state.Printer,
+		logPrefix:   "agent",
+		state:       state,
+	}, nil
+}
+
 // NewBaseAgent creates a new BaseAgent from the given configuration.
-func NewBaseAgent(ac *AgentConfig) *BaseAgent {
-	return &BaseAgent{
+func NewBaseAgent(ac *AgentConfig) *Agent {
+	return &Agent{
 		cfg:         ac.Config,
 		llm:         ac.LLM,
 		summarizer:  ac.Summarizer,
@@ -100,32 +167,32 @@ func NewBaseAgent(ac *AgentConfig) *BaseAgent {
 }
 
 // Messages returns the current message history.
-func (b *BaseAgent) Messages() []openai.ChatCompletionMessage {
+func (b *Agent) Messages() []openai.ChatCompletionMessage {
 	return b.messages
 }
 
 // SetMessages replaces the message history.
-func (b *BaseAgent) SetMessages(msgs []openai.ChatCompletionMessage) {
+func (b *Agent) SetMessages(msgs []openai.ChatCompletionMessage) {
 	b.messages = msgs
 }
 
 // Config returns the agent's configuration.
-func (b *BaseAgent) Config() *config.Config {
+func (b *Agent) Config() *config.Config {
 	return b.cfg
 }
 
 // SetLLM replaces the LLM client (used for reconfiguration).
-func (b *BaseAgent) SetLLM(llm *openai.Client) {
+func (b *Agent) SetLLM(llm *openai.Client) {
 	b.llm = llm
 }
 
 // Summarizer returns the agent's summarizer instance.
-func (b *BaseAgent) Summarizer() *summarizer.Summarizer {
+func (b *Agent) Summarizer() *summarizer.Summarizer {
 	return b.summarizer
 }
 
 // ProcessInput processes the given input through the mask service.
-func (b *BaseAgent) ProcessInput(ctx context.Context, input string) string {
+func (b *Agent) ProcessInput(ctx context.Context, input string) string {
 	if b.maskService == nil {
 		return input
 	}
@@ -134,13 +201,13 @@ func (b *BaseAgent) ProcessInput(ctx context.Context, input string) string {
 
 // TokenUsage returns the token usage statistics from the last LLM request.
 // Returns promptTokens, completionTokens, totalTokens.
-func (b *BaseAgent) TokenUsage() (int, int, int) {
+func (b *Agent) TokenUsage() (int, int, int) {
 	return b.lastPromptTokens, b.lastCompletionTokens, b.lastTotalTokens
 }
 
 // ContextUsagePercent returns the percentage of context window used based on the last request.
 // Returns 0 if context size is not configured.
-func (b *BaseAgent) ContextUsagePercent() int {
+func (b *Agent) ContextUsagePercent() int {
 	contextSize := b.cfg.ProfileParamInt("llm.context")
 	if contextSize <= 0 || b.lastPromptTokens == 0 {
 		return 0
@@ -149,7 +216,7 @@ func (b *BaseAgent) ContextUsagePercent() int {
 }
 
 // FormatTokenUsage returns a human-readable string like "52.5K (25%)".
-func (b *BaseAgent) FormatTokenUsage() string {
+func (b *Agent) FormatTokenUsage() string {
 	if b.lastPromptTokens == 0 {
 		return ""
 	}
@@ -176,7 +243,7 @@ func (b *BaseAgent) FormatTokenUsage() string {
 }
 
 // updateTokenUsage updates the token usage statistics from an LLM response.
-func (b *BaseAgent) updateTokenUsage(usage openai.Usage) {
+func (b *Agent) updateTokenUsage(usage openai.Usage) {
 	b.lastPromptTokens = usage.PromptTokens
 	b.lastCompletionTokens = usage.CompletionTokens
 	b.lastTotalTokens = usage.TotalTokens
@@ -193,7 +260,7 @@ func EstimateTokens(m openai.ChatCompletionMessage) int {
 }
 
 // TrimMessages returns a copy of messages that fits within the context window.
-func (b *BaseAgent) TrimMessages(reservedOutputTokens int) []openai.ChatCompletionMessage {
+func (b *Agent) TrimMessages(reservedOutputTokens int) []openai.ChatCompletionMessage {
 	if b.cfg.ProfileParamInt("llm.context") <= 0 {
 		return b.messages
 	}
@@ -235,7 +302,7 @@ func (b *BaseAgent) TrimMessages(reservedOutputTokens int) []openai.ChatCompleti
 
 // CompactIfNeeded checks whether the message history has reached the compaction
 // threshold and, if so, replaces messages with a summarized version.
-func (b *BaseAgent) CompactIfNeeded() {
+func (b *Agent) CompactIfNeeded() {
 	if b.summarizer == nil {
 		return
 	}
@@ -270,7 +337,7 @@ func (b *BaseAgent) CompactIfNeeded() {
 }
 
 // compactionThreshold returns the token threshold for triggering compaction.
-func (b *BaseAgent) compactionThreshold() int {
+func (b *Agent) compactionThreshold() int {
 	// Try to get explicit threshold from config (absolute token count)
 	if cfgThreshold := b.cfg.Int("compact.threshold"); cfgThreshold > 0 {
 		return cfgThreshold
@@ -299,7 +366,7 @@ type AskLoopConfig struct {
 // AskLoop executes the common ask loop logic.
 // userInput should already be processed by MaskService if needed.
 // If loopCfg.StreamHandler is non-nil, streaming mode is used.
-func (b *BaseAgent) AskLoop(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
+func (b *Agent) AskLoop(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
 	if loopCfg.StreamHandler != nil {
 		return b.askLoopStreaming(ctx, userInput, loopCfg)
 	}
@@ -309,7 +376,7 @@ func (b *BaseAgent) AskLoop(ctx context.Context, userInput string, loopCfg *AskL
 // askLoopNonStreaming executes the ask loop using non-streaming API calls.
 //
 //nolint:dupl // Similar structure to askLoopStreaming is intentional for clarity
-func (b *BaseAgent) askLoopNonStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
+func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
@@ -536,7 +603,7 @@ func (b *BaseAgent) askLoopNonStreaming(ctx context.Context, userInput string, l
 // askLoopStreaming executes the ask loop using streaming API calls.
 //
 //nolint:dupl // Similar structure to askLoopNonStreaming is intentional for clarity
-func (b *BaseAgent) askLoopStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
+func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
@@ -892,6 +959,10 @@ func (GlobalPrinterAdapter) Debug(msg string, keysAndValues ...any) {
 	printer.Debug(msg, keysAndValues...)
 }
 
+func (GlobalPrinterAdapter) ToolCall(typeIcon string, message string, params ...any) {
+	printer.ToolCall(typeIcon, message, params...)
+}
+
 // ToolStoreWrapper wraps *tools.Store to implement ToolStoreAdapter.
 type ToolStoreWrapper struct {
 	Store *tools.Store
@@ -912,4 +983,92 @@ type MaskServiceWrapper struct {
 
 func (m *MaskServiceWrapper) Process(ctx context.Context, input string) string {
 	return m.Service.Process(ctx, input)
+}
+
+// Ask sends the user input to the LLM, handles tool calls, and returns the final answer.
+func (b *Agent) Ask(ctx context.Context, input string) (string, error) {
+	if !b.isMain {
+		b.printer.ToolCall(printer.IconRobot, "run subagent "+b.name)
+	}
+
+	processedInput := b.ProcessInput(ctx, input)
+
+	temperature := float32(b.Config().ProfileParamFloat64("llm.temperature"))
+	if b.Temperature != nil && *b.Temperature > 0 {
+		temperature = float32(*b.Temperature)
+	}
+
+	loopCfg := &AskLoopConfig{
+		Temperature: temperature,
+		OnInfiniteLoop: func(beginIndex int, messages []openai.ChatCompletionMessage, lastAnswerContent string) (string, error) {
+			return "", ErrInfiniteLoop
+		},
+	}
+
+	// Use StreamHandler from state if streaming is enabled
+	if b.state != nil && b.state.Stream && b.state.StreamHandler != nil {
+		loopCfg.StreamHandler = b.state.StreamHandler
+	}
+
+	return b.AskLoop(ctx, processedInput, loopCfg)
+}
+
+func (b *Agent) SetMainFlag(flag bool) {
+	b.isMain = flag
+}
+
+func (b *Agent) Reconfigure() {
+	llmCfg := openai.DefaultConfig(b.Config().ProfileParamString("llm.api_key"))
+	llmCfg.BaseURL = b.Config().ProfileParamString("llm.base_url")
+	llmCfg.HTTPClient = requester.NewFactory(b.Config()).Get()
+	b.SetLLM(openai.NewClientWithConfig(llmCfg))
+}
+
+// HandleCommand processes a slash-command entered by the user.
+// Returns (*plugin.ChatCommandResponse, error).
+func (b *Agent) HandleCommand(ctx context.Context, line string, knownCommands []plugin.ChatCommand,
+	state *plugin.State,
+) (*plugin.ChatCommandResponse, error) {
+	trimLine := strings.TrimSpace(line)
+
+	// Strip leading "/" and split into name + args.
+	trimmed := strings.TrimPrefix(trimLine, "/")
+	parts := strings.SplitN(trimmed, " ", 2)
+	name := strings.ToLower(parts[0])
+	args := ""
+	if len(parts) == 2 {
+		args = strings.TrimSpace(parts[1])
+	}
+
+	for _, cmd := range knownCommands {
+		if matchCommand(name, cmd) {
+			handle := &agentHandle{a: b}
+			cmdInput := &plugin.ChatCommandInput{
+				AgentHandler: handle,
+				Args:         args,
+				Printer:      printer.GetDefault(),
+			}
+			resp, err := cmd.Execute(ctx, cmdInput)
+			if err != nil {
+				printer.Error("chat: command error", "cmd", cmd.Name, "err", err)
+				return nil, err
+			}
+			return resp, nil
+		}
+	}
+	return nil, plugin.ErrNoCommand
+}
+
+// matchCommand reports whether name matches cmd.Name or any of its aliases
+// (case-insensitive).
+func matchCommand(name string, cmd plugin.ChatCommand) bool {
+	if strings.EqualFold(name, cmd.Name) {
+		return true
+	}
+	for _, alias := range cmd.Aliases {
+		if strings.EqualFold(name, alias) {
+			return true
+		}
+	}
+	return false
 }

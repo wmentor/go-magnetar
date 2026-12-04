@@ -39,7 +39,7 @@ internal/
       session/save/plugin.go     — /session.save (save conversation session to file)
       profile/plugin.go          — /profile (show/switch profile)
       edit/plugin.go             — /confluence.edit (edit Confluence page)
-    agent/plugin.go              — agent_XXX LLM tools for subagents (init → Register)
+    agent/plugin.go              — agent_XXX LLM tools for agent invocation
     last_response/plugin.go      — last_response LLM tool (init → Register)
     jira/plugin.go               — jira_task_get LLM tool (init → Register)
     cve/plugin.go                — cve LLM tool (init → Register)
@@ -60,7 +60,7 @@ internal/
       store.go                   — Qdrant vector store implementation
     web/fetch.go                 — web_fetch tool; HTML fetching and conversion to Markdown
     generic/generic.go           — file_read, file_list, file_write, system_grep, tools
-    agent/agent.go               — agent_XXX tool for subagent invocation
+    agent/agent.go               — agent_XXX tool for agent invocation
     lastresponse/response.go     — last_response tool for conversation history
     system/
       date/date.go               — system_date tool (returns current date)
@@ -81,9 +81,11 @@ internal/
   agent/
     guard/agent.go               — security guard for exec commands
     indexer/indexer.go           — indexer agent (used by /index command)
-    chat/agent.go                — chat agent, REPL, tool-use loop, agentHandle adapter
+    agent.go                     — main agent, REPL, tool-use loop
+    agent_handler.go             — agent handler for chat command integration
+    context.go                   — agent context management
+    context_text.go              — agent context text templates
     summarizer/summarizer.go     — history compression agent
-    subagent/agent.go            — subagent for agent_XXX tool invocation
     tools.go                     — tool registration and tool store interface
     store.go                     — agent and response store interfaces
 ```
@@ -126,10 +128,10 @@ plugin.InitAll(State{Config})
   └── Load skills from ~/.go-magnetar/skills and ./.go-magnetar/skills
         └── Parse SKILL.md files
               └── Extract YAML frontmatter (name, description, disable)
-                    └── Load skill content for ChatAgent
+                    └── Load skill content for Agent
 ```
 
-### Skill Integration in Chat Agent
+### Skill Integration in Agent
 
 When a skill is applied via `/skill <name>` command:
 
@@ -169,8 +171,8 @@ Project skills have priority over user skills. If a skill with the same name exi
           --> for each chunk:
                 --> rag.RagSave(chunk, prepend)
                       --> prepend + "\n" + chunk (if prepend set)
-                      --> contentUUID(chunk) -\> UUID v5 (deterministic)
-                      --> embed(chunk)        -\> []float32
+                      --> contentUUID(chunk) -\-> UUID v5 (deterministic)
+                      --> embed(chunk)        -\-> []float32
                       --> store.Upsert(id, vector, payload{text: chunk})
                             --> chromem: DB.AddDocument()  (built-in)
                             --> qdrant:  client.Upsert()    (external)
@@ -396,10 +398,10 @@ plugin.InitAll(State{Config})
   └── Load skills from ~/.go-magnetar/skills and ./.go-magnetar/skills
         └── Parse SKILL.md files
               └── Extract YAML frontmatter (name, description, disable)
-                    └── Load skill content for ChatAgent
+                    └── Load skill content for Agent
 ```
 
-### Skill Integration in Chat Agent
+### Skill Integration in Agent
 
 When a skill is applied via `/skill <name>` command:
 
@@ -511,7 +513,8 @@ type Agent struct {
     Profile        string
     AvailableTools []string
     Disable        bool
-    Subagents      []string
+    LoadContext    bool
+    Temperature    *float64
 }
 
 type Skill struct {

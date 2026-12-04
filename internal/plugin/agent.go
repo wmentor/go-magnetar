@@ -35,6 +35,7 @@ func (a *Agent) Copy() *Agent {
 		Profile:        a.Profile,
 		AvailableTools: slices.Clone(a.AvailableTools),
 		Disable:        a.Disable,
+		LoadContext:    a.LoadContext,
 		Temperature:    a.Temperature,
 	}
 }

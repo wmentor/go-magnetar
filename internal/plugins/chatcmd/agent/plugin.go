@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wmentor/go-magnetar/internal/agent/subagent"
+	"github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
@@ -15,7 +15,7 @@ func init() {
 
 type Plugin struct {
 	state *plugin.State
-	agent *subagent.Agent
+	agent *agent.Agent
 }
 
 func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
@@ -95,7 +95,7 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 
 func (p *Plugin) execAgent(ctx context.Context, agentName string, request string) (*plugin.ChatCommandResponse, error) {
 	// Create subagent
-	sa, err := subagent.New(agentName, p.state)
+	sa, err := agent.New(agentName, p.state)
 	if err != nil {
 		return &plugin.ChatCommandResponse{
 			Stdout: fmt.Sprintf("Error creating subagent %q: %v\n", agentName, err),
