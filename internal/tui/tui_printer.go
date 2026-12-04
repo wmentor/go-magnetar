@@ -31,6 +31,12 @@ type rawOutputMsg struct {
 	data string
 }
 
+// askRequestMsg is sent when user input is needed.
+type askRequestMsg struct {
+	question string
+	result   chan string
+}
+
 // tuiPrinter implements printer.Printer for TUI mode.
 // It sends messages to the Bubble Tea model via a program.
 type tuiPrinter struct {
@@ -115,6 +121,19 @@ func (p *tuiPrinter) PrintRaw(data string) {
 }
 
 func (p *tuiPrinter) Ask(question string) string {
+	p.mu.Lock()
+	prog := p.program
+	p.mu.Unlock()
+
+	if prog != nil {
+		// Send ask request to the Bubble Tea model
+		result := make(chan string, 1)
+		prog.Send(askRequestMsg{question: question, result: result})
+
+		// Wait for user input
+		return <-result
+	}
+
 	if p.fallback != nil {
 		return p.fallback.Ask(question)
 	}
