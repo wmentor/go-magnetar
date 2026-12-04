@@ -12,7 +12,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/confluence.edit` | — | Edit a Confluence page using Markdown content from a file |
 | `/continue <message>` | — | Continue conversation with the last used subagent |
 | `/copy [index]` | `/c` | Copy an assistant answer to clipboard (default: the last one) |
-| `/exec` | `/e` | Execute a shell command, redirect stdout/stderr, print exit code on failure |
+| `/exec` | — | Execute a shell command, redirect stdout/stderr, print exit code on failure |
 | `/exit` | `/quit` | End the session and exit the program |
 | `/fetch` | `/f` | Fetch content from a URL, optionally save to file |
 | `/help` | `/h` | Show the list of available chat commands |
