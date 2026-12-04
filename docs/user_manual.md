@@ -197,6 +197,16 @@ Reads input from the specified file, sends it to the agent, prints the answer, a
 
 > **Note:** In `-f/--file` mode, text preprocessors are applied but chat commands (e.g., `/readonly`, `/fetch`, `/index`) are not available. The text preprocessor expands placeholders like `{{home}}`, `{{uuid}}`, `{{date}}`, `{{now}}`, and `{{file:filename}}`.
 
+### `-a/--agent` — start chat with a selected agent
+
+```
+go-magnetar -a <agent>
+```
+
+Starts the interactive chat with a selected agent. Available agents: `generic`, `review`, `gocoder`, `docs_writer`, `security_scanner`, `unix_cli_ux_auditor`, `explorer`, `make_issue`, `manager`.
+
+> **Note:** The `-a` flag can be combined with other flags like `-p` (profile) and `--skill` (skill).
+
 ### `-d/--daemon` — run as background daemon
 
 ```

@@ -9,6 +9,7 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `-p, --profile <name>` | Use a specific configuration profile. Overrides the profile specified in the config file. |
 | `--skill <name>` | Apply a skill at startup. Loads and activates the specified skill before processing input. |
 | `-f, --file <path>` | Non-interactive mode: read input from file (or stdin if `-`), send to agent, print answer, and exit. Chat commands are not available in this mode. |
+| `-a, --agent <agent>` | Start chat with a selected agent. |
 | `--session <path>` | Load a previously saved conversation session from a JSON file. |
 | `--read-only` | Run in read-only mode. Disables file write operations and shell modifications. |
 | `--config-dir <path>` | Set the configuration directory. Default: `~/.go-magnetar`. Can also be set via `MAGNETAR_CONFIG_DIR` environment variable. |
@@ -79,6 +80,15 @@ go-magnetar "Explain the following concept:" "How does RAG work?"
 
 # Combine with other flags
 go-magnetar -p production "What is the default model?"
+
+# Start chat with a selected agent
+go-magnetar -a gocoder
+
+# Start chat with a selected agent and apply a skill
+go-magnetar -a gocoder --skill dev-docs
+
+# Start chat with a selected agent and use a specific profile
+go-magnetar -a review -p production
 ```
 
 ## Direct Prompt Arguments
