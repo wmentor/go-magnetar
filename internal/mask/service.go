@@ -34,6 +34,13 @@ func NewService(cfg *config.Config) *Service {
 		return srv
 	}
 
+	if !cfg.Bool("mask.skip.credentials") {
+		// Credentials in a URL, `scheme://user:password@host`: the user and the password go, the scheme and the host
+		// stay, so that a log still says which host was reached. Registered before the email rule, which would otherwise
+		// take the `password@host` part of the URL for an address.
+		srv.registerFunc("url_credentials", `(?i)(https?://)([^:@/\s]*):([^@/\s]*)@`, maskURLCredentials)
+	}
+
 	if !cfg.Bool("mask.skip.email") {
 		srv.register("email", `[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}`, "[MASKED_EMAIL]")
 	}
@@ -203,6 +210,16 @@ func MaskSlackTokens(input string) string {
 
 var lowercaseWordRe = regexp.MustCompile(`^[a-z]+$`)
 
+// maskURLCredentials masks the user and the password of a URL, `scheme://user:password@host`, and keeps the scheme and
+// the host. A colon with nothing on either side of it is not a credential, and is left alone.
+func maskURLCredentials(match string) string {
+	m := urlCredentialsRe.FindStringSubmatch(match)
+	if m == nil || (m[2] == "" && m[3] == "") {
+		return match
+	}
+	return m[1] + "[MASKED_CREDENTIALS]@"
+}
+
 // maskBearer keeps the "Bearer " prefix of a match and masks the token after it.
 func maskBearer(match string) string {
 	m := bearerRe.FindStringSubmatch(match)
@@ -213,3 +230,5 @@ func maskBearer(match string) string {
 }
 
 var bearerRe = regexp.MustCompile(`(?i)^(Bearer\s+)([A-Za-z0-9\-._~+/]{8,}=*)$`)
+
+var urlCredentialsRe = regexp.MustCompile(`(?i)^(https?://)([^:@/\s]*):([^@/\s]*)@$`)

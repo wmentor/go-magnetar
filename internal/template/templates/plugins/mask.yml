@@ -6,3 +6,4 @@ mask:
     phone: false # skipping phone masking
     iban: false # skipping iban masking
     ip: false # skipping ip masking
+    credentials: false # skipping masking of `user:password@` in http(s) URLs
