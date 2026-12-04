@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -64,7 +63,7 @@ var plainTextExts = map[string]struct{}{
 }
 
 // New creates a new Indexer instance.
-func New(cfg *config.Config, root *os.Root, state *plugin.State) (*Indexer, error) {
+func New(cfg *config.Config, state *plugin.State) (*Indexer, error) {
 	fetchTool := webfetch.NewTool(cfg, state.Printer, state.RequesterFactory, state)
 
 	return &Indexer{
@@ -85,7 +84,10 @@ func (idx *Indexer) IndexFile(filename string, msg string) error {
 func (idx *Indexer) indexFileChunks(filename, msg string) (int, error) {
 	printer.Print(printer.IconFile, "indexer: indexing file", "file", filename)
 
-	reader := read.New(idx.cfg, idx.state.Printer, nil, idx.state)
+	st := idx.state.Clone()
+	st.Root = nil
+
+	reader := read.New(idx.cfg, idx.state.Printer, st)
 
 	result, err := reader.Exec(context.TODO(), &read.FileReadParams{Filename: common.ExpandHome(filename)})
 	if err != nil {

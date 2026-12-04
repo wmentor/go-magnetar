@@ -51,7 +51,9 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 	filename := common.ExpandHome(filepath.Clean(args))
 
 	// Create a new tool instance with nil root for unrestricted file access
-	tool := read.New(p.state.ConcreteConfig(), p.state.Printer, nil, p.state)
+	st := p.state.Clone()
+	st.Root = nil
+	tool := read.New(p.state.ConcreteConfig(), p.state.Printer, st)
 
 	content, err := tool.Exec(ctx, &read.FileReadParams{Filename: filename})
 	if err != nil {

@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"fmt"
-	"os"
 	"sync"
 
 	"github.com/wmentor/go-magnetar/internal/tools"
@@ -86,25 +85,7 @@ var (
 	registryMu sync.Mutex
 	registry   []entry
 	globalHub  = newHub()
-	globalRoot rootHolder
 )
-
-type rootHolder struct {
-	mu   sync.RWMutex
-	root *os.Root
-}
-
-func (r *rootHolder) set(root *os.Root) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.root = root
-}
-
-func (r *rootHolder) get() *os.Root {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.root
-}
 
 // Register records a plugin under the given name.
 // Intended to be called from a plugin package's init() function.
@@ -175,18 +156,6 @@ func Stop() {
 	globalHub.Stop()
 }
 
-// SetRoot provides an *os.Root to plugins that need filesystem access.
-// Called by the agent subcommand after opening its working directory.
-// Plugins that require Root read it via GetRoot().
-func SetRoot(root *os.Root) {
-	globalRoot.set(root)
-}
-
-// GetRoot returns the current *os.Root, or nil if not yet set.
-func GetRoot() *os.Root {
-	return globalRoot.get()
-}
-
 // Reset clears all registered plugins and resets the hub to its initial state.
 // Intended for use in tests only. Panics if InitAll has already been called.
 func Reset() {
@@ -197,5 +166,4 @@ func Reset() {
 	}
 	registry = nil
 	globalHub = newHub()
-	globalRoot = rootHolder{}
 }

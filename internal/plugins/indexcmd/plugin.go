@@ -41,14 +41,11 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 		return nil
 	}
 
-	root, err := os.OpenRoot("/")
-	if err != nil {
-		return fmt.Errorf("indexcmd: failed to open root: %w", err)
-	}
-	defer root.Close()
-
 	p.state = s
-	p.idx, err = indexer.New(s.ConcreteConfig(), root, s)
+
+	var err error
+
+	p.idx, err = indexer.New(s.ConcreteConfig(), s)
 	if err != nil {
 		return fmt.Errorf("indexcmd: failed to create indexer: %w", err)
 	}

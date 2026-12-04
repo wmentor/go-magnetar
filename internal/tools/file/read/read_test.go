@@ -384,7 +384,7 @@ func newTestToolsWithRoot(t *testing.T) (*Tool, *os.Root) {
 	responseStore := response.New(plugin.DefaultResponseStoreSize)
 	// Create a valid printer and request factory for tests
 	p := printer.GetDefault()
-	return New(cfg, p, rootFS, &plugin.State{Config: cfg, ReadOnly: false, ResponseStore: responseStore}), rootFS
+	return New(cfg, p, &plugin.State{Config: cfg, ReadOnly: false, ResponseStore: responseStore, Root: rootFS}), rootFS
 }
 
 //nolint:paralleltest // the read counter is process-global, so this test must run alone.
