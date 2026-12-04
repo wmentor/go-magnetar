@@ -10,8 +10,8 @@ Key components:
 go-magnetar/
 ├── ChatAgent (internal/agent/chat/agent.go)
 │   └── Main REPL agent handling user input
-├── Subagent (internal/agent/subagent/agent.go)
-│   └── Specialized agents invoked via tool or /agent command
+├── Agent Tools (internal/tools/agent/)
+│   └── Specialized agents invoked via tool calls
 ├── Store (internal/agent/store.go)
 │   └── Agent repository loaded from .md files
 ├── Guard (internal/agent/guard/agent.go)
@@ -31,14 +31,14 @@ go-magnetar/
 - Uses system prompt with project context templates (`AGENTS.md`, `CLAUDE.md`)
 - Supports: web search, RAG search, file operations, exec commands, history compression
 
-### 2. Subagent (`internal/agent/subagent/agent.go:35`)
+### 2. Agent Tools (`internal/tools/agent/`)
 
 - **Specialized agents** defined in `.md` files
 - Have their own prompts and tool sets
 - Invoked through:
   - `agent_<name>` tools (automatically when LLM determines a specialized agent is needed)
   - `/agent <name> [request]` (manual invocation)
-- Support recursion (one subagent can call another)
+- Support recursion (one agent can call another)
 
 ### 3. Guard Agent (`internal/agent/guard/agent.go:35`)
 
@@ -81,8 +81,7 @@ tools:
   - github_issue
   - github_pr
 disable: false
-subagents:
-  - code-reviewer
+context: true
 ---
 You are a security expert. Always use search tools first, then delegate to subagents.
 ```
@@ -96,8 +95,9 @@ You are a security expert. Always use search tools first, then delegate to subag
 | `profile` | string | Profile name for agent-specific configuration (optional) |
 | `tools` | []string | List of available tools |
 | `disable` | bool | Disable the agent |
-| `subagents` | []string | List of subagents this agent can delegate to |
+| `context` | bool | Load project context |
 | `temperature` | float64 | LLM temperature for response generation (overrides profile default) |
+| `subagents` | []string | (Removed) Previously used for subagent references; now agents are invoked via tool calls |
 
 ### Loading Process
 
@@ -118,8 +118,6 @@ You are a security expert. Always use search tools first, then delegate to subag
 
 4. **Register tools** in the `tools` list (must match available tool names)
 
-5. **Define subagents** in the `subagents` list (optional)
-
 ### Example Agent
 
 ```markdown
@@ -133,8 +131,7 @@ tools:
   - github_pull_request
   - web_search
 disable: false
-subagents:
-  - code-reviewer
+context: true
 ---
 You are a security expert. Analyze repositories for vulnerabilities and security issues.
 
@@ -142,8 +139,7 @@ When analyzing a GitHub repository:
 1. Use web_search to gather general information about security best practices
 2. Use github_repo to fetch repository information
 3. Use github_issue and github_pull_request to analyze security-related issues
-4. If code review is needed, delegate to code-reviewer subagent
-5. Provide comprehensive security analysis with actionable recommendations
+4. Provide comprehensive security analysis with actionable recommendations
 ```
 
 ### Profile Configuration
@@ -180,42 +176,34 @@ Agent: [Uses agent_security_analyzer tool to delegate to security-analyzer agent
 1. At startup, go-magnetar generates a dedicated tool for each available agent (e.g., `agent_security_analyzer`)
 2. LLM sees these tools in the tool schema with agent descriptions
 3. Calls the appropriate tool (e.g., `agent_security_analyzer(message="analyze security issues")`)
-4. The subagent uses its tools (`github_repo`, `github_issue`)
+4. The agent uses its tools (`github_repo`, `github_issue`)
 5. Returns result to main agent
 
 ### Method 2: Through `/agent` command (manual)
 
 ```bash
-# Invoking subagent manually
+# Invoking agent manually
 > /agent security-analyzer analyze this repo for vulnerabilities
 
-# Subagents can call other subagents
+# Agents can call other agents
 > /agent code-reviewer review the changes in this PR
 ```
 
 **Command code:**
 ```go
 // internal/plugins/chatcmd/agent/plugin.go:56
-sa, err := subagent.New(agentName, p.state)
-response, err = sa.Ask(request)
+agent, err := state.AgentStore.Get(agentName)
+response, err = agent.Ask(request)
 ```
 
 ### Method 3: Recursive agent chains
-
-```yaml
-# security-analyzer.md
-subagents:
-  - code-reviewer
-
-# code-reviewer.md
-subagents:
-  - unit-test-generator
-```
 
 **Call chain:**
 ```
 User → security-analyzer → code-reviewer → unit-test-generator
 ```
+
+Agents can call other agents through their tool calls (e.g., `agent_code_reviewer`).
 
 ### Method 4: Programmatic API
 
@@ -225,9 +213,6 @@ agent, err := state.AgentStore.Get("security-analyzer")
 
 // Check profile
 profile := agent.Profile // "production"
-
-// Check subagents
-subagents := agent.Subagents // ["code-reviewer"]
 
 // Get available tools
 tools := agent.AvailableTools // ["github_repo", "github_issue"]
@@ -253,9 +238,8 @@ func (s *Summarizer) Compact(messages []openai.ChatCompletionMessage, mode ...st
 ### 2. Factory Pattern — Agent Creation
 
 ```go
-// internal/agent/subagent/agent.go:47
-func New(agentName string, state *plugin.State) (*Agent, error) {
-    a, err := state.AgentStore.Get(agentName)
+// internal/agent/store.go:28
+func (st *Store) Get(agentName string) (*plugin.Agent, error) {
     // ...
 }
 ```
@@ -287,9 +271,10 @@ type Agent struct {
     Prompt         string
     AvailableTools []string
     Disable        bool
-    Subagents      []string // recursive structure
 }
 ```
+
+**Note:** The `subagents` field has been removed. Agents are now invoked through tool calls (`agent_<name>`) rather than being listed in a field.
 
 ### 5. Repository Pattern — AgentStore
 
@@ -317,7 +302,7 @@ func (st *Store) Filter(agents []string) (plugin.AgentStore, error)
 - Document which tools are essential vs optional
 - Avoid tool overload — 3-5 tools is ideal
 
-### Subagent Chains
+### Agent Chains
 - Keep chains shallow (2-3 levels max)
 - Document delegation logic in agent descriptions
 - Use clear, descriptive agent names for chain steps
@@ -396,14 +381,13 @@ You are a test generation expert. Create comprehensive unit tests for the provid
          │
          ▼
    ┌──────────────┐
-   │  Subagent    │
-   │  Agent       │
+   │  Agent Tools │
    └──────┬───────┘
           │
    ┌──────┴───────┐
    ▼              ▼
 ┌────────┐   ┌──────────┐
-│ Tools  │   │ Subagents│
+│ Tools  │   │ Agents  │
 └────────┘   └──────────┘
 ```
 
@@ -412,9 +396,8 @@ You are a test generation expert. Create comprehensive unit tests for the provid
 The agent system in go-magnetar provides a flexible, extensible architecture for specialized AI tasks. By combining:
 
 1. **Centralized ChatAgent** for general-purpose interaction
-2. **Specialized Subagents** for specific domains
-3. **Automated delegation** via LLM tool calling
+2. **Specialized Agents** for specific domains (invoked via tool calls)
+3. **Automated delegation** via tool calls to agent tools (agent_<name>)
 4. **Manual invocation** via `/agent` command
-5. **Recursive chaining** for complex workflows
 
 The system enables powerful, modular AI workflows while maintaining clean separation of concerns and reusability.

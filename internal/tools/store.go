@@ -216,6 +216,12 @@ func (s *Store) CloneWith(toolNames ...string) (*Store, error) {
 	s.mtx.RLock()
 	defer s.mtx.RUnlock()
 
+	if slices.Contains(toolNames, "*") {
+		cloned := NewStore(s.maskService)
+		cloned.tools = maps.Clone(s.tools)
+		return cloned, nil
+	}
+
 	cloned := NewStore(s.maskService)
 
 	missing := make([]string, 0)

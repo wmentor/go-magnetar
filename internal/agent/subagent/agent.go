@@ -3,7 +3,6 @@ package subagent
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/pkg/errors"
 	"github.com/sashabaranov/go-openai"
@@ -29,15 +28,6 @@ func New(agentName string, state *plugin.State) (*Agent, error) {
 	a, err := state.AgentStore.Get(agentName)
 	if err != nil {
 		return nil, fmt.Errorf("get agent %q error: %w", agentName, err)
-	}
-
-	availableTools := slices.Clone(a.AvailableTools)
-	for _, subAgent := range a.Subagents {
-		_, err := state.AgentStore.Get(subAgent)
-		if err != nil {
-			return nil, fmt.Errorf("get subagent %q error: %w", subAgent, err)
-		}
-		availableTools = append(availableTools, "agent_"+agent.NormalizeAgentName(subAgent))
 	}
 
 	toolStore, err := state.ToolStore.CloneWith(a.AvailableTools...)
