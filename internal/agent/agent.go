@@ -302,7 +302,7 @@ func (b *Agent) TrimMessages(reservedOutputTokens int) []openai.ChatCompletionMe
 
 // CompactIfNeeded checks whether the message history has reached the compaction
 // threshold and, if so, replaces messages with a summarized version.
-func (b *Agent) CompactIfNeeded() {
+func (b *Agent) CompactIfNeeded(ctx context.Context) {
 	if b.summarizer == nil {
 		return
 	}
@@ -323,7 +323,7 @@ func (b *Agent) CompactIfNeeded() {
 		return
 	}
 
-	compacted, err := b.summarizer.Compact(b.messages)
+	compacted, err := b.summarizer.Compact(ctx, b.messages)
 	if err != nil {
 		b.printer.Error(b.logPrefix+": history compaction failed, continuing with full history", "err", err)
 		return
@@ -380,7 +380,7 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
-	b.CompactIfNeeded()
+	b.CompactIfNeeded(ctx)
 
 	b.messages = append(b.messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleUser,
@@ -607,7 +607,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
-	b.CompactIfNeeded()
+	b.CompactIfNeeded(ctx)
 
 	b.messages = append(b.messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleUser,

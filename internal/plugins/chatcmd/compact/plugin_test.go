@@ -47,12 +47,12 @@ func TestCompactCommandModes(t *testing.T) {
 			handler.EXPECT().Messages().Return([]openai.ChatCompletionMessage{{Role: "system"}, {Role: "user"}}).Twice()
 			var gotMode []string
 			if len(tt.wantMode) == 0 {
-				handler.EXPECT().Compact().RunAndReturn(func(mode ...string) error {
+				handler.EXPECT().Compact(context.Background()).RunAndReturn(func(ctx context.Context, mode ...string) error {
 					gotMode = mode
 					return nil
 				})
 			} else {
-				handler.EXPECT().Compact(tt.wantMode[0]).RunAndReturn(func(mode ...string) error {
+				handler.EXPECT().Compact(context.Background(), tt.wantMode[0]).RunAndReturn(func(ctx context.Context, mode ...string) error {
 					gotMode = mode
 					return nil
 				})
@@ -96,7 +96,7 @@ func TestCompactCommandError(t *testing.T) {
 
 	handler := testdata.NewAgentHandle(t)
 	handler.EXPECT().Messages().Return([]openai.ChatCompletionMessage{{Role: "system"}}).Once()
-	handler.EXPECT().Compact().Return(compactErr).Once()
+	handler.EXPECT().Compact(context.Background()).Return(compactErr).Once()
 
 	resp, err := hub.cmd.Execute(context.Background(), &plugin.ChatCommandInput{
 		AgentHandler: handler,

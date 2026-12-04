@@ -19,7 +19,7 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 	hub.RegisterChatCommand(plugin.ChatCommand{
 		Name: "compact",
 		Help: "Compress conversation history via summarizer ([soft|full]).",
-		Execute: func(_ context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
+		Execute: func(ctx context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
 			arg := strings.ToLower(strings.TrimSpace(params.Args))
 			switch arg {
 			case "", "soft", "full", "compact":
@@ -32,9 +32,9 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 			before := len(params.AgentHandler.Messages())
 			var err error
 			if arg == "" {
-				err = params.AgentHandler.Compact()
+				err = params.AgentHandler.Compact(ctx)
 			} else {
-				err = params.AgentHandler.Compact(arg)
+				err = params.AgentHandler.Compact(ctx, arg)
 			}
 			if err != nil {
 				state.Printer.Error("chat: manual compaction failed", "err", err)

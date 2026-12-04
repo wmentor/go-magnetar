@@ -1,6 +1,7 @@
 package summarizer
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -90,7 +91,7 @@ func TestSummarizerCompactNoOpWhenNothingToSummarize(t *testing.T) {
 			cfg := loadTestConfig(t, fmt.Sprintf("compact:\n  mode: %s\n  save_tail: 6\n", mode))
 			s := New(cfg)
 
-			empty, err := s.Compact(nil)
+			empty, err := s.Compact(context.Background(), nil)
 			if err != nil || len(empty) != 0 {
 				t.Fatalf("Compact(nil) = (%v, %v), want empty nil error", empty, err)
 			}
@@ -98,7 +99,7 @@ func TestSummarizerCompactNoOpWhenNothingToSummarize(t *testing.T) {
 			onlySystem := []openai.ChatCompletionMessage{
 				{Role: openai.ChatMessageRoleSystem, Content: "system prompt"},
 			}
-			got, err := s.Compact(onlySystem)
+			got, err := s.Compact(context.Background(), onlySystem)
 			if err != nil || len(got) != 1 {
 				t.Fatalf("Compact(onlySystem) = (%v, %v), want 1 message", got, err)
 			}
@@ -140,7 +141,7 @@ func TestSummarizerCompactStrategies(t *testing.T) {
 		cfg := loadTestConfig(t, yaml)
 		s := New(cfg)
 
-		got, err := s.Compact(history)
+		got, err := s.Compact(context.Background(), history)
 		if err != nil {
 			t.Fatalf("Compact() error = %v", err)
 		}
@@ -164,7 +165,7 @@ func TestSummarizerCompactStrategies(t *testing.T) {
 		cfg := loadTestConfig(t, yaml)
 		s := New(cfg)
 
-		got, err := s.Compact(history)
+		got, err := s.Compact(context.Background(), history)
 		if err != nil {
 			t.Fatalf("Compact() error = %v", err)
 		}
@@ -190,7 +191,7 @@ func TestSummarizerCompactStrategies(t *testing.T) {
 		cfg := loadTestConfig(t, yaml)
 		s := New(cfg)
 
-		gotFull, err := s.Compact(history, "full")
+		gotFull, err := s.Compact(context.Background(), history, "full")
 		if err != nil {
 			t.Fatalf("Compact(full) error = %v", err)
 		}
@@ -198,7 +199,7 @@ func TestSummarizerCompactStrategies(t *testing.T) {
 			t.Fatalf("len(gotFull) = %d, want 2", len(gotFull))
 		}
 
-		gotSoft, err := s.Compact(history, "soft")
+		gotSoft, err := s.Compact(context.Background(), history, "soft")
 		if err != nil {
 			t.Fatalf("Compact(soft) error = %v", err)
 		}

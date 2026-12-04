@@ -179,7 +179,7 @@ type AgentHandle interface {
 	// Compact runs history compression via the summarizer and replaces
 	// the history with the compacted version. An optional mode ("soft" or "full")
 	// overrides the configured compact.mode for this invocation.
-	Compact(mode ...string) error
+	Compact(ctx context.Context, mode ...string) error
 	// Reset clears conversation history, keeping only the system prompt.
 	Reset()
 	// TokenUsage returns the actual token usage from the last LLM request:
