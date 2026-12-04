@@ -23,10 +23,10 @@ func (f *fakeAgentHandle) Messages() []openai.ChatCompletionMessage { return f.m
 func (f *fakeAgentHandle) SetMessages(msgs []openai.ChatCompletionMessage) {
 	f.msgs = msgs
 }
-func (f *fakeAgentHandle) Config() *config.Config    { return f.cfg }
-func (f *fakeAgentHandle) Reconfigure()              {}
-func (f *fakeAgentHandle) Compact(_ ...string) error { return nil }
-func (f *fakeAgentHandle) Reset()                    {}
+func (f *fakeAgentHandle) Config() *config.Config                         { return f.cfg }
+func (f *fakeAgentHandle) Reconfigure()                                   {}
+func (f *fakeAgentHandle) Compact(ctx context.Context, _ ...string) error { return nil }
+func (f *fakeAgentHandle) Reset()                                         {}
 func (f *fakeAgentHandle) TokenUsage() (int, int, int) {
 	return 0, 0, 0 // no real token usage in tests
 }

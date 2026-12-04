@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+
 	"github.com/sashabaranov/go-openai"
 
 	"github.com/wmentor/go-magnetar/internal/config"
@@ -33,8 +35,8 @@ func (h *agentHandle) Config() *config.Config {
 	return h.a.Config()
 }
 
-func (h *agentHandle) Compact(mode ...string) error {
-	compacted, err := h.a.Summarizer().Compact(h.a.Messages(), mode...)
+func (h *agentHandle) Compact(ctx context.Context, mode ...string) error {
+	compacted, err := h.a.Summarizer().Compact(ctx, h.a.Messages(), mode...)
 	if err != nil {
 		return err
 	}

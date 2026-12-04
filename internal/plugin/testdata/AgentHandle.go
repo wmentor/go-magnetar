@@ -5,6 +5,8 @@
 package testdata
 
 import (
+	"context"
+
 	"github.com/sashabaranov/go-openai"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/wmentor/go-magnetar/internal/config"
@@ -47,13 +49,14 @@ func (_m *AgentHandle) EXPECT() *AgentHandle_Expecter {
 }
 
 // Compact provides a mock function for the type AgentHandle
-func (_mock *AgentHandle) Compact(mode ...string) error {
+func (_mock *AgentHandle) Compact(ctx context.Context, mode ...string) error {
 	// string
 	_va := make([]any, len(mode))
 	for _i := range mode {
 		_va[_i] = mode[_i]
 	}
 	var _ca []any
+	_ca = append(_ca, ctx)
 	_ca = append(_ca, _va...)
 	ret := _mock.Called(_ca...)
 
@@ -62,8 +65,8 @@ func (_mock *AgentHandle) Compact(mode ...string) error {
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(...string) error); ok {
-		r0 = returnFunc(mode...)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ...string) error); ok {
+		r0 = returnFunc(ctx, mode...)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -76,24 +79,30 @@ type AgentHandle_Compact_Call struct {
 }
 
 // Compact is a helper method to define mock.On call
+//   - ctx context.Context
 //   - mode ...string
-func (_e *AgentHandle_Expecter) Compact(mode ...any) *AgentHandle_Compact_Call {
+func (_e *AgentHandle_Expecter) Compact(ctx any, mode ...any) *AgentHandle_Compact_Call {
 	return &AgentHandle_Compact_Call{Call: _e.mock.On("Compact",
-		append([]any{}, mode...)...)}
+		append([]any{ctx}, mode...)...)}
 }
 
-func (_c *AgentHandle_Compact_Call) Run(run func(mode ...string)) *AgentHandle_Compact_Call {
+func (_c *AgentHandle_Compact_Call) Run(run func(ctx context.Context, mode ...string)) *AgentHandle_Compact_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 []string
-		variadicArgs := make([]string, len(args)-0)
-		for i, a := range args[0:] {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		variadicArgs := make([]string, len(args)-1)
+		for i, a := range args[1:] {
 			if a != nil {
 				variadicArgs[i] = a.(string)
 			}
 		}
-		arg0 = variadicArgs
+		arg1 = variadicArgs
 		run(
-			arg0...,
+			arg0,
+			arg1...,
 		)
 	})
 	return _c
@@ -104,7 +113,7 @@ func (_c *AgentHandle_Compact_Call) Return(err error) *AgentHandle_Compact_Call 
 	return _c
 }
 
-func (_c *AgentHandle_Compact_Call) RunAndReturn(run func(mode ...string) error) *AgentHandle_Compact_Call {
+func (_c *AgentHandle_Compact_Call) RunAndReturn(run func(ctx context.Context, mode ...string) error) *AgentHandle_Compact_Call {
 	_c.Call.Return(run)
 	return _c
 }

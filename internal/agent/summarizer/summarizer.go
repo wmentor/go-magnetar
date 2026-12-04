@@ -27,6 +27,8 @@ Write the summary as a single assistant message in the same language as the conv
 Do not add any preamble or meta-commentary — output only the summary text.`
 )
 
+var defaultTimeout = time.Minute * 5
+
 // Summarizer condenses a slice of chat messages into a single summary message
 // using the configured LLM.
 type Summarizer struct {
@@ -78,7 +80,7 @@ func (s *Summarizer) NeedsCompaction(messages []openai.ChatCompletionMessage) bo
 //
 // The system message (index 0) is always preserved verbatim and is NOT passed
 // to the summarizer — only non-system messages are condensed.
-func (s *Summarizer) Compact(messages []openai.ChatCompletionMessage, mode ...string) ([]openai.ChatCompletionMessage, error) {
+func (s *Summarizer) Compact(ctx context.Context, messages []openai.ChatCompletionMessage, mode ...string) ([]openai.ChatCompletionMessage, error) {
 	if len(messages) <= 1 {
 		return messages, nil
 	}
@@ -97,9 +99,9 @@ func (s *Summarizer) Compact(messages []openai.ChatCompletionMessage, mode ...st
 
 	switch effectiveMode {
 	case ModeCompact:
-		return s.compactFull(messages)
+		return s.compactFull(ctx, messages)
 	default:
-		return s.compactSoft(messages)
+		return s.compactSoft(ctx, messages)
 	}
 }
 
@@ -108,7 +110,7 @@ func (s *Summarizer) Compact(messages []openai.ChatCompletionMessage, mode ...st
 //  2. Uses the LLM to generate a summary of the entire conversation
 //  3. Replaces the entire conversation history with a single summary message
 //     following the preserved system prompt: [system, summary-assistant-msg].
-func (s *Summarizer) compactFull(messages []openai.ChatCompletionMessage) ([]openai.ChatCompletionMessage, error) {
+func (s *Summarizer) compactFull(ctx context.Context, messages []openai.ChatCompletionMessage) ([]openai.ChatCompletionMessage, error) {
 	if len(messages) <= 1 {
 		return messages, nil
 	}
@@ -120,7 +122,7 @@ func (s *Summarizer) compactFull(messages []openai.ChatCompletionMessage) ([]ope
 		"summarize", len(rest),
 	)
 
-	summary, err := s.summarize(rest)
+	summary, err := s.summarize(ctx, rest)
 	if err != nil {
 		return nil, fmt.Errorf("summarizer: %w", err)
 	}
@@ -148,7 +150,7 @@ func (s *Summarizer) compactFull(messages []openai.ChatCompletionMessage) ([]ope
 //	[system, summary-assistant-msg, ...tail]
 //
 // If save_tail < 1 all non-system messages are summarized.
-func (s *Summarizer) compactSoft(messages []openai.ChatCompletionMessage) ([]openai.ChatCompletionMessage, error) {
+func (s *Summarizer) compactSoft(ctx context.Context, messages []openai.ChatCompletionMessage) ([]openai.ChatCompletionMessage, error) {
 	if len(messages) <= 1 {
 		return messages, nil
 	}
@@ -179,7 +181,7 @@ func (s *Summarizer) compactSoft(messages []openai.ChatCompletionMessage) ([]ope
 		"preserve_tail", len(tail),
 	)
 
-	summary, err := s.summarize(toSummarize)
+	summary, err := s.summarize(ctx, toSummarize)
 	if err != nil {
 		return nil, fmt.Errorf("summarizer: %w", err)
 	}
@@ -202,7 +204,7 @@ func (s *Summarizer) compactSoft(messages []openai.ChatCompletionMessage) ([]ope
 }
 
 // summarize calls the LLM to produce a textual summary of the given messages.
-func (s *Summarizer) summarize(messages []openai.ChatCompletionMessage) (string, error) {
+func (s *Summarizer) summarize(ctx context.Context, messages []openai.ChatCompletionMessage) (string, error) {
 	// Build a plain-text transcript to pass to the summarizer.
 	var sb strings.Builder
 	for _, m := range messages {
@@ -220,7 +222,7 @@ func (s *Summarizer) summarize(messages []openai.ChatCompletionMessage) (string,
 		},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
+	ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
 	resp, err := s.llm.CreateChatCompletion(ctx, req)
