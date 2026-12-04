@@ -35,6 +35,7 @@ type Globals struct {
 	ConfigDir string   `help:"config directory" env:"MAGNETAR_CONFIG_DIR" type:"path" default:"~/.go-magnetar"`
 	File      string   `short:"f" type:"path" help:"Input file"`
 	Profile   string   `short:"p" help:"Profile name to use"`
+	Agent     string   `long:"agent" short:"a" default:"generic" help:"Agent name"`
 	Skill     string   `help:"Skill name to apply at startup"`
 	Session   string   `type:"path" help:"Load conversation session from file"`
 	ReadOnly  bool     `long:"read-only" help:"Run in read-only mode"`
@@ -184,7 +185,7 @@ func Execute() error {
 		return nil
 	}
 
-	agent, err := chat.New("generic", state)
+	agent, err := chat.New(root.Agent, state)
 	if err != nil {
 		return err
 	}
