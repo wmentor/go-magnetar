@@ -475,7 +475,7 @@ Execute any registered plugin tool directly from the REPL by passing its name an
 - Validates that `json_params` is a single valid JSON object (rejects malformed JSON, trailing tokens, and non-object values such as `null`, arrays, strings, or numbers)
 - Resolves the tool from the registered tool store and respects session settings such as `--read-only` (`/readonly`) and sensitive data masking
 - Displays the tool's output directly in the terminal without sending a prompt to the LLM
-- Saves successful tool outputs to the response history so they can be copied with `/copy` or viewed with `/less`
+- Saves successful tool outputs to the response history so they can be copied with `/copy`
 - Displays clear error messages for missing tools, invalid JSON, schema validation failures, or tool execution errors
 
 **Examples:**
