@@ -11,7 +11,6 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `-f, --file <path>` | Non-interactive mode: read input from file (or stdin if `-`), send to agent, print answer, and exit. Chat commands are not available in this mode. |
 | `--session <path>` | Load a previously saved conversation session from a JSON file. |
 | `--read-only` | Run in read-only mode. Disables file write operations and shell modifications. |
-| `--enable-timing` | Start with the execution time display on. `/timing on\|off` can still change it during the session. |
 | `--config-dir <path>` | Set the configuration directory. Default: `~/.go-magnetar`. Can also be set via `MAGNETAR_CONFIG_DIR` environment variable. |
 | `<prompt>` | Direct prompt argument(s). When provided, runs in non-interactive mode and executes the prompt(s) as input. Multiple arguments are joined with newlines. |
 | `-d, --daemon` | Run as a background daemon. Requires `--mcp` with `mcp.mode: http` configuration. Starts go-magnetar in detached mode, suitable for long-running server processes. |
@@ -49,7 +48,6 @@ go-magnetar --session session.json
 go-magnetar --read-only
 
 # Enable execution time display
-go-magnetar --enable-timing
 
 # Launch in MCP server mode
 go-magnetar --mcp

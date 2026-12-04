@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"sync/atomic"
 
 	"github.com/sashabaranov/go-openai"
 
@@ -62,7 +61,6 @@ type State struct {
 	StreamHandler    stream.Handler    // handler for streaming responses; used when Stream is true.
 	SkillStore       SkillStore        // skill storage interface.
 	ResponseStore    ResponseStore     // response storage interface (circular buffer with capacity DefaultResponseStoreSize).
-	TimingEnabled    atomic.Bool       // if true, the chat REPL prints how long each answer took (/timing, --enable-timing).
 	ToolStore        *tools.Store      // universal tool store.
 	AgentStore       AgentStore        // agent storage interface.
 	RequesterFactory ClientFactory     // HTTP client factory.
@@ -80,6 +78,30 @@ func (s *State) ConcreteConfig() *config.Config {
 		return cfg
 	}
 	return nil
+}
+
+// Clone returns a shallow copy of State.
+func (s *State) Clone() *State {
+	if s == nil {
+		return nil
+	}
+	return &State{
+		Config:           s.Config,
+		Root:             s.Root,
+		Printer:          s.Printer,
+		ReadOnly:         s.ReadOnly,
+		ModeServer:       s.ModeServer,
+		Stream:           s.Stream,
+		StreamHandler:    s.StreamHandler,
+		SkillStore:       s.SkillStore,
+		ResponseStore:    s.ResponseStore,
+		ToolStore:        s.ToolStore,
+		AgentStore:       s.AgentStore,
+		RequesterFactory: s.RequesterFactory,
+		VectorStore:      s.VectorStore,
+		MaskService:      s.MaskService,
+		WebProcStore:     s.WebProcStore,
+	}
 }
 
 // PreprocessorFunc is a function that preprocesses text.

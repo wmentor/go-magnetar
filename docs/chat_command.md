@@ -442,10 +442,8 @@ Execution time measurement disabled.
 The time shown runs from the chat command (if one was called) to the end of the answer, or covers only the chat command when it has no content to send to the model. Only one value is shown per response.
 
 **CLI Flag:**
-The `--enable-timing` flag starts a session with timing on:
 
 ```bash
-go-magnetar --enable-timing
 ```
 
 It only sets the starting value; `/timing off` still turns the display off.
