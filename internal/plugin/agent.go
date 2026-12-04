@@ -18,7 +18,7 @@ type Agent struct {
 	Profile        string
 	AvailableTools []string
 	Disable        bool
-	Subagents      []string
+	LoadContext    bool
 	Temperature    *float64
 }
 
@@ -35,7 +35,6 @@ func (a *Agent) Copy() *Agent {
 		Profile:        a.Profile,
 		AvailableTools: slices.Clone(a.AvailableTools),
 		Disable:        a.Disable,
-		Subagents:      slices.Clone(a.Subagents),
 		Temperature:    a.Temperature,
 	}
 }
@@ -43,5 +42,4 @@ func (a *Agent) Copy() *Agent {
 type AgentStore interface {
 	Get(agentName string) (*Agent, error)
 	List() []*Agent
-	Filter(agents []string) (AgentStore, error)
 }
