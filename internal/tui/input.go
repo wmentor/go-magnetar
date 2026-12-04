@@ -22,6 +22,11 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 		return cmds
 	}
 
+	// Handle ask mode - when waiting for user confirmation
+	if m.askPending {
+		return m.handleAskKey(msg)
+	}
+
 	switch key {
 	case "esc":
 		if m.busy {
@@ -272,6 +277,52 @@ func (m *model) handleMouse(msg tea.MouseMsg) []tea.Cmd { //nolint:unparam // it
 			m.selEnd = struct{ x, y int }{x: 0, y: 0}
 			m.refreshViewport()
 		}
+	}
+
+	return nil
+}
+
+// handleAskKey processes keyboard input when waiting for user confirmation.
+func (m *model) handleAskKey(msg tea.KeyMsg) []tea.Cmd {
+	key := msg.String()
+
+	switch key {
+	case "enter":
+		// Get the input text
+		text := strings.TrimSpace(m.input.Value())
+
+		// Send the answer to the waiting goroutine
+		if m.askResult != nil {
+			m.askResult <- text
+		}
+
+		// Reset ask state
+		m.askPending = false
+		m.askQuestion = ""
+		m.askResult = nil
+
+		// Clear input
+		m.resetInput()
+		m.layout()
+
+	case "esc":
+		// Send empty answer (treated as "no")
+		if m.askResult != nil {
+			m.askResult <- ""
+		}
+
+		// Reset ask state
+		m.askPending = false
+		m.askQuestion = ""
+		m.askResult = nil
+
+		// Clear input
+		m.resetInput()
+		m.layout()
+
+	default:
+		// Pass other keys to the textarea
+		return []tea.Cmd{m.updateInput(msg)}
 	}
 
 	return nil

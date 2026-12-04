@@ -146,7 +146,7 @@ func (t *Tool) checkSecurity(command string) (bool, string) {
 		}
 		if !allowed {
 			if t.cfg.Bool("guard.ask") {
-				if askUserForCommand(command, reason) {
+				if t.askUserForCommand(command, reason) {
 					return true, ""
 				}
 				return false, "user declined command execution"
@@ -163,24 +163,16 @@ func (t *Tool) isCommandBlocked(command string) bool {
 }
 
 // askUserForCommand prompts the user for confirmation before executing a blocked command.
-func askUserForCommand(command, reason string) bool {
-	fmt.Printf("Security guard blocked this command:\n\n")
-	fmt.Printf("Command: %s\n", command)
-	fmt.Printf("Reason: %s\n\n", reason)
-
-	var answer string
+func (t *Tool) askUserForCommand(command, reason string) bool {
+	t.printer.Print(printer.IconGuard, "Security guard blocked this command", "command", command, "reason", reason)
 
 	for {
-		fmt.Printf("Do you want to execute it anyway? (y/N): ")
-		answer = ""
-		_, _ = fmt.Scanln(&answer)
+		answer := t.printer.Ask("Type 'y' to execute or 'n' to cancel")
 		answer = strings.ToLower(strings.TrimSpace(answer))
 		if answer == "y" || answer == "n" {
-			break
+			return answer == "y"
 		}
 	}
-
-	return answer == "y"
 }
 
 func makeEnvs() []string {

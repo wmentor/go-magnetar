@@ -99,6 +99,11 @@ type model struct {
 
 	// skillName is applied on first input if non-empty.
 	skillName string
+
+	// askState tracks pending user input requests
+	askPending  bool
+	askQuestion string
+	askResult   chan string
 }
 
 // statusSpinner is the spinner animation used during busy states.
@@ -440,6 +445,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case errorMsg:
 		m.appendBlock(errorBlock{err: fmt.Errorf("%s", formatInfoMessage(msg.message, msg.params))})
+
+	case askRequestMsg:
+		// Handle user input request
+		m.askPending = true
+		m.askQuestion = msg.question
+		m.askResult = msg.result
+
+		// Show the question in the UI
+		m.appendBlock(noticeBlock{text: "❓ " + msg.question})
+		m.layout()
 	}
 
 	// Start spinner when becoming busy.
