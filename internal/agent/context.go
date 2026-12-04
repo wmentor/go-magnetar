@@ -1,0 +1,21 @@
+package agent
+
+import (
+	"os"
+)
+
+// projectContextFiles lists project context files in priority order; the first one found is loaded.
+var projectContextFiles = []string{"AGENTS.md", "CLAUDE.md"}
+
+// loadProjectContext returns the name and content of the first existing project context file in root.
+func loadProjectContext(root *os.Root) (string, []byte, bool) {
+	if root == nil {
+		return "", nil, false
+	}
+	for _, name := range projectContextFiles {
+		if content, err := root.ReadFile(name); err == nil {
+			return name, content, true
+		}
+	}
+	return "", nil, false
+}

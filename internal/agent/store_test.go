@@ -16,7 +16,7 @@ func TestStore_New(t *testing.T) {
 
 	agents := store.List()
 
-	if len(agents) != 3 {
+	if len(agents) != 4 {
 		t.Errorf("expected 3 agents, got %d", len(agents))
 	}
 
@@ -54,7 +54,7 @@ func TestStore_New_WithSubagents(t *testing.T) {
 	store := NewStore(agentsDir)
 	agents := store.List()
 
-	if len(agents) != 1 {
+	if len(agents) != 2 {
 		t.Errorf("expected 1 agent, got %d", len(agents))
 	}
 

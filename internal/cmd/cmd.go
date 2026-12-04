@@ -13,8 +13,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/sashabaranov/go-openai"
 
-	"github.com/wmentor/go-magnetar/internal/agent"
-	"github.com/wmentor/go-magnetar/internal/agent/chat"
+	chat "github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/fork"
 	"github.com/wmentor/go-magnetar/internal/http/processor"
@@ -114,7 +113,7 @@ func Execute() error {
 		filepath.Join(workDir, ".go-magnetar", "skills"),
 	)
 
-	agentStore := agent.NewStore(
+	agentStore := chat.NewStore(
 		filepath.Join(root.ConfigDir, "agents"),
 		filepath.Join(workDir, ".go-magnetar", "agents"),
 	)
@@ -185,10 +184,11 @@ func Execute() error {
 		return nil
 	}
 
-	agent, err := chat.New(cfg, state)
+	agent, err := chat.New("generic", state)
 	if err != nil {
 		return err
 	}
+	agent.SetMainFlag(true)
 
 	if root.Session != "" {
 		if err := loadSession(agent, root.Session); err != nil {
@@ -234,7 +234,7 @@ func Execute() error {
 			}
 		}
 
-		answer, err := agent.Ask(context.Background(), state, txt)
+		answer, err := agent.Ask(context.Background(), txt)
 		if err != nil {
 			return errors.Wrap(err, "agent error")
 		}
@@ -263,7 +263,7 @@ func readFileInput(filename string, stdin io.Reader) ([]byte, error) {
 	return os.ReadFile(filename)
 }
 
-func loadSession(a *chat.ChatAgent, filename string) error {
+func loadSession(a *chat.Agent, filename string) error {
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return err

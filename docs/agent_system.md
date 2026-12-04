@@ -2,13 +2,13 @@
 
 ## Overview
 
-The agent system in go-magnetar is built around a **single central ChatAgent** that manages user interaction through REPL, and **specialized Subagents** that can be invoked to perform specific tasks.
+The agent system in go-magnetar is built around a **single central Agent** that manages user interaction through REPL, and **specialized Subagents** that can be invoked to perform specific tasks.
 
 Key components:
 
 ```
 go-magnetar/
-├── ChatAgent (internal/agent/chat/agent.go)
+├── Agent (internal/agent/agent.go)
 │   └── Main REPL agent handling user input
 ├── Agent Tools (internal/tools/agent/)
 │   └── Specialized agents invoked via tool calls
@@ -24,7 +24,7 @@ go-magnetar/
 
 ## Types of Agents
 
-### 1. ChatAgent (`internal/agent/chat/agent.go:113`)
+### 1. Agent (`internal/agent/agent.go`)
 
 - **Main REPL agent**
 - Manages conversations, processes instructions, calls tools
@@ -97,7 +97,6 @@ You are a security expert. Always use search tools first, then delegate to subag
 | `disable` | bool | Disable the agent |
 | `context` | bool | Load project context |
 | `temperature` | float64 | LLM temperature for response generation (overrides profile default) |
-| `subagents` | []string | (Removed) Previously used for subagent references; now agents are invoked via tool calls |
 
 ### Loading Process
 
@@ -254,11 +253,6 @@ type AgentHandle interface {
     Config() *config.Config
     // ...
 }
-
-// internal/agent/chat/agent.go:179
-type agentHandle struct {
-    a *ChatAgent
-}
 ```
 
 ### 4. Composite Pattern — Agent Hierarchy
@@ -271,10 +265,10 @@ type Agent struct {
     Prompt         string
     AvailableTools []string
     Disable        bool
+    LoadContext    bool
+    Temperature    *float64
 }
 ```
-
-**Note:** The `subagents` field has been removed. Agents are now invoked through tool calls (`agent_<name>`) rather than being listed in a field.
 
 ### 5. Repository Pattern — AgentStore
 
@@ -366,7 +360,7 @@ You are a test generation expert. Create comprehensive unit tests for the provid
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                       ChatAgent (REPL)                       │
+│                       Agent (REPL)                          │
 │  - User input                                                │
 │  - Tool dispatch (web_search, rag_search, file_write, ...) │
 │  - LLM loop with tool calls                                  │
@@ -395,7 +389,7 @@ You are a test generation expert. Create comprehensive unit tests for the provid
 
 The agent system in go-magnetar provides a flexible, extensible architecture for specialized AI tasks. By combining:
 
-1. **Centralized ChatAgent** for general-purpose interaction
+1. **Centralized Agent** for general-purpose interaction
 2. **Specialized Agents** for specific domains (invoked via tool calls)
 3. **Automated delegation** via tool calls to agent tools (agent_<name>)
 4. **Manual invocation** via `/agent` command

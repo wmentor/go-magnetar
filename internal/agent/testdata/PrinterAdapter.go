@@ -152,6 +152,66 @@ func (_c *PrinterAdapter_Error_Call) RunAndReturn(run func(msg string, keysAndVa
 	return _c
 }
 
+// ToolCall provides a mock function for the type PrinterAdapter
+func (_mock *PrinterAdapter) ToolCall(typeIcon string, message string, params ...any) {
+	var _ca []any
+	_ca = append(_ca, typeIcon, message)
+	_ca = append(_ca, params...)
+	_mock.Called(_ca...)
+	return
+}
+
+// PrinterAdapter_ToolCall_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ToolCall'
+type PrinterAdapter_ToolCall_Call struct {
+	*mock.Call
+}
+
+// ToolCall is a helper method to define mock.On call
+//   - typeIcon string
+//   - message string
+//   - params ...any
+func (_e *PrinterAdapter_Expecter) ToolCall(typeIcon any, message any, params ...any) *PrinterAdapter_ToolCall_Call {
+	return &PrinterAdapter_ToolCall_Call{Call: _e.mock.On("ToolCall",
+		append([]any{typeIcon, message}, params...)...)}
+}
+
+func (_c *PrinterAdapter_ToolCall_Call) Run(run func(typeIcon string, message string, params ...any)) *PrinterAdapter_ToolCall_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []any
+		variadicArgs := make([]any, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(any)
+			}
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *PrinterAdapter_ToolCall_Call) Return() *PrinterAdapter_ToolCall_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *PrinterAdapter_ToolCall_Call) RunAndReturn(run func(typeIcon string, message string, params ...any)) *PrinterAdapter_ToolCall_Call {
+	_c.Run(run)
+	return _c
+}
+
 // Warn provides a mock function for the type PrinterAdapter
 func (_mock *PrinterAdapter) Warn(msg string, keysAndValues ...any) {
 	var _ca []any

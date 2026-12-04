@@ -1,6 +1,7 @@
 package agent
 
 import (
+	_ "embed"
 	"fmt"
 	"io/fs"
 	"os"
@@ -16,6 +17,9 @@ import (
 	"github.com/wmentor/go-magnetar/internal/printer"
 )
 
+//go:embed agent_generic.txt
+var promptGeneric string
+
 type Store struct {
 	dirs   []string
 	agents map[string]*plugin.Agent
@@ -29,6 +33,10 @@ func NewStore(dirs ...string) *Store {
 
 	for _, d := range st.dirs {
 		st.readDir(d)
+	}
+
+	if err := st.AddAgent(promptGeneric); err != nil {
+		panic(err)
 	}
 
 	return st
@@ -80,7 +88,6 @@ func (st *Store) AddAgent(spec string) error {
 		Tools       []string `yaml:"tools"`
 		Disable     bool     `yaml:"disable"`
 		Context     bool     `yaml:"context"`
-		Subagents   []string `yaml:"subagents"`
 		Temperature *float64 `yaml:"temperature"`
 	}
 
@@ -93,6 +100,7 @@ func (st *Store) AddAgent(spec string) error {
 			Name:           metadata.Name,
 			Description:    metadata.Description,
 			Profile:        metadata.Profile,
+			LoadContext:    metadata.Context,
 			Prompt:         texts[2],
 			AvailableTools: metadata.Tools,
 			Disable:        metadata.Disable,
