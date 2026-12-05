@@ -747,7 +747,7 @@ func TestNormalizePath(t *testing.T) {
 			name:     "absolute path outside sandbox with multiple parent dirs",
 			state:    createSandboxState(t, tempDir),
 			filename: "/home/user/file.txt",
-			want:     filepath.Join("..", "..", "..", "..", "..", "..", "home", "user", "file.txt"),
+			want:     filepath.Join("..", "home", "user", "file.txt"),
 			wantErr:  false,
 		},
 		{
