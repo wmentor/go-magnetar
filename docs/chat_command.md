@@ -16,6 +16,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/exit` | `/quit` | End the session and exit the program |
 | `/fetch` | `/f` | Fetch content from a URL, optionally save to file |
 | `/help` | `/h` | Show the list of available chat commands |
+| `/hotkeys` | - | Show keyboard shortcuts and special keys information |
 | `/idxtab` | — | Index multiple files/URLs from a JSON lines file (one per line, format: `{"source":"path\|url","message":"text"}`) |
 | `/index` | `/i` | Index a file, URL, or directory into RAG knowledge base (use `-r` for directories) |
 | `/init` | — | Initialize project documentation (AGENTS.md) by analyzing codebase structure |
@@ -30,6 +31,84 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/tool` | — | Execute a registered tool directly with JSON parameters |
 | `/tools` | `/t` | List all available tools and their descriptions |
 | `/write` | `/w` | Write content to a file |
+
+## /hotkeys Command
+
+Show keyboard shortcuts and special keys information:
+
+```
+> /hotkeys
+## Keyboard Shortcuts and Special Keys
+
+The following keyboard shortcuts and special keys are supported in the chat REPL:
+
+| Shortcut | Description |
+|----------|-------------|
+| **Ctrl+L** | Clear the screen |
+| **Esc** | Interrupt execution |
+| **↑/↓** | Navigate command history |
+| **Ctrl+C** | Interrupt execution (if applicable) |
+| **Ctrl+D** | Exit (EOF) |
+
+### Details
+
+- **Ctrl+L**: Clears the terminal screen, removing all previous output while preserving the current input line.
+- **Esc**: Immediately interrupts any ongoing execution or LLM response, returning control to the prompt.
+- **↑/↓**: Navigate through your command history. Press **↑** to cycle through previous commands and **↓** to move forward.
+- **Ctrl+C**: Sends an interrupt signal to terminate the current process. Use this to stop long-running operations.
+- **Ctrl+D**: Sends an EOF (End of File) signal to exit the REPL session. This is equivalent to typing `/exit`.
+```
+
+This command displays all available keyboard shortcuts for interacting with the go-magnetar REPL. These shortcuts help you navigate and control the application without using chat commands.
+
+### Usage
+
+```
+/hotkeys
+```
+
+### Keyboard Shortcuts
+
+| Shortcut | Description |
+|----------|-------------|
+| **Ctrl+L** | Clear the screen (same as `/clear` command) |
+| **Esc** | Interrupt execution (stops long-running operations) |
+| **↑/↓** | Navigate command history (scroll through previously entered commands) |
+| **Ctrl+C** | Interrupt execution (stops long-running operations) |
+| **Ctrl+D** | Exit the program (EOF signal) |
+
+### Examples
+
+Display keyboard shortcuts:
+```
+> /hotkeys
+## Keyboard Shortcuts and Special Keys
+
+The following keyboard shortcuts and special keys are supported in the chat REPL:
+
+| Shortcut | Description |
+|----------|-------------|
+| **Ctrl+L** | Clear the screen |
+| **Esc** | Interrupt execution |
+| **↑/↓** | Navigate command history |
+| **Ctrl+C** | Interrupt execution (if applicable) |
+| **Ctrl+D** | Exit (EOF) |
+
+### Details
+
+- **Ctrl+L**: Clears the terminal screen, removing all previous output while preserving the current input line.
+- **Esc**: Immediately interrupts any ongoing execution or LLM response, returning control to the prompt.
+- **↑/↓**: Navigate through your command history. Press **↑** to cycle through previous commands and **↓** to move forward.
+- **Ctrl+C**: Sends an interrupt signal to terminate the current process. Use this to stop long-running operations.
+- **Ctrl+D**: Sends an EOF (End of File) signal to exit the REPL session. This is equivalent to typing `/exit`.
+```
+
+### Notes
+
+- `Ctrl+L` and `/clear` both clear the screen but preserve conversation history
+- `Esc` and `Ctrl+C` both interrupt execution; use whichever is more convenient
+- Command history navigation works with all previously entered commands (chat and chat commands)
+- `Ctrl+D` sends an EOF signal to terminate the session gracefully
 
 ## Shell Command Direct Execution
 
