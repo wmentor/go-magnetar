@@ -1,10 +1,56 @@
 package execplugin
 
 import (
+	"context"
+	"slices"
 	"testing"
 
 	"github.com/wmentor/go-magnetar/internal/command/interceptor"
+	"github.com/wmentor/go-magnetar/internal/plugin"
 )
+
+type registrationHub struct {
+	commands []plugin.ChatCommand
+}
+
+func (h *registrationHub) RegisterChatCommand(cmd plugin.ChatCommand) {
+	h.commands = append(h.commands, cmd)
+}
+
+func (h *registrationHub) RegisterPreprocessor(plugin.PreprocessorFunc) {}
+func (h *registrationHub) Go(func(context.Context))                     {}
+func (h *registrationHub) Stop()                                        {}
+
+func TestExecCommandRegistration(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		want bool
+	}{
+		{name: "exec", want: true},
+		{name: "e", want: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			hub := &registrationHub{}
+			if err := (&Plugin{}).Init(&plugin.State{}, hub); err != nil {
+				t.Fatal(err)
+			}
+			if len(hub.commands) != 1 {
+				t.Fatalf("registered %d commands, want one", len(hub.commands))
+			}
+			cmd := hub.commands[0]
+			got := cmd.Name == tt.name || slices.Contains(cmd.Aliases, tt.name)
+			if got != tt.want {
+				t.Errorf("command %q registered = %v, want %v", tt.name, got, tt.want)
+			}
+			if cmd.Execute == nil {
+				t.Error("exec command has no handler")
+			}
+		})
+	}
+}
 
 func TestInterceptor_IsCommandBlocked(t *testing.T) {
 	t.Parallel()

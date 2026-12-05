@@ -28,7 +28,7 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 	p.interceptor = interceptor.New()
 	hub.RegisterChatCommand(plugin.ChatCommand{
 		Name:    "exec",
-		Aliases: []string{"e"},
+		Aliases: nil,
 		Help:    "Execute a shell command. Usage: /exec <command> [args...]",
 		Execute: p.execute,
 	})
