@@ -20,6 +20,9 @@
 //   - A repository the API does not know (404), and an error status
 //   - A malformed JSON response
 //
+// Both send their requests to github.base_url, and the README request stops
+// when the caller's context is cancelled.
+//
 // Tests follow table-driven patterns with t.Parallel() for concurrent execution.
 
 package github
@@ -467,4 +470,89 @@ func TestFetchRepository(t *testing.T) {
 			}
 		})
 	}
+}
+
+// newToolsAt returns enabled GitHubTools on mocks whose github.base_url is
+// baseURL, and the printer mock so a test can expect the calls it makes.
+func newToolsAt(t *testing.T, baseURL string, client *testdata.Client) (*GitHubTools, *printerdata.Printer) {
+	t.Helper()
+
+	cfg := testdata.NewConfig(t)
+	cfg.EXPECT().Bool("github.enable").Return(true)
+	cfg.EXPECT().String("github.base_url").Return(baseURL)
+	cfg.EXPECT().String("github.api_key").Return(testGitHubToken)
+	factory := testdata.NewClientFactory(t)
+	factory.EXPECT().Get().Return(client)
+	factory.EXPECT().Put(client).Return()
+	prt := printerdata.NewPrinter(t)
+
+	return New(cfg, prt, factory, nil), prt
+}
+
+func TestFetchSendsRequestsToBaseURL(t *testing.T) {
+	t.Parallel()
+
+	const baseURL = "https://ghe.example.com/api/v3"
+
+	var urls []string
+	client := testdata.NewClient(t)
+	client.EXPECT().Do(mock.Anything).RunAndReturn(func(req *http.Request) (*http.Response, error) {
+		urls = append(urls, req.URL.String())
+		assert.Equal(t, "Bearer "+testGitHubToken, req.Header.Get("Authorization"))
+
+		switch {
+		case strings.HasSuffix(req.URL.Path, "/advisories/"+testAdvisoryID):
+			return response(http.StatusOK, testAdvisoryJSON), nil
+		case strings.HasSuffix(req.URL.Path, testRepositoryPath):
+			return response(http.StatusOK, testRepositoryJSON), nil
+		default:
+			return response(http.StatusNotFound, `{"message":"Not Found"}`), nil
+		}
+	})
+	g, prt := newToolsAt(t, baseURL, client)
+	prt.EXPECT().ToolCall(printer.IconSearch, "github_advisory", "advisory", testAdvisoryID).Return()
+	prt.EXPECT().ToolCall(printer.IconSearch, "github_repo", "repo", testRepository).Return()
+
+	_, err := g.FetchAdvisory(context.Background(), testAdvisoryID)
+	require.NoError(t, err)
+	_, err = g.FetchRepository(context.Background(), testRepository)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{
+		baseURL + "/advisories/" + testAdvisoryID,
+		baseURL + testRepositoryPath,
+		baseURL + testRepositoryPath + "/readme",
+	}, urls)
+}
+
+func TestFetchRepositoryReadmeFollowsCallerContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	var readmeCtxErr error
+	client := testdata.NewClient(t)
+	client.EXPECT().Do(mock.Anything).RunAndReturn(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/readme") {
+			readmeCtxErr = req.Context().Err()
+			if readmeCtxErr != nil {
+				return nil, readmeCtxErr
+			}
+			return readmeResponse(t), nil
+		}
+		// The caller gives up while the repository request is answered.
+		cancel()
+		return response(http.StatusOK, testRepositoryJSON), nil
+	})
+	g, prt := newToolsAt(t, testGitHubBaseURL, client)
+	prt.EXPECT().ToolCall(printer.IconSearch, "github_repo", "repo", testRepository).Return()
+	prt.EXPECT().ToolCall(printer.IconError, "github_repo: failed to fetch README", "repo", testRepository, "err", mock.Anything).Return()
+
+	got, err := g.FetchRepository(ctx, testRepository)
+
+	require.NoError(t, err)
+	require.ErrorIs(t, readmeCtxErr, context.Canceled)
+	assert.Contains(t, got, "# example/example-lib\n\n")
+	assert.NotContains(t, got, "**README:**")
 }
