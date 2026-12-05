@@ -16,6 +16,7 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/security"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -119,7 +120,13 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 			return nil, errors.New("smtp: root filesystem is not set")
 		}
 		for _, path := range params.Attachments {
-			data, err := t.state.Root.ReadFile(path)
+			readPath, err := security.NormalizePath(t.state, path)
+			if err != nil {
+				t.state.Printer.Error("smtp: failed to normalize attachment path", "file", path, "err", err)
+				return nil, fmt.Errorf("smtp: failed to normalize attachment path %q: %w", path, err)
+			}
+
+			data, err := t.state.Root.ReadFile(readPath)
 			if err != nil {
 				t.state.Printer.Error("smtp: failed to read attachment", "file", path, "err", err)
 				return nil, fmt.Errorf("smtp: failed to read attachment %q: %w", path, err)

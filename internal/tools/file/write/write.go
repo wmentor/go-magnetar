@@ -13,6 +13,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/security"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -80,20 +81,37 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 	}
 
 	// Create directories if they don't exist
-	dir := filepath.Dir(params.Filename)
-	if err := t.state.Root.MkdirAll(dir, 0o755); err != nil {
-		t.printer.Error("file_write: failed to create directories", "file", params.Filename, "dir", dir, "err", err)
+	var writeDir string
+	if t.state.Root == nil {
+		writeDir = filepath.Dir(params.Filename)
+	} else {
+		writePath, err := security.NormalizePath(t.state, params.Filename)
+		if err != nil {
+			t.printer.Error("file_write: failed to normalize path", "file", params.Filename, "err", err)
+			return nil, fmt.Errorf("file_write: failed to normalize path: %w", err)
+		}
+		writeDir = filepath.Dir(writePath)
+	}
+
+	if err := t.state.Root.MkdirAll(writeDir, 0o755); err != nil {
+		t.printer.Error("file_write: failed to create directories", "file", params.Filename, "dir", writeDir, "err", err)
 		return nil, fmt.Errorf("file_write: failed to create directories: %w", err)
 	}
 
 	// Check if the file extension is handled by a codec (binary/structured formats)
+	writePath, err := security.NormalizePath(t.state, params.Filename)
+	if err != nil {
+		t.printer.Error("file_write: failed to normalize path", "file", params.Filename, "err", err)
+		return nil, fmt.Errorf("file_write: failed to normalize path: %w", err)
+	}
+
 	ext := strings.ToLower(filepath.Ext(params.Filename))
 	if wc, err := codec.GetWriteCodec(ext); err == nil {
-		if err = t.state.Root.WriteFile(params.Filename, []byte{}, 0o644); err != nil {
+		if err = t.state.Root.WriteFile(writePath, []byte{}, 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
-		if err = wc.WriteFile(params.Filename, params.Content); err != nil {
+		if err = wc.WriteFile(writePath, params.Content); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
@@ -106,13 +124,13 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 	if _, err := codec.GetCodec(ext); err == nil {
 		// For codec-handled formats, write directly without validation
 		// The codec will handle the file during read operations
-		if err := t.state.Root.WriteFile(params.Filename, []byte(params.Content), 0o644); err != nil {
+		if err := t.state.Root.WriteFile(writePath, []byte(params.Content), 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
 	} else {
 		// For plain text files, write directly
-		if err := t.state.Root.WriteFile(params.Filename, []byte(params.Content), 0o644); err != nil {
+		if err := t.state.Root.WriteFile(writePath, []byte(params.Content), 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}

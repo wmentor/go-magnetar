@@ -14,6 +14,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/security"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -78,7 +79,7 @@ func (t *Tool) FileEdit(ctx context.Context, params *FileEditParams) (any, error
 	}
 
 	// Check security
-	if !t.isSafePath(params.Filename) {
+	if !security.IsSafePath(t.state, params.Filename) {
 		t.printer.Error("edit: blocked unsafe path", "file", params.Filename)
 		return nil, errors.New("file path is not allowed")
 	}
@@ -125,64 +126,6 @@ func (t *Tool) FileEdit(ctx context.Context, params *FileEditParams) (any, error
 	}, nil
 }
 
-// isSafePath checks if the file path is safe to edit.
-func (t *Tool) isSafePath(filename string) bool {
-	// Prevent editing files outside the root directory
-	// First, try to get the absolute path from the root
-	var absPath string
-	var err error
-
-	if t.state.Root != nil {
-		// Resolve relative to root
-		rootName := t.state.Root.Name()
-		if filepath.IsAbs(filename) {
-			absPath, err = filepath.Abs(filename)
-		} else {
-			absPath = filepath.Join(rootName, filename)
-		}
-	} else {
-		// Fallback to current directory
-		absPath, err = filepath.Abs(filename)
-	}
-
-	if err != nil {
-		return false
-	}
-
-	if t.state.Root == nil {
-		return false
-	}
-
-	rootPath := t.state.Root.Name()
-	relPath, err := filepath.Rel(rootPath, absPath)
-	if err != nil {
-		return false
-	}
-
-	// Check if the path is within root
-	if strings.HasPrefix(relPath, "../") {
-		return false
-	}
-
-	// Block dangerous file patterns
-	dangerousPatterns := []string{
-		"/etc/passwd",
-		"/etc/shadow",
-		"/etc/hosts",
-		"/etc/ssh/",
-		"/.git/",
-		".ssh/",
-	}
-
-	for _, pattern := range dangerousPatterns {
-		if strings.Contains(absPath, pattern) {
-			return false
-		}
-	}
-
-	return true
-}
-
 // readFileContent reads file content as raw bytes.
 // Returns an error for formats handled by a codec (.docx, .pdf, .odt, .xlsx, .pptx, .csv, .tsv, .html, .htm)
 // because those are binary or structured formats that cannot be round-tripped through text replacement.
@@ -198,10 +141,15 @@ func (t *Tool) readFileContent(filename string) (string, error) {
 	var data []byte
 	var err error
 
+	readPath, err := security.NormalizePath(t.state, filename)
+	if err != nil {
+		return "", fmt.Errorf("edit: failed to normalize path: %w", err)
+	}
+
 	if t.state.Root == nil {
-		data, err = os.ReadFile(filename)
+		data, err = os.ReadFile(readPath)
 	} else {
-		data, err = t.state.Root.ReadFile(filename)
+		data, err = t.state.Root.ReadFile(readPath)
 	}
 	if err != nil {
 		return "", err
@@ -211,13 +159,19 @@ func (t *Tool) readFileContent(filename string) (string, error) {
 
 // writeFileContent writes content to file.
 func (t *Tool) writeFileContent(filename string, content string) error {
+	// Normalize absolute paths to relative paths for Root.WriteFile
+	writePath, err := security.NormalizePath(t.state, filename)
+	if err != nil {
+		return fmt.Errorf("edit: failed to normalize path: %w", err)
+	}
+
 	// Create directories if they don't exist
-	dir := filepath.Dir(filename)
+	dir := filepath.Dir(writePath)
 	if err := t.state.Root.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 
-	return t.state.Root.WriteFile(filename, []byte(content), 0o644)
+	return t.state.Root.WriteFile(writePath, []byte(content), 0o644)
 }
 
 func (t *Tool) outputDiff(oldText string, newText string) {

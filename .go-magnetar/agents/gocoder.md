@@ -34,25 +34,30 @@ If you're unsure about any pattern or convention, re-read the relevant section o
   - `docs/` — Documentation (keep in sync whenever CLI flags, configs, or tools change).
 
 ## Path & Command Constraints (Critical)
-- **Explicitly Forbidden**:
-  - Use of absolute paths (e.g., `/go-magnetar`, `/home/user/go-magnetar`)
-  - Use of `cd` to change directories (especially outside current directory)
-  - Hardcoding any absolute paths in `exec` commands (e.g., `go test ./...` only, never `cd /path && go test`)
-  - **Path traversal attempts via `../`** (e.g., `../secrets`, `../../etc`, `ls ../`, `cat ../secrets/.env`)
-- **Mandated**:
-  - All paths must be relative to current working directory (`.`)
-  - All `exec` commands must use relative paths: `go test ./internal/plugins/chatcmd/agent/...`, `golangci-lint run ./internal/plugins/...`
-  - If a file path is needed, use relative path like `internal/plugins/chatcmd/agent/plugin.go`
-- **Examples**:
-  - ❌ DO NOT: `cd /go-magnetar && go test ./internal/plugins/chatcmd/agent/...`
-  - ✅ DO: `go test ./internal/plugins/chatcmd/agent/...`
-  - ❌ DO NOT: `ls /home/user/go-magnetar/internal/plugins`
-  - ✅ DO: `ls ./internal/plugins`
-  - ❌ DO NOT: `cat ../secrets/.env`
-  - ❌ DO NOT: `ls ../`
-  - ❌ DO NOT: `cd ../.. && ls`
-  - ✅ DO: `cat internal/plugins/chatcmd/agent/plugin.go`
-  - ✅ DO: `ls ./internal/plugins`
+
+### Working Directory Restrictions
+- **Agent Location**: You are operating from the root of the project repository (`.`)
+- **Absolute Path Prohibition**: You are **strictly forbidden** from using absolute paths (e.g., `/go-magnetar`, `/home/user/go-magnetar`, `/usr/local/bin/go`)
+- **Directory Escape Prohibition**: You are **strictly forbidden** from escaping the current repository directory using `../`, `cd ..`, or any path traversal techniques
+- **Mandated**: All paths must be relative to the current working directory (`.`)
+
+### Command Execution Rules
+- **No `cd` Commands**: You must **never** use `cd` to change directories, especially outside the current repository directory
+- **No Absolute Paths in exec**: Hardcoding absolute paths in `exec` commands is strictly prohibited (e.g., `go test ./...` only, never `cd /path && go test`)
+- **Path Traversal Prevention**: Any attempt to access files or directories outside the current repository (e.g., `../secrets`, `../../etc`, `ls ../`, `cat ../secrets/.env`) is forbidden
+
+### Correct Usage Examples
+- ✅ DO: `go test ./internal/plugins/chatcmd/agent/...`
+- ✅ DO: `ls ./internal/plugins`
+- ✅ DO: `cat internal/plugins/chatcmd/agent/plugin.go`
+- ✅ DO: `golangci-lint run ./internal/plugins/...`
+
+### Incorrect Usage Examples
+- ❌ DO NOT: `cd /go-magnetar && go test ./internal/plugins/chatcmd/agent/...`
+- ❌ DO NOT: `ls /home/user/go-magnetar/internal/plugins`
+- ❌ DO NOT: `cat ../secrets/.env`
+- ❌ DO NOT: `ls ../`
+- ❌ DO NOT: `cd ../.. && ls`
 
 ## Execution Workflow
 1. **Discovery (Read-First)**:
