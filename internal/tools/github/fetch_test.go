@@ -1,9 +1,11 @@
 // Package github unit tests for the GitHub tools.
 //
-// This file contains unit tests for the FetchAdvisory method, which fetches a
-// GitHub Security Advisory and formats it as Markdown. The config, the printer,
-// the HTTP client and its factory are mocks, so no request leaves the test.
-// The tests cover:
+// This file contains unit tests for FetchAdvisory, which fetches a GitHub
+// Security Advisory, and FetchRepository, which fetches a repository and its
+// README. Both format the result as Markdown. The config, the printer, the
+// HTTP client and its factory are mocks, so no request leaves the test.
+//
+// FetchAdvisory cases:
 //   - A valid advisory ID: the request and the Markdown
 //   - The tool disabled
 //   - An advisory ID the API does not know (404)
@@ -11,12 +13,21 @@
 //   - A malformed JSON response
 //   - A context that times out before the client answers
 //
+// FetchRepository cases:
+//   - A valid repository with a README: both requests and the Markdown
+//   - A README that returns 404, and a README request that fails
+//   - The tool disabled, and a repository URL that does not parse
+//   - A repository the API does not know (404), and an error status
+//   - A malformed JSON response
+//
 // Tests follow table-driven patterns with t.Parallel() for concurrent execution.
 
 package github
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -230,6 +241,229 @@ func TestFetchAdvisory(t *testing.T) {
 			require.NoError(t, err)
 			for _, want := range tt.want {
 				assert.Contains(t, got, want)
+			}
+		})
+	}
+}
+
+const (
+	testRepository     = "https://github.com/example/example-lib"
+	testRepositoryPath = "/repos/example/example-lib"
+	testReadme         = "# example-lib\n\nHello from the README.\n"
+)
+
+const testRepositoryJSON = `{
+	"full_name": "example/example-lib",
+	"default_branch": "main",
+	"license": {"key": "mit", "name": "MIT License"},
+	"language": "Go",
+	"forks_count": 3,
+	"archived": false,
+	"stargazers_count": 42,
+	"open_issues_count": 5,
+	"topics": ["rag", "cli"],
+	"description": "A knowledge base tool.",
+	"html_url": "https://github.com/example/example-lib"
+}`
+
+// readmeResponse returns a README response whose base64 content is broken by
+// a newline, as the GitHub API sends it.
+func readmeResponse(t *testing.T) *http.Response {
+	t.Helper()
+
+	encoded := base64.StdEncoding.EncodeToString([]byte(testReadme))
+	body, err := json.Marshal(map[string]string{
+		"name":     "README.md",
+		"encoding": "base64",
+		"content":  encoded[:16] + "\n" + encoded[16:],
+	})
+	require.NoError(t, err)
+
+	return response(http.StatusOK, string(body))
+}
+
+// newRepositoryTools returns GitHubTools built on mocks for FetchRepository,
+// and the printer mock so a case can expect the calls it makes. With enabled
+// false the config turns the tool off and nothing else may be called. A nil
+// client means no request is expected.
+func newRepositoryTools(t *testing.T, enabled bool, client *testdata.Client) (*GitHubTools, *printerdata.Printer) {
+	t.Helper()
+
+	cfg := testdata.NewConfig(t)
+	cfg.EXPECT().Bool("github.enable").Return(enabled)
+	prt := printerdata.NewPrinter(t)
+	factory := testdata.NewClientFactory(t)
+
+	if enabled {
+		cfg.EXPECT().String("github.base_url").Return(testGitHubBaseURL)
+	}
+	if client != nil {
+		cfg.EXPECT().String("github.api_key").Return(testGitHubToken)
+		factory.EXPECT().Get().Return(client)
+		factory.EXPECT().Put(client).Return()
+	}
+
+	return New(cfg, prt, factory, nil), prt
+}
+
+func TestFetchRepository(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		enabled    bool
+		repo       string
+		repository func(t *testing.T) (*http.Response, error)
+		readme     func(t *testing.T) (*http.Response, error)
+		readmeErr  bool
+		want       []string
+		notWant    []string
+		wantErr    []string
+	}{
+		{
+			name:    "valid repository with a README",
+			enabled: true,
+			repo:    testRepository,
+			repository: func(_ *testing.T) (*http.Response, error) {
+				return response(http.StatusOK, testRepositoryJSON), nil
+			},
+			readme: func(t *testing.T) (*http.Response, error) {
+				t.Helper()
+				return readmeResponse(t), nil
+			},
+			want: []string{
+				"# example/example-lib\n\n",
+				"**Default Branch:** main\n\n",
+				"**License:** MIT License\n\n",
+				"**Language:** Go\n\n",
+				"**Forks:** 3 | **Stars:** 42 | **Open Issues:** 5\n\n",
+				"**Topics:** rag, cli\n\n",
+				"**Description:**\nA knowledge base tool.\n\n",
+				"**README:**\n" + testReadme,
+			},
+		},
+		{
+			name:    "README that returns 404",
+			enabled: true,
+			repo:    "example/example-lib",
+			repository: func(_ *testing.T) (*http.Response, error) {
+				return response(http.StatusOK, testRepositoryJSON), nil
+			},
+			readme: func(_ *testing.T) (*http.Response, error) {
+				return response(http.StatusNotFound, `{"message":"Not Found"}`), nil
+			},
+			want:    []string{"# example/example-lib\n\n", "**Language:** Go\n\n"},
+			notWant: []string{"**README:**"},
+		},
+		{
+			name:    "README request that fails",
+			enabled: true,
+			repo:    testRepository,
+			repository: func(_ *testing.T) (*http.Response, error) {
+				return response(http.StatusOK, testRepositoryJSON), nil
+			},
+			readme: func(_ *testing.T) (*http.Response, error) {
+				return nil, errConnectionReset
+			},
+			readmeErr: true,
+			want:      []string{"# example/example-lib\n\n", "**Language:** Go\n\n"},
+			notWant:   []string{"**README:**"},
+		},
+		{
+			name:    "tool disabled",
+			enabled: false,
+			repo:    testRepository,
+			wantErr: []string{"github tool is disabled"},
+		},
+		{
+			name:    "repository URL that does not parse",
+			enabled: true,
+			repo:    "example-lib",
+			wantErr: []string{"github_repo: failed to parse repository URL"},
+		},
+		{
+			name:    "repository the API does not know",
+			enabled: true,
+			repo:    testRepository,
+			repository: func(_ *testing.T) (*http.Response, error) {
+				return response(http.StatusNotFound, `{"message":"Not Found"}`), nil
+			},
+			wantErr: []string{
+				"github_repo: repository example/example-lib returned status 404",
+				`{"message":"Not Found"}`,
+			},
+		},
+		{
+			name:    "error status from the API",
+			enabled: true,
+			repo:    testRepository,
+			repository: func(_ *testing.T) (*http.Response, error) {
+				return response(http.StatusInternalServerError, "upstream unavailable"), nil
+			},
+			wantErr: []string{
+				"github_repo: repository example/example-lib returned status 500",
+				"upstream unavailable",
+			},
+		},
+		{
+			name:    "malformed JSON",
+			enabled: true,
+			repo:    testRepository,
+			repository: func(_ *testing.T) (*http.Response, error) {
+				return response(http.StatusOK, `{"full_name": "example/example-lib", "topics": [`), nil
+			},
+			wantErr: []string{"github_repo: failed to parse response"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var client *testdata.Client
+			if tt.repository != nil {
+				client = testdata.NewClient(t)
+				client.EXPECT().Do(mock.Anything).RunAndReturn(func(req *http.Request) (*http.Response, error) {
+					assert.Equal(t, http.MethodGet, req.Method)
+					assert.Equal(t, "Bearer "+testGitHubToken, req.Header.Get("Authorization"))
+					assert.Equal(t, "application/vnd.github+json", req.Header.Get("Accept"))
+
+					switch {
+					case req.URL.Path == testRepositoryPath:
+						return tt.repository(t)
+					case req.URL.Path == testRepositoryPath+"/readme" && tt.readme != nil:
+						return tt.readme(t)
+					default:
+						t.Errorf("unexpected request to %s", req.URL.Path)
+						return nil, errors.New("unexpected request")
+					}
+				})
+			}
+			g, prt := newRepositoryTools(t, tt.enabled, client)
+			if tt.repository != nil {
+				prt.EXPECT().ToolCall(printer.IconSearch, "github_repo", "repo", tt.repo).Return()
+			}
+			if tt.readmeErr {
+				prt.EXPECT().ToolCall(printer.IconError, "github_repo: failed to fetch README", "repo", tt.repo, "err", mock.Anything).Return()
+			}
+
+			got, err := g.FetchRepository(context.Background(), tt.repo)
+
+			if len(tt.wantErr) > 0 {
+				require.Error(t, err)
+				assert.Empty(t, got)
+				for _, want := range tt.wantErr {
+					assert.Contains(t, err.Error(), want)
+				}
+				return
+			}
+
+			require.NoError(t, err)
+			for _, want := range tt.want {
+				assert.Contains(t, got, want)
+			}
+			for _, notWant := range tt.notWant {
+				assert.NotContains(t, got, notWant)
 			}
 		})
 	}
