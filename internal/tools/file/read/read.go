@@ -16,6 +16,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/security"
 	"github.com/wmentor/go-magnetar/internal/tools"
 	"github.com/wmentor/go-magnetar/internal/types"
 )
@@ -222,10 +223,21 @@ func (t *Tool) Exec(ctx context.Context, params *FileReadParams) (any, error) {
 	var f *os.File
 	var err error
 
-	if t.state.Root == nil || t.state.ModeServer {
-		f, err = os.Open(params.Filename)
+	if !security.IsSafePath(t.state, params.Filename) {
+		t.printer.Error("file_read: unsafe file path", "file", params.Filename)
+		return nil, errors.New("file_read: unsafe filename path")
+	}
+
+	openPath, err := security.NormalizePath(t.state, params.Filename)
+	if err != nil {
+		t.printer.Error("file_read: failed to normalize path", "file", params.Filename, "err", err)
+		return nil, fmt.Errorf("file_read: failed to normalize path: %w", err)
+	}
+
+	if t.state.Root == nil {
+		f, err = os.Open(openPath)
 	} else {
-		f, err = t.state.Root.Open(params.Filename)
+		f, err = t.state.Root.Open(openPath)
 	}
 	if err != nil {
 		t.printer.Error("file_read: failed to open file", "file", params.Filename, "err", err)

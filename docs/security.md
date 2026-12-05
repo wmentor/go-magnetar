@@ -62,6 +62,15 @@ Note: If the Confluence plugin is enabled without the `readonly` flag, the API k
 
 The application **cannot be run as root user**. If the current user is `root` (username or UID 0), the application prints an error message and exits immediately to prevent accidental system-wide modifications.
 
+## IsSafePath Security Function
+
+The `IsSafePath` function in `internal/security/is_safe_path.go` validates file paths to prevent unauthorized file access. It performs the following checks:
+
+- **Sandbox enforcement**: Ensures paths stay within the configured root directory
+- **Dangerous pattern blocking**: Blocks access to sensitive system files (`/etc/passwd`, `/etc/shadow`, `/.git/`, `.ssh/`, etc.)
+- **Path traversal prevention**: Detects and blocks `../` sequences that escape the sandbox
+- **Absolute path validation**: Verifies absolute paths don't reference dangerous locations
+
 ## Data Residency
 
 See [docs/data_residency.md](./data_residency.md) for complete information about local data processing, Chromem architecture, and privacy guarantees.
