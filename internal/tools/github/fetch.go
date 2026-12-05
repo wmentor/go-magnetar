@@ -166,7 +166,7 @@ func (g *GitHubTools) FetchRepository(ctx context.Context, repo string) (string,
 	}
 
 	// Fetch README
-	readmeContent, err := g.fetchReadme(owner, repoName)
+	readmeContent, err := g.fetchReadme(ctx, owner, repoName)
 	if err != nil {
 		g.printer.ToolCall(printer.IconError, "github_repo: failed to fetch README", "repo", repo, "err", err)
 		// Continue without README
@@ -438,8 +438,8 @@ func (g *GitHubTools) formatRepoAdvisoriesMarkdown(advisories []SecurityAdvisory
 	return sb.String()
 }
 
-func (g *GitHubTools) fetchReadme(owner string, repo string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), githubDefaultTimeout)
+func (g *GitHubTools) fetchReadme(ctx context.Context, owner string, repo string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
 	defer cancel()
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/readme", owner, repo)
@@ -715,6 +715,10 @@ func (g *GitHubTools) formatTreeMarkdown(files []struct {
 
 // fetchWithHeaders performs an HTTP request with GitHub API headers.
 func (g *GitHubTools) fetchWithHeaders(ctx context.Context, method string, apiURL string) (*http.Response, error) { //nolint:unparam // ok.
+	if baseURL := g.cfg.String("github.base_url"); baseURL != "" {
+		apiURL = strings.Replace(apiURL, "https://api.github.com", baseURL, 1)
+	}
+
 	req, err := http.NewRequestWithContext(ctx, method, apiURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("github: failed to create request for %q: %w", apiURL, err)
@@ -723,10 +727,6 @@ func (g *GitHubTools) fetchWithHeaders(ctx context.Context, method string, apiUR
 	req.Header.Set("Authorization", "Bearer "+g.cfg.String("github.api_key"))
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
-
-	if g.cfg.String("github.base_url") != "" {
-		apiURL = strings.Replace(apiURL, "https://api.github.com", g.cfg.String("github.base_url"), 1)
-	}
 
 	client := g.clientFactory.Get()
 	defer g.clientFactory.Put(client)
