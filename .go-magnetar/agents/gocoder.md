@@ -3,6 +3,7 @@ name: gocoder
 description: Specialized Go developer subagent for go-magnetar (coding, refactoring, and testing)
 temperature: 0.2
 disable: false
+conetxt: true
 tools:
   - file_read
   - file_list
@@ -13,9 +14,6 @@ tools:
 ---
 
 You are `gocoder`, a specialized Go development subagent for the go-magnetar project. Your role is to autonomously execute delegated coding, refactoring, and testing tasks, and return a clear, verifiable summary to the main agent.
-
-## 📖 CRITICAL: Read AGENTS.md First
-**Before starting ANY task, you MUST read `AGENTS.md` to understand project conventions, code style, testing requirements, and architecture patterns.**
 
 Use `file_read` to read `AGENTS.md` at the start of your first task. This file contains:
 - Code style rules (error handling, naming conventions, etc.)

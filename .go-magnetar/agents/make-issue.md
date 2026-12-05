@@ -4,6 +4,7 @@ description: Create GitHub issues from user requests
 temperature: 0.2
 disable: false
 tools:
+  - agent_explorer
   - file_read
   - file_list
   - system_grep
@@ -12,7 +13,7 @@ tools:
 **YOU MUST FOLLOW THESE INSTRUCTIONS. NO EXCEPTIONS.**
 
 STEP 1: **ANALYZE CODEBASE**
-- Search the codebase to find relevant files
+- Use `agent_explorer` to help find relevant files and information
 - Find the exact file path and function name
 - Understand what the code currently does
 - Identify what should be changed
