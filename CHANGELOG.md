@@ -1,5 +1,100 @@
 # CHANGELOG
 
+## [1.13.0] - 2026-12-06
+
+### 🚀 Features
+
+- *(skills)* Add coding skill with quality standards (#530)
+- *(codecs)* Add TAR archive support (.tar, .tar.gz, .tgz, .tar.bz2, .tbz2) (#532)
+- *(tui)* New tui design (#537)
+- *(tui)* Add /clear chat command and Ctrl+L support to clean output widget (#540)
+- *(tui)* Add mouse text selection with clipboard copy (#542)
+- *(tui)* Add memory management for transcript blocks (#544)
+- *(tui)* Add content field to sendResultMsg for agent communication (#546)
+- *(tui)* Add cancel commands and requests by Esc (#547)
+- *(tui)* Add read-only mode support with visual indicators (#552)
+- *(tui)* Add git branch display in splash and footer (#554)
+- *(agents)* Strong token usage tracking and update /stat command (#558)
+- *(tui)* Add streaming support for agent responses (#561)
+- *(cli)* Add --no-stream flag to disable TUI streaming (#563)
+- *(cli)* Add agent selection flag (-a/--agent) (#578)
+- *(tui)* Implement interactive ask mode for user input (#579)
+- *(agents)* Support compaction process interrupt (#580)
+- *(workflow)* Strict workflow for manager agent (#598)
+- *(tui)* Add /hotkeys command for keyboard shortcuts documentation (#601)
+
+### 🐛 Bug Fixes
+
+- *(tools)* Count archive operations in the shared read counter (#528)
+- *(rag)* Set default to chromem store when type is unset (#533) (#534)
+- *(tui)* Fix linter detections (#539)
+- *(tui)* Correct text selection coordinates during viewport scrolling (#543)
+- *(tui)* Simplify /exec command execution output handling (#548)
+- *(tui)* Ensure complete process tree cancellation for shell commands (#549)
+- *(tui)* Show all enabled plugins in tab (#553)
+- *(agents)* Chat agent context tool cancel (#556)
+- *(agents)* Correct token usage calculation and improve compaction threshold logic (#559)
+- *(tui)* Replace custom stripANSI with ansi.Strip and add expandTabs (#564)
+- *(tui)* Replace sergi/go-diff with custom diff implementation (#565)
+- *(tui)* Correct visualization of /read filename output (#566)
+- *(tools)* Add fallback to os.ReadFile when root is nil in edit tool (#567)
+- *(slack)* Handle response body read errors (#569)
+- *(agents)* Add exec tool to review agent tools list (#582)
+- *(tui)* Remove ambiguous /e exec short alias (#592)
+- *(tools)* Send GitHub requests to github.base_url (#603)
+- *(tui)* Use state.Config when available for /profile chat command (#608)
+- *(tui)* Ensure cursor visibility after tab completion with long text (#609)
+- *(agents)* Handle missing tool call type in streaming responses (#610)
+
+### 🛡️ Security
+
+- *(guard)* Restructure guard prompt for better perfomance (#560)
+- *(mask)* Mask Bearer tokens (#572)
+- *(mask)* Mask credentials in http(s) URLs (#571) (#573)
+- *(tools)* Expand and centralize path validation logic (#599)
+
+### 🧹 Refactor
+
+- *(config)* Use json.MarshalIndent in DB.Save for pretty-printed sum.db (#529)
+- *(config)* Remove DeliverFile function and related tests from internl/config/sum package (#531)
+- *(codecs)* Remove unused variable in docx template (#536)
+- *(tui)* Simplify fetch and read plugins by removing less dependency (#545)
+- *(agents)* Remove unused glamour renderer (#555)
+- *(agents)* Extract common agent logic into BaseAgent (#557)
+- *(tools)* Remove root parameter from edit/file_list tools (#568)
+- *(tools)* Remove timing CLI flag and update file write tool (#574)
+- *(tools)* Remove global root state and pass root via plugin.State (#575)
+- *(agents)* Remove subagents field and replace with tool-based invocation (#576)
+- *(agents)* Restructure agent architecture and remove chat/subagent packages (#577)
+- *(tui)* Remove /less chat command and its documentation references (#581)
+- *(agents)* Simplify explorer agent instructions (#595)
+- *(agents)* Remove redundant AGENTS.md instructions and add context flag (#596)
+
+### 🎨 Styling
+
+- *(tui)* Draw tool calls (#541)
+- *(tui)* Update placeholder text to reflect expanded functionality (#605)
+- *(tui)* Update project description across documentation and TUI (#607)
+
+### 🧪 Testing
+
+- *(guard)* Cover dangerous command patterns (#586)
+- *(agents)* Add loadProjectContext unit tests (#587)
+- *(tools)* Cover GitHub FetchAdvisory with mocked config and client (#594)
+- *(tools)* Cover GitHub FetchRepository with mocked config and client (#597)
+- *(plugins)* Add unit tests for the fetch plugin (#604)
+
+### 💼 Other
+
+- *(deps)* Bumps github.com/modelcontextprotocol/go-sdk to v1.9.0 (#600)
+- *(deps)* Bumps github.com/wmentor/joveleaf to v1.0.1 (#606)
+
+### 👥 Contributors
+
+<div align="left" style="padding-left: 20px;">
+<a href="https://github.com/wmentor" data-hovercard-type="user" data-hovercard-url="/users/wmentor/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/wmentor?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@wmentor" title="@wmentor" style="border-radius: 50% !important;"></a> <a href="https://github.com/noahkhomer18" data-hovercard-type="user" data-hovercard-url="/users/noahkhomer18/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/noahkhomer18?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@noahkhomer18" title="@noahkhomer18" style="border-radius: 50% !important;"></a> <a href="https://github.com/jay23606" data-hovercard-type="user" data-hovercard-url="/users/jay23606/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/jay23606?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@jay23606" title="@jay23606" style="border-radius: 50% !important;"></a> <a href="https://github.com/Abhishek8841" data-hovercard-type="user" data-hovercard-url="/users/Abhishek8841/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Abhishek8841?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Abhishek8841" title="@Abhishek8841" style="border-radius: 50% !important;"></a> <a href="https://github.com/omarelshamy25x" data-hovercard-type="user" data-hovercard-url="/users/omarelshamy25x/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/omarelshamy25x?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@omarelshamy25x" title="@omarelshamy25x" style="border-radius: 50% !important;"></a> <a href="https://github.com/mazkev" data-hovercard-type="user" data-hovercard-url="/users/mazkev/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/mazkev?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@mazkev" title="@mazkev" style="border-radius: 50% !important;"></a> <a href="https://github.com/tonypanda7" data-hovercard-type="user" data-hovercard-url="/users/tonypanda7/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/tonypanda7?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@tonypanda7" title="@tonypanda7" style="border-radius: 50% !important;"></a> <a href="https://github.com/omkar31official-stack" data-hovercard-type="user" data-hovercard-url="/users/omkar31official-stack/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/omkar31official-stack?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@omkar31official-stack" title="@omkar31official-stack" style="border-radius: 50% !important;"></a> <a href="https://github.com/ocakciomursel-pixel" data-hovercard-type="user" data-hovercard-url="/users/ocakciomursel-pixel/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/ocakciomursel-pixel?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@ocakciomursel-pixel" title="@ocakciomursel-pixel" style="border-radius: 50% !important;"></a> <a href="https://github.com/NginxL" data-hovercard-type="user" data-hovercard-url="/users/NginxL/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/NginxL?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@NginxL" title="@NginxL" style="border-radius: 50% !important;"></a> 
+</div><br/><br/>
+
 ## [1.12.0] - 2026-11-29
 
 ### 🚀 Features
