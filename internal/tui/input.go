@@ -59,8 +59,7 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 		} else if m.completionPicker.visible {
 			m.moveCompletionPickerSelection(-1)
 		} else if record := m.history.Prev(); record != "" {
-			m.input.SetValue(record)
-			m.input.CursorEnd()
+			m.setInputValue(record)
 		}
 	case "down":
 		if m.picker.visible {
@@ -69,8 +68,7 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 			m.moveCompletionPickerSelection(1)
 		} else {
 			record := m.history.Next()
-			m.input.SetValue(record)
-			m.input.CursorEnd()
+			m.setInputValue(record)
 		}
 	case "pgup":
 		m.viewport.SetYOffset(max(0, m.viewport.YOffset-m.viewport.Height/2))
@@ -367,8 +365,7 @@ func (m *model) handleTabCompletion() {
 		}
 
 		words[len(words)-1] = completion
-		m.input.SetValue(strings.Join(words, " "))
-		m.input.CursorEnd()
+		m.setInputValue(strings.Join(words, " "))
 		m.hideCompletionPicker()
 	} else {
 		// Multiple completions - show picker
@@ -376,11 +373,20 @@ func (m *model) handleTabCompletion() {
 		commonPrefix := findCommonPrefix(completions)
 		if commonPrefix != "" && commonPrefix != lastWord {
 			words[len(words)-1] = commonPrefix
-			m.input.SetValue(strings.Join(words, " "))
-			m.input.CursorEnd()
+			m.setInputValue(strings.Join(words, " "))
 		}
 		// Show completion picker with all options
 		m.updateCompletionPicker(completions, lastWord)
 		m.layout()
 	}
+}
+
+// setInputValue replaces the input text, moves the cursor to the end and
+// repositions the textarea viewport so the cursor stays visible.
+// textarea only repositions its view inside Update, so a no-op message is sent.
+func (m *model) setInputValue(s string) {
+	m.input.SetValue(s)
+	m.input.CursorEnd()
+	m.input, _ = m.input.Update(nil)
+	m.syncInputHeight()
 }

@@ -54,8 +54,7 @@ func (m *model) acceptCompletionPicker() bool {
 
 	// Replace the last word with the selected completion
 	words[len(words)-1] = completion
-	m.input.SetValue(strings.Join(words, " "))
-	m.input.CursorEnd()
+	m.setInputValue(strings.Join(words, " "))
 	m.hideCompletionPicker()
 	return true
 }
