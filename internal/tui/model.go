@@ -112,7 +112,7 @@ var statusSpinner = spinner.Spinner{
 	FPS:    time.Second / 10,
 }
 
-const defaultPlaceholder = "Ask anything…   ↩ send   / for commands"
+const defaultPlaceholder = "Ask anything, run a shell command, or type /… ↩ send"
 
 // transcriptProgressGapHeight reserves breathing room between scrollable
 // output and the fixed status area below it.
