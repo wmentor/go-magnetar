@@ -29,6 +29,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/terminal"
 	"github.com/wmentor/go-magnetar/internal/tools"
 	"github.com/wmentor/go-magnetar/internal/tui"
+	"github.com/wmentor/go-magnetar/internal/version"
 )
 
 type Globals struct {
@@ -44,6 +45,7 @@ type Globals struct {
 	Daemon    bool     `long:"daemon" short:"d" help:"Run as daemon"`
 	NoStream  bool     `long:"no-stream" help:"Disable streaming"`
 	Prompt    []string `arg:"" optional:"" help:"Prompt to execute directly"`
+	Version   bool     `short:"v" help:"Show version"`
 }
 
 type cli struct {
@@ -58,6 +60,11 @@ func Execute() error {
 		kong.UsageOnError(),
 		kong.Bind(&root.Globals),
 	)
+
+	if root.Version {
+		fmt.Println(versionString())
+		return nil
+	}
 
 	var prompt strings.Builder
 
@@ -254,6 +261,10 @@ func Execute() error {
 		Agent:     adapter,
 		SkillName: root.Skill,
 	})
+}
+
+func versionString() string {
+	return "go-magnetar " + version.GetVersion()
 }
 
 func readFileInput(filename string, stdin io.Reader) ([]byte, error) {
