@@ -242,7 +242,7 @@ func (b splashBlock) render(width int, _ *glamour.TermRenderer) string {
 	title := styAccent.Render("go-magnetar") + versionStyle.Render(" "+b.version)
 	sb.WriteString(title)
 	sb.WriteRune('\n')
-	sb.WriteString(styMuted.Render("RAG-powered knowledge assistant"))
+	sb.WriteString(styMuted.Render("Multi-agent TUI: agents, knowledge base, MCP server, codecs and security"))
 	sb.WriteString("\n\n")
 	if b.model != "" {
 		sb.WriteString(styDim.Render("  Model: "))

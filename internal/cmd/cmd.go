@@ -54,7 +54,7 @@ func Execute() error {
 	root := &cli{}
 	kong.Parse(root,
 		kong.Name("go-magnetar"),
-		kong.Description("RAG indexer and AI chat agent"),
+		kong.Description("Multi-agent TUI: agents, knowledge base, MCP server, codecs and security"),
 		kong.UsageOnError(),
 		kong.Bind(&root.Globals),
 	)
