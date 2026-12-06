@@ -102,3 +102,136 @@ func TestSlashCommandBlock(t *testing.T) {
 		})
 	}
 }
+
+func TestSplashBlockRender(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		block       splashBlock
+		width       int
+		wantContain []string
+		wantAbsent  []string
+	}{
+		{
+			name: "all fields populated stable",
+			block: splashBlock{
+				version:   "v1.2.3",
+				isStable:  true,
+				model:     "gpt-4o",
+				cwd:       "/home/user/project",
+				gitBranch: "main",
+			},
+			width: 80,
+			wantContain: []string{
+				"go-magnetar",
+				"v1.2.3",
+				"Multi-agent TUI: agents, knowledge base, MCP server, codecs and security",
+				"Model:",
+				"gpt-4o",
+				"Dir:",
+				"/home/user/project",
+				"Git:",
+				"main",
+				"Type your question and press Enter to send.",
+				"Use / for commands, ↑↓ for history, Tab for completion.",
+			},
+		},
+		{
+			name: "unstable version",
+			block: splashBlock{
+				version:  "v0.0.1-dev",
+				isStable: false,
+				model:    "claude-3-5-sonnet",
+			},
+			width: 80,
+			wantContain: []string{
+				"go-magnetar",
+				"v0.0.1-dev",
+				"Model:",
+				"claude-3-5-sonnet",
+			},
+			wantAbsent: []string{
+				"Dir:",
+				"Git:",
+			},
+		},
+		{
+			name: "empty optional fields",
+			block: splashBlock{
+				version:  "v1.0.0",
+				isStable: true,
+			},
+			width: 80,
+			wantContain: []string{
+				"go-magnetar",
+				"v1.0.0",
+				"Multi-agent TUI:",
+				"Type your question and press Enter to send.",
+				"Use / for commands, ↑↓ for history, Tab for completion.",
+			},
+			wantAbsent: []string{
+				"Model:",
+				"Dir:",
+				"Git:",
+			},
+		},
+		{
+			name: "narrow width",
+			block: splashBlock{
+				version:   "v1.0.0",
+				isStable:  true,
+				model:     "test-model",
+				cwd:       "/tmp",
+				gitBranch: "feature/test",
+			},
+			width: 20,
+			wantContain: []string{
+				"go-magnetar",
+				"v1.0.0",
+				"Model:",
+				"test-model",
+				"Dir:",
+				"/tmp",
+				"Git:",
+				"feature/test",
+			},
+		},
+		{
+			name: "zero width",
+			block: splashBlock{
+				version:  "v2.0.0",
+				isStable: false,
+			},
+			width: 0,
+			wantContain: []string{
+				"go-magnetar",
+				"v2.0.0",
+				"Type your question and press Enter to send.",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			result := tt.block.render(tt.width, nil)
+			if result == "" {
+				t.Fatal("splashBlock.render() returned empty string")
+			}
+
+			for _, want := range tt.wantContain {
+				if !strings.Contains(result, want) {
+					t.Errorf("splashBlock.render() = %q, want to contain %q", result, want)
+				}
+			}
+
+			for _, absent := range tt.wantAbsent {
+				if strings.Contains(result, absent) {
+					t.Errorf("splashBlock.render() = %q, did not expect to contain %q", result, absent)
+				}
+			}
+		})
+	}
+}
