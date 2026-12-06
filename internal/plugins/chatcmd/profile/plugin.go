@@ -19,7 +19,7 @@ func init() {
 // Plugin registers the /profile chat command.
 type Plugin struct{}
 
-func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
+func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 	hub.RegisterChatCommand(plugin.ChatCommand{
 		Name: "profile",
 		Help: "Show current profile or switch to a different profile.",
@@ -29,6 +29,12 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 				return &plugin.ChatCommandResponse{
 					Stdout: CurrentProfileMarkdown(params.AgentHandler.Config(), params.AgentHandler.Messages()),
 				}, nil
+			}
+
+			if state != nil && state.Config != nil {
+				if err := state.Config.SetProfile(args); err != nil {
+					return nil, errors.Wrap(err, "set profile")
+				}
 			}
 
 			if err := params.AgentHandler.Config().SetProfile(args); err != nil {
