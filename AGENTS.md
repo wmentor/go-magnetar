@@ -1,6 +1,6 @@
 # go-magnetar
 
-A knowledge base tool built on RAG (Retrieval-Augmented Generation). Combines a **chat agent** with an integrated **index command** for document ingestion — all in a unified interactive REPL.
+Multi-agent TUI: agents, knowledge base, MCP server, codecs and security
 
 ## Requirements
 
