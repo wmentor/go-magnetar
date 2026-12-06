@@ -735,11 +735,19 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 					if tc.ID != "" {
 						existing.ID = tc.ID
 					}
+					if tc.Type != "" {
+						existing.Type = tc.Type
+					}
 				} else {
-					// New tool call
+					// New tool call; streamed chunks may omit the type, default to function
+					toolType := tc.Type
+					if toolType == "" {
+						toolType = openai.ToolTypeFunction
+					}
 					toolCallsMap[idx] = &openai.ToolCall{
 						Index: tc.Index,
 						ID:    tc.ID,
+						Type:  toolType,
 						Function: openai.FunctionCall{
 							Name:      tc.Function.Name,
 							Arguments: tc.Function.Arguments,
