@@ -35,6 +35,8 @@ type Agent interface {
 	HandleCommand(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)
 	// FormatTokenUsage returns a human-readable string with token usage info (e.g., "52.5K (25%)").
 	FormatTokenUsage() string
+	// FormatTotalGeneratedTokens returns a human-readable string of total generated tokens (e.g., "15.2K", "3.2M").
+	FormatTotalGeneratedTokens() string
 }
 
 // maxBlocks is the maximum number of blocks to keep in memory.
@@ -967,12 +969,21 @@ func (m *model) footerLine() string {
 	if m.gitBranch != "" {
 		left += " (" + m.gitBranch + ")"
 	}
-	right := m.cfg.ProfileParamString("llm.model")
+	right := ""
 
-	// Add token usage info before model name
+	// Build right side: Context: 15.3K (9%)  Tokens: 2.1M  Model: chat-gpt
+	var parts []string
+
 	if tokenUsage := m.agent.FormatTokenUsage(); tokenUsage != "" {
-		right = tokenUsage + "  " + right
+		parts = append(parts, "Context: "+tokenUsage)
 	}
+	if totalTokens := m.agent.FormatTotalGeneratedTokens(); totalTokens != "" {
+		parts = append(parts, "Tokens: "+totalTokens)
+	}
+	if model := m.cfg.ProfileParamString("llm.model"); model != "" {
+		parts = append(parts, "Model: "+model)
+	}
+	right = strings.Join(parts, "  ")
 
 	line := left
 	if right != "" {
