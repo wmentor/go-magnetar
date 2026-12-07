@@ -106,6 +106,10 @@ func (p *Plugin) execAgent(ctx context.Context, agentName string, request string
 	// Store the subagent instance
 	p.agent = sa
 
+	if strings.TrimSpace(request) == "" {
+		request = "Proceed with your task."
+	}
+
 	response, err := sa.Ask(ctx, request)
 	if err != nil {
 		response = fmt.Sprintf("Error asking subagent %q: %v\n", agentName, err)
