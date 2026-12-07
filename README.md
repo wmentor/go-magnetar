@@ -29,7 +29,7 @@ An AI smart shell with an integrated knowledge base and customizable skills. A s
 - Go 1.27.4 (or download a pre-built binary)
 - API key for any OpenAI-compatible provider (OpenAI, Azure OpenAI, Ollama, etc.)
 
-**Note:** Qdrant is **no longer required**. The default vector store is **Chromem** (built-in, in-memory with optional persistence). Qdrant is available as an optional external store for production deployments.
+**Note for Windows users:** To run go-magnetar on MS Windows, you need either [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) (Windows Subsystem for Linux) or [Cygwin](https://www.cygwin.com/). go-magnetar is built for Unix-like environments and requires these compatibility layers for native Windows execution.
 
 ## Quick start
 
