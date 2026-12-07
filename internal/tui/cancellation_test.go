@@ -55,6 +55,10 @@ func (m *mockAgent) FormatTokenUsage() string {
 	return ""
 }
 
+func (m *mockAgent) FormatTotalGeneratedTokens() string {
+	return ""
+}
+
 func (m *mockAgent) wasAskCalled() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()

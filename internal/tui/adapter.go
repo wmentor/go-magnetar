@@ -38,5 +38,10 @@ func (a *ChatAgentAdapter) FormatTokenUsage() string {
 	return a.agent.FormatTokenUsage()
 }
 
+// FormatTotalGeneratedTokens returns a human-readable string of total generated tokens.
+func (a *ChatAgentAdapter) FormatTotalGeneratedTokens() string {
+	return agent.FormatTotalGeneratedTokens()
+}
+
 // Ensure ChatAgentAdapter implements Agent interface.
 var _ Agent = (*ChatAgentAdapter)(nil)

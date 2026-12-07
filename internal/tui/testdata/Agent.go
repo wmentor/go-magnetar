@@ -163,6 +163,50 @@ func (_c *Agent_FormatTokenUsage_Call) RunAndReturn(run func() string) *Agent_Fo
 	return _c
 }
 
+// FormatTotalGeneratedTokens provides a mock function for the type Agent
+func (_mock *Agent) FormatTotalGeneratedTokens() string {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for FormatTotalGeneratedTokens")
+	}
+
+	var r0 string
+	if returnFunc, ok := ret.Get(0).(func() string); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	return r0
+}
+
+// Agent_FormatTotalGeneratedTokens_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FormatTotalGeneratedTokens'
+type Agent_FormatTotalGeneratedTokens_Call struct {
+	*mock.Call
+}
+
+// FormatTotalGeneratedTokens is a helper method to define mock.On call
+func (_e *Agent_Expecter) FormatTotalGeneratedTokens() *Agent_FormatTotalGeneratedTokens_Call {
+	return &Agent_FormatTotalGeneratedTokens_Call{Call: _e.mock.On("FormatTotalGeneratedTokens")}
+}
+
+func (_c *Agent_FormatTotalGeneratedTokens_Call) Run(run func()) *Agent_FormatTotalGeneratedTokens_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Agent_FormatTotalGeneratedTokens_Call) Return(s string) *Agent_FormatTotalGeneratedTokens_Call {
+	_c.Call.Return(s)
+	return _c
+}
+
+func (_c *Agent_FormatTotalGeneratedTokens_Call) RunAndReturn(run func() string) *Agent_FormatTotalGeneratedTokens_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // HandleCommand provides a mock function for the type Agent
 func (_mock *Agent) HandleCommand(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error) {
 	ret := _mock.Called(ctx, line, commands, state)
