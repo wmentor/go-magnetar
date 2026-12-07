@@ -87,6 +87,9 @@ type model struct {
 	busySince time.Time
 	spinning  bool
 
+	// currentActivity tracks the name of the currently running agent/subagent
+	currentActivity string
+
 	// cancelMu protects cancelFunc from concurrent access
 	cancelMu   sync.Mutex
 	cancelFunc context.CancelFunc
@@ -291,6 +294,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		elapsed := time.Since(m.busySince)
 		m.busy = false
+		m.currentActivity = ""
 		if msg.clear {
 			m.blocks = nil
 			m.rendered = nil
@@ -325,6 +329,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			message: msg.message,
 			params:  msg.params,
 		})
+
+	case activityMsg:
+		m.currentActivity = msg.name
 
 	case streamContentMsg:
 		// Handle streaming content - append to current streaming block or create new one
@@ -830,6 +837,9 @@ func (m *model) statusLine() string {
 	elapsed := time.Since(m.busySince)
 	hint := "esc interrupt"
 	activity := "Processing request"
+	if m.currentActivity != "" {
+		activity = m.currentActivity
+	}
 	prefix := " " + m.spin.View() + " "
 	timing := " · " + formatElapsedCompact(elapsed)
 	suffix := timing + "   " + hint

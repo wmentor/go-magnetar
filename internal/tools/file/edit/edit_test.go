@@ -48,6 +48,10 @@ func (p *testPrinter) EmptyLine() {
 	// Not needed for these tests
 }
 
+func (p *testPrinter) SetActivity(name string) {
+	// Not needed for these tests
+}
+
 func (p *testPrinter) ToolEmptyLine() {
 	// Not needed for these tests
 }

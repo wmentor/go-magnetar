@@ -103,6 +103,9 @@ func (p *Plugin) execAgent(ctx context.Context, agentName string, request string
 		}, nil
 	}
 
+	p.state.Printer.SetActivity(agentName)
+	defer p.state.Printer.SetActivity("")
+
 	// Store the subagent instance
 	p.agent = sa
 

@@ -390,6 +390,46 @@ func (_c *Printer_PrintRaw_Call) RunAndReturn(run func(data string)) *Printer_Pr
 	return _c
 }
 
+// SetActivity provides a mock function for the type Printer
+func (_mock *Printer) SetActivity(name string) {
+	_mock.Called(name)
+	return
+}
+
+// Printer_SetActivity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetActivity'
+type Printer_SetActivity_Call struct {
+	*mock.Call
+}
+
+// SetActivity is a helper method to define mock.On call
+//   - name string
+func (_e *Printer_Expecter) SetActivity(name any) *Printer_SetActivity_Call {
+	return &Printer_SetActivity_Call{Call: _e.mock.On("SetActivity", name)}
+}
+
+func (_c *Printer_SetActivity_Call) Run(run func(name string)) *Printer_SetActivity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Printer_SetActivity_Call) Return() *Printer_SetActivity_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Printer_SetActivity_Call) RunAndReturn(run func(name string)) *Printer_SetActivity_Call {
+	_c.Run(run)
+	return _c
+}
+
 // ToolCall provides a mock function for the type Printer
 func (_mock *Printer) ToolCall(typeIcon string, message string, params ...any) {
 	var _ca []any

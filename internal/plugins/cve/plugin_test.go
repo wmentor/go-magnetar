@@ -29,6 +29,8 @@ func (m *mockPrinter) ToolCall(typeIcon string, message string, params ...any) {
 	m.calls = append(m.calls, message)
 }
 
+func (m *mockPrinter) SetActivity(name string) {}
+
 // mockHub is a mock implementation of the Hub interface.
 type mockHub struct {
 	chatCommands  []plugin.ChatCommand

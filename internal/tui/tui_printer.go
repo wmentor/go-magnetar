@@ -44,6 +44,7 @@ type tuiPrinter struct {
 	program  *tea.Program
 	verbose  bool
 	fallback printer.Printer
+	activity []string // stack of active agent names
 }
 
 // NewTUIPrinter creates a new TUI printer.
@@ -165,4 +166,31 @@ func (p *tuiPrinter) setProgram(prog *tea.Program) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.program = prog
+}
+
+// activityMsg is sent when the current activity changes (e.g., subagent starts/stops).
+type activityMsg struct {
+	name string
+}
+
+// SetActivity sets the current activity name for the status line.
+// Uses a stack to support nested agents: pushing a name adds it,
+// pushing an empty string pops the top entry.
+func (p *tuiPrinter) SetActivity(name string) {
+	p.mu.Lock()
+	prog := p.program
+	if name != "" {
+		p.activity = append(p.activity, name)
+	} else if len(p.activity) > 0 {
+		p.activity = p.activity[:len(p.activity)-1]
+	}
+	current := ""
+	if len(p.activity) > 0 {
+		current = p.activity[len(p.activity)-1]
+	}
+	p.mu.Unlock()
+
+	if prog != nil {
+		prog.Send(activityMsg{name: current})
+	}
 }
