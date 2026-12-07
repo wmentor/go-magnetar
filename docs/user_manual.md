@@ -79,7 +79,7 @@ See [docs/skill.md](./skill.md) for complete skill documentation.
 - Go 1.27.4
 - API key for any OpenAI-compatible provider (for LLM, embedding model, and optionally for web content cleaning)
 
-**Note:** Qdrant is **no longer required**. The default vector store is **Chromem** (built-in, in-memory with optional persistence). Qdrant is available as an optional external store for production deployments.
+**Note for Windows users:** To run go-magnetar on MS Windows, you need either [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) (Windows Subsystem for Linux) or [Cygwin](https://www.cygwin.com/). go-magnetar is built for Unix-like environments and requires these compatibility layers for native Windows execution.
 
 ### Vector Stores
 
