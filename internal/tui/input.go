@@ -38,6 +38,7 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 			}
 			m.cancelMu.Unlock()
 			m.busy = false
+			m.currentActivity = ""
 			m.appendBlock(noticeBlock{text: styWarn.Render("⚠ Request cancelled")})
 			m.layout()
 		} else if m.picker.visible {

@@ -28,6 +28,7 @@ func (m *mockPrinter) PrintRaw(data string)                                    {
 func (m *mockPrinter) Ask(question string) string                              { return "" }
 func (m *mockPrinter) ToolEmptyLine()                                          {}
 func (m *mockPrinter) EmptyLine()                                              {}
+func (m *mockPrinter) SetActivity(name string)                                 {}
 
 func TestTool_Exec(t *testing.T) {
 	t.Parallel()

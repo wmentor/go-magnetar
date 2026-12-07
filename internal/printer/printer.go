@@ -45,6 +45,9 @@ type Printer interface {
 	Ask(question string) string
 	ToolEmptyLine()
 	EmptyLine()
+	// SetActivity sets the current activity name (e.g., subagent name) for status display.
+	// An empty string clears the activity.
+	SetActivity(name string)
 }
 
 // printer is safe for concurrent use: writes are serialized, so the lines of
@@ -207,6 +210,10 @@ func (p *printer) Verbose(enable bool) {
 	p.verbose.Store(enable)
 }
 
+func (p *printer) SetActivity(name string) {
+	// No-op for console printer — activity is only relevant for TUI
+}
+
 func (p *printer) PrintRaw(data string) {
 	if p.verbose.Load() {
 		// one lock for the whole block, so another caller's line can't land inside it
@@ -220,4 +227,9 @@ func (p *printer) PrintRaw(data string) {
 
 func PrintRaw(data string) {
 	GetDefault().PrintRaw(data)
+}
+
+// SetActivity sets the current activity name for status display.
+func SetActivity(name string) {
+	GetDefault().SetActivity(name)
 }

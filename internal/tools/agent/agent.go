@@ -51,6 +51,8 @@ func (t *Tool) Exec(ctx context.Context, params *AgentParams) (any, error) {
 	}
 
 	t.state.Printer.ToolCall(printer.IconRobot, "agent", "agent", t.agentName)
+	t.state.Printer.SetActivity(t.agentName)
+	defer t.state.Printer.SetActivity("")
 	defer t.state.Printer.ToolCall(printer.IconDone, "agent: completed", "agent", t.agentName)
 
 	t.state.Printer.PrintRaw(params.Message)

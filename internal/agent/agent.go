@@ -1021,6 +1021,10 @@ func (GlobalPrinterAdapter) ToolCall(typeIcon string, message string, params ...
 	printer.ToolCall(typeIcon, message, params...)
 }
 
+func (GlobalPrinterAdapter) SetActivity(name string) {
+	printer.SetActivity(name)
+}
+
 // ToolStoreWrapper wraps *tools.Store to implement ToolStoreAdapter.
 type ToolStoreWrapper struct {
 	Store *tools.Store
