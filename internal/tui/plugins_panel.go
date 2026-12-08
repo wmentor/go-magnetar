@@ -59,17 +59,33 @@ func getEnabledPlugins(cfg *config.Config) []pluginInfo {
 	return plugins
 }
 
+// writeItemList writes styled "● name" lines to the builder.
+func writeItemList(sb *strings.Builder, items []string, readOnly bool) {
+	dotColor := colDotReady
+	if readOnly {
+		dotColor = colDotReadOnly
+	}
+	for _, name := range items {
+		dot := lipgloss.NewStyle().Foreground(dotColor).Render("●")
+		line := styPluginItem.Render("  " + dot + " " + name)
+		sb.WriteString(line)
+		sb.WriteString("\n")
+	}
+}
+
 // pluginsPanel renders the right-side panel showing enabled plugins.
 type pluginsPanel struct {
-	plugins []pluginInfo
-	width   int
-	height  int
+	plugins    []pluginInfo
+	mcpServers []string
+	width      int
+	height     int
 }
 
 // newPluginsPanel creates a new plugins panel.
-func newPluginsPanel(cfg *config.Config) *pluginsPanel {
+func newPluginsPanel(cfg *config.Config, mcpServers []string) *pluginsPanel {
 	return &pluginsPanel{
-		plugins: getEnabledPlugins(cfg),
+		plugins:    getEnabledPlugins(cfg),
+		mcpServers: mcpServers,
 	}
 }
 
@@ -95,17 +111,28 @@ func (p *pluginsPanel) render(width, height int, readOnly bool) string {
 		sb.WriteString(styMuted.Render("  No plugins enabled"))
 		sb.WriteString("\n")
 	} else {
-		// Use yellow dot when in read-only mode, green otherwise
-		dotColor := colDotReady
-		if readOnly {
-			dotColor = colDotReadOnly
+		pluginNames := make([]string, len(p.plugins))
+		for i, plugin := range p.plugins {
+			pluginNames[i] = plugin.name
 		}
-		for _, plugin := range p.plugins {
-			dot := lipgloss.NewStyle().Foreground(dotColor).Render("●")
-			line := styPluginItem.Render("  " + dot + " " + plugin.name)
-			sb.WriteString(line)
-			sb.WriteString("\n")
-		}
+		writeItemList(&sb, pluginNames, readOnly)
+	}
+
+	// MCP section (only if there are enabled MCP servers)
+	if len(p.mcpServers) > 0 {
+		// Empty line
+		sb.WriteString("\n")
+
+		// MCP header
+		mcpHeader := styPanelHeader.Render("MCP")
+		sb.WriteString(mcpHeader)
+		sb.WriteString("\n")
+
+		// Separator
+		sb.WriteString(separator)
+		sb.WriteString("\n")
+
+		writeItemList(&sb, p.mcpServers, readOnly)
 	}
 
 	// Fill remaining space with empty lines

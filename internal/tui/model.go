@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -207,6 +208,15 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 	historyFile := filepath.Join(home, ".go-magnetar-history.json")
 	history := hstore.New(historyFile, 200)
 
+	// Get enabled MCP server names
+	var mcpServers []string
+	if opts.State.MCPStorage != nil {
+		for _, mcp := range opts.State.MCPStorage.Enabled() {
+			mcpServers = append(mcpServers, mcp.Name)
+		}
+		sort.Strings(mcpServers)
+	}
+
 	m := &model{
 		cfg:          opts.Config,
 		state:        opts.State,
@@ -221,7 +231,7 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 		history:      history,
 		md:           md,
 		skillName:    opts.SkillName,
-		pluginsPanel: newPluginsPanel(opts.Config),
+		pluginsPanel: newPluginsPanel(opts.Config, mcpServers),
 	}
 
 	// Welcome banner.
