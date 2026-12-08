@@ -2,6 +2,7 @@ package grep
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -309,5 +310,54 @@ func TestSystemGrepWithLookahead(t *testing.T) {
 	// Should find both functions
 	if !strings.Contains(resp.Result, "NewService") || !strings.Contains(resp.Result, "Process") {
 		t.Errorf("Exec() result = %q, want to contain 'NewService' and 'Process'", resp.Result)
+	}
+}
+
+func TestSystemGrepEmptyPattern(t *testing.T) {
+	t.Parallel()
+
+	g, rootFS := newTestTools(t, false)
+
+	// Create a test file inside rootFS
+	filename := "test.txt"
+	content := "Hello, World!\nThis is a test file."
+	if err := rootFS.WriteFile(filename, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name     string
+		filename string
+		pattern  string
+	}{
+		{
+			name:     "existing file with empty pattern",
+			filename: filename,
+			pattern:  "",
+		},
+		{
+			name:     "nonexistent file with empty pattern",
+			filename: "nonexistent_file.txt",
+			pattern:  "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			params := &SystemGrepParams{Filename: tt.filename, Pattern: tt.pattern}
+
+			result, err := g.Exec(t.Context(), params)
+			if err == nil {
+				t.Errorf("Exec() expected error, got nil")
+			} else if !errors.Is(err, ErrEmptyPattern) {
+				t.Errorf("Exec() error = %v, want %v", err, ErrEmptyPattern)
+			}
+
+			if result != nil {
+				t.Errorf("Exec() expected nil result for empty pattern, got %v", result)
+			}
+		})
 	}
 }
