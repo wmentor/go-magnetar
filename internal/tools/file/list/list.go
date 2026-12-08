@@ -48,6 +48,14 @@ func (t *Tool) Description() string {
 
 // Exec executes the file_list tool and returns the list of files.
 func (t *Tool) Exec(ctx context.Context, params *FileListParams) (any, error) {
+	if params == nil {
+		t.printer.Error("file_list: params cannot be nil")
+		return &tools.Response{
+			Status: tools.StatusOK,
+			Result: "error: params cannot be nil",
+		}, nil
+	}
+
 	if t.state.Root == nil {
 		t.printer.Error("file_list: root filesystem is not set")
 		return &tools.Response{
