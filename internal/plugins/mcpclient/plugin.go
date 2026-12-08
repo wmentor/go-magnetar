@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -108,6 +109,21 @@ func makeToolName(rt mcp.RemoteTool) string {
 	return fmt.Sprintf("%s_%s", rt.MCPName, rt.Tool.Name)
 }
 
+// maxParamValueLength is the maximum number of runes displayed for a parameter
+// value in log output before truncation with an ellipsis.
+const maxParamValueLength = 48
+
+// truncateValue converts a value to its string representation and truncates it
+// if it exceeds maxParamValueLength runes, appending an ellipsis character.
+func truncateValue(v any) string {
+	s := fmt.Sprintf("%v", v)
+	runes := []rune(s)
+	if len(runes) > maxParamValueLength {
+		return string(runes[:maxParamValueLength]) + "…"
+	}
+	return s
+}
+
 // createExecFunc creates an execution function for a remote MCP tool.
 func (p *Plugin) createExecFunc(rt mcp.RemoteTool) func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
 	return func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
@@ -116,15 +132,35 @@ func (p *Plugin) createExecFunc(rt mcp.RemoteTool) func(ctx context.Context, raw
 			return nil, fmt.Errorf("mcpclient: client %s is not connected", rt.MCPName)
 		}
 
-		p.state.Printer.ToolCall(printer.IconTool, makeToolName(rt))
-
-		// Parse rawArgs into a map for CallTool
+		// Parse rawArgs into a map for CallTool and logging
 		var args any
+		var params []any
 		if len(rawArgs) > 0 {
 			if err := json.Unmarshal(rawArgs, &args); err != nil {
 				return nil, fmt.Errorf("mcpclient: failed to parse args: %w", err)
 			}
+
+			// Build params for logging
+			if argsMap, ok := args.(map[string]any); ok {
+				// Sort keys for deterministic output
+				keys := make([]string, 0, len(argsMap))
+				for k := range argsMap {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
+
+				// Build key-value pairs
+				params = make([]any, 0, len(argsMap)*2)
+				for _, k := range keys {
+					params = append(params, k, truncateValue(argsMap[k]))
+				}
+			} else {
+				// Fallback for non-map args (arrays, scalars)
+				params = []any{"args", truncateValue(args)}
+			}
 		}
+
+		p.state.Printer.ToolCall(printer.IconTool, makeToolName(rt), params...)
 
 		// Call the remote tool
 		result, err := rt.Client.CallTool(ctx, rt.Tool.Name, args)

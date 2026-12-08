@@ -270,3 +270,84 @@ func TestCreateExecFunc(t *testing.T) {
 	// We can't call execFunc with a nil client, but we verified it was created
 	// Integration tests with real MCP servers would test the actual execution
 }
+
+func TestTruncateValue(t *testing.T) {
+	t.Parallel()
+
+	// Build a string of exactly 48 runes for boundary testing.
+	exactly48 := "123456789012345678901234567890123456789012345678"
+	require.Equal(t, 48, len([]rune(exactly48)))
+
+	// 49 runes: exactly48 + one more character.
+	rune49 := exactly48 + "3"
+
+	tests := []struct {
+		name     string
+		input    any
+		expected string
+	}{
+		{
+			name:     "short string unchanged",
+			input:    "hello",
+			expected: "hello",
+		},
+		{
+			name:     "exactly 48 chars unchanged",
+			input:    exactly48,
+			expected: exactly48,
+		},
+		{
+			name:     "49 chars truncated with ellipsis",
+			input:    rune49,
+			expected: exactly48 + "…",
+		},
+		{
+			name:     "long string truncated",
+			input:    "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOP",
+			expected: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKL…",
+		},
+		{
+			name:     "unicode chinese truncated by runes",
+			input:    "你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你",
+			expected: "你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界…",
+		},
+		{
+			name:     "empty string",
+			input:    "",
+			expected: "",
+		},
+		{
+			name:     "nil value",
+			input:    nil,
+			expected: "<nil>",
+		},
+		{
+			name:     "integer value",
+			input:    42,
+			expected: "42",
+		},
+		{
+			name:     "mixed unicode and ascii truncated",
+			input:    "hello世界world世界hello世界world世界hello世界world世界hello世界",
+			expected: "hello世界world世界hello世界world世界hello世界world世界hello世…",
+		},
+		{
+			name:     "boolean value",
+			input:    true,
+			expected: "true",
+		},
+		{
+			name:     "float value",
+			input:    3.14,
+			expected: "3.14",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result := truncateValue(tt.input)
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
