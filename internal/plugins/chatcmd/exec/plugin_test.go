@@ -100,3 +100,37 @@ func TestInterceptor_IsCommandBlocked(t *testing.T) {
 		})
 	}
 }
+
+func TestExecuteUsageAndBlockedReturnThroughResponse(t *testing.T) {
+	t.Parallel()
+
+	p := &Plugin{}
+	if err := p.Init(&plugin.State{}, &registrationHub{}); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		args string
+		want string
+	}{
+		{name: "no arguments", args: "   ", want: "Usage: /exec <command> [args...]"},
+		{name: "blocked command", args: "rm -rf /", want: "Error: command blocked by security policy"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			resp, err := p.execute(context.Background(), &plugin.ChatCommandInput{Args: tt.args})
+			if err != nil {
+				t.Fatalf("execute returned error: %v", err)
+			}
+			if resp == nil {
+				t.Fatal("execute returned a nil response")
+			}
+			if resp.Stdout != tt.want {
+				t.Errorf("Stdout = %q, want %q", resp.Stdout, tt.want)
+			}
+		})
+	}
+}
