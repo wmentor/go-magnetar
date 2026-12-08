@@ -430,6 +430,12 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
 
+	select {
+	case <-ctx.Done():
+		return "", fmt.Errorf("%s: context cancelled: %w", b.logPrefix, ctx.Err())
+	default:
+	}
+
 	b.CompactIfNeeded(ctx)
 
 	b.messages = append(b.messages, openai.ChatCompletionMessage{
@@ -457,6 +463,12 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 	var agentCounter atomic.Int64
 
 	for range MaxAskLoopIteration {
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("%s: context cancelled: %w", b.logPrefix, ctx.Err())
+		default:
+		}
+
 		reserved := 0
 		if b.cfg.ProfileParamInt("llm.context") > 0 {
 			reserved = b.cfg.ProfileParamInt("llm.context") / ReservedOutputFraction
