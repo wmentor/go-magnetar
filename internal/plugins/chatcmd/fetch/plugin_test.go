@@ -141,6 +141,12 @@ func (m fetchMocks) expectHTTP(t *testing.T, url string, status int, err error) 
 	}).Once()
 }
 
+// messageResponse is what /fetch returns for a usage or error message: the text in Stdout,
+// marked NoLog.
+func messageResponse(text string) *plugin.ChatCommandResponse {
+	return &plugin.ChatCommandResponse{Stdout: text, NoLog: true}
+}
+
 func TestInitRegistersFetchCommand(t *testing.T) {
 	t.Parallel()
 
@@ -170,7 +176,7 @@ func TestFetchCommandWithoutURL(t *testing.T) {
 			got, err := cmd.Execute(context.Background(), &plugin.ChatCommandInput{Args: tt.args})
 
 			require.NoError(t, err)
-			assert.Same(t, plugin.NopChatCommandResponse, got)
+			assert.Equal(t, messageResponse("Usage: `/fetch <url> [file]`"), got)
 		})
 	}
 }
@@ -260,7 +266,7 @@ func TestFetchCommandFetchErrors(t *testing.T) {
 			got, err := cmd.Execute(context.Background(), &plugin.ChatCommandInput{Args: testURL + " " + file})
 
 			require.NoError(t, err)
-			assert.Same(t, plugin.NopChatCommandResponse, got)
+			assert.Equal(t, messageResponse(`Error fetching URL: web_fetch: failed to fetch URL "`+testURL+`"`), got)
 			assert.NoFileExists(t, file)
 		})
 	}
@@ -276,7 +282,7 @@ func TestFetchCommandWebProcessorError(t *testing.T) {
 	got, err := cmd.Execute(context.Background(), &plugin.ChatCommandInput{Args: testURL + " " + file})
 
 	require.NoError(t, err)
-	assert.Same(t, plugin.NopChatCommandResponse, got)
+	assert.Equal(t, messageResponse("Error fetching URL: web fetch enigine: processor failed"), got)
 	assert.NoFileExists(t, file)
 }
 
@@ -290,6 +296,9 @@ func TestFetchCommandFileWriteError(t *testing.T) {
 	got, err := cmd.Execute(context.Background(), &plugin.ChatCommandInput{Args: testURL + " " + file})
 
 	require.NoError(t, err)
-	assert.Same(t, plugin.NopChatCommandResponse, got)
+	// The same write fails here the same way, which keeps the expected text right on every OS.
+	writeErr := os.WriteFile(file, []byte(testPage), 0o644)
+	require.Error(t, writeErr)
+	assert.Equal(t, messageResponse("Error saving file: "+writeErr.Error()), got)
 	assert.NoFileExists(t, file)
 }
