@@ -39,15 +39,13 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 func (p *Plugin) execute(_ context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
 	args := params.Args
 	if args == "" {
-		fmt.Fprintln(os.Stdout, "Usage: /confluence.edit <url> <markdown_file>")
-		return plugin.NopChatCommandResponse, nil
+		return messagef("Usage: /confluence.edit <url> <markdown_file>"), nil
 	}
 
 	// Split args into URL and markdown file
 	parts := strings.Fields(args)
 	if len(parts) < 2 {
-		fmt.Fprintln(os.Stdout, "Usage: /confluence.edit <url> <markdown_file>")
-		return plugin.NopChatCommandResponse, nil
+		return messagef("Usage: /confluence.edit <url> <markdown_file>"), nil
 	}
 
 	url := parts[0]
@@ -56,23 +54,20 @@ func (p *Plugin) execute(_ context.Context, params *plugin.ChatCommandInput) (*p
 	// Extract page ID from URL
 	pageID, err := confluence.ExtractPageIDURL(url)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "Error extracting page ID from URL: %v\n", err)
-		return plugin.NopChatCommandResponse, nil
+		return messagef("Error extracting page ID from URL: %v\n", err), nil
 	}
 
 	if strings.Contains(url, "/x/") || strings.Contains(url, "/p/") {
 		pageID, err = confluence.ResolveShortPageID(pageID)
 		if err != nil {
-			fmt.Fprintf(os.Stdout, "Error resolve page ID from short URL: %v\n", err)
-			return plugin.NopChatCommandResponse, nil
+			return messagef("Error resolve page ID from short URL: %v\n", err), nil
 		}
 	}
 
 	// Read markdown content from file
 	markdownContent, err := os.ReadFile(markdownFile)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "Error reading markdown file %s: %v\n", markdownFile, err)
-		return plugin.NopChatCommandResponse, nil
+		return messagef("Error reading markdown file %s: %v\n", markdownFile, err), nil
 	}
 
 	result, err := p.tool.EditPage(context.Background(), &confluence.EditPageParams{
@@ -85,4 +80,11 @@ func (p *Plugin) execute(_ context.Context, params *plugin.ChatCommandInput) (*p
 	_ = result // ignore return value
 
 	return plugin.NopChatCommandResponse, nil
+}
+// messagef returns a usage or error message as the command output. Like the /tool error
+// responses, it sets NoLog, because the message is not a result to keep.
+func messagef(format string, args ...any) *plugin.ChatCommandResponse {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, format, args...)
+	return &plugin.ChatCommandResponse{Stdout: sb.String(), NoLog: true}
 }
