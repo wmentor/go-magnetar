@@ -92,7 +92,7 @@ func TestFileListSuccess(t *testing.T) {
 	}
 
 	// Test list without filter
-	result, err := g.Exec(t.Context(), nil)
+	result, err := g.Exec(t.Context(), &FileListParams{})
 	if err != nil {
 		t.Fatalf("Exec() failed: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestFileListWithDirectories(t *testing.T) {
 	}
 
 	// Test list without filter - should include directories
-	result, err := g.Exec(t.Context(), nil)
+	result, err := g.Exec(t.Context(), &FileListParams{})
 	if err != nil {
 		t.Fatalf("Exec() failed: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestFileListEmptyRoot(t *testing.T) {
 	g := newTestTools(t, "")
 
 	// Test list on empty directory
-	result, err := g.Exec(t.Context(), nil)
+	result, err := g.Exec(t.Context(), &FileListParams{})
 	if err != nil {
 		t.Fatalf("Exec() failed: %v", err)
 	}
@@ -355,5 +355,26 @@ func TestFileListWithDoubleStarPattern(t *testing.T) {
 
 	if strings.Contains(resp.Result, "main.go") {
 		t.Errorf("Exec() result should not contain main.go: %s", resp.Result)
+	}
+}
+
+func TestFileListNilParams(t *testing.T) {
+	t.Parallel()
+
+	g := newTestTools(t, "")
+
+	result, err := g.Exec(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("Exec() returned unexpected error: %v", err)
+	}
+
+	resp := parseResult(t, result)
+
+	if resp.Status != tools.StatusOK {
+		t.Errorf("Exec() status = %q, want %q", resp.Status, tools.StatusOK)
+	}
+
+	if !strings.Contains(resp.Result, "error") {
+		t.Errorf("Exec() result should contain error message, got: %s", resp.Result)
 	}
 }
