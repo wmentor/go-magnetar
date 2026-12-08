@@ -11,6 +11,7 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/mcp"
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/printer"
 )
 
 func init() {
@@ -71,7 +72,7 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	// Register each tool in the ToolStore
 	for _, rt := range tools {
 		// Tool name: {mcpName}_{origToolName}
-		toolName := fmt.Sprintf("%s_%s", rt.MCPName, rt.Tool.Name)
+		toolName := makeToolName(rt)
 
 		// Convert InputSchema to json.RawMessage
 		inputSchema, err := convertInputSchema(rt.Tool.InputSchema)
@@ -103,6 +104,10 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	return nil
 }
 
+func makeToolName(rt mcp.RemoteTool) string {
+	return fmt.Sprintf("%s_%s", rt.MCPName, rt.Tool.Name)
+}
+
 // createExecFunc creates an execution function for a remote MCP tool.
 func (p *Plugin) createExecFunc(rt mcp.RemoteTool) func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
 	return func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
@@ -110,6 +115,8 @@ func (p *Plugin) createExecFunc(rt mcp.RemoteTool) func(ctx context.Context, raw
 		if !rt.Client.IsConnected() {
 			return nil, fmt.Errorf("mcpclient: client %s is not connected", rt.MCPName)
 		}
+
+		p.state.Printer.ToolCall(printer.IconTool, makeToolName(rt))
 
 		// Parse rawArgs into a map for CallTool
 		var args any
