@@ -2,14 +2,14 @@ package editplugin
 
 import (
 	"context"
-	"testing"
-	"github.com/stretchr/testify/assert",
-	"github.com/stretchr/testify/mock",
-	"github.com/stretchr/testify/require",
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/plugin/testdata"
 	printerdata "github.com/wmentor/go-magnetar/internal/printer/testdata"
-	)
+	"testing"
+)
 
 func newEditCommand(t *testing.T) *Plugin {
 	t.Helper()
