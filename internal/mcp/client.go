@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/wmentor/go-magnetar/internal/version"
 )
 
 const defaultConnectTimeout = 30 * time.Second
@@ -38,7 +40,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	// Create the MCP client
 	c.client = mcp.NewClient(&mcp.Implementation{
 		Name:    "go-magnetar",
-		Version: "1.0.0",
+		Version: version.GetVersion(),
 	}, nil)
 
 	var transport mcp.Transport
