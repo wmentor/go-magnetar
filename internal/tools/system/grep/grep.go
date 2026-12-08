@@ -58,6 +58,10 @@ func (t *Tool) Exec(ctx context.Context, params *SystemGrepParams) (any, error) 
 		return nil, ErrInvalidParams
 	}
 
+	if params.Pattern == "" {
+		return nil, ErrEmptyPattern
+	}
+
 	extra := []any{"pattern", params.Pattern}
 	if t.useRg {
 		extra = append(extra, "ripgrep", "on")
