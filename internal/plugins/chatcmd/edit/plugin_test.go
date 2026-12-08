@@ -3,12 +3,12 @@ package editplugin
 import (
 	"context"
 	"testing"
-	"github.com/stretchify/assert"
-	"github.com/stretchify/mock"
-	"github.com/stretchify/require"
+	"github.com/stretchr/testify/assert",
+	"github.com/stretchr/testify/mock",
+	"github.com/stretchr/testify/require",
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/plugin/testdata"
-	printerdata "github.com/wmentor/go-magnetar/internal/plugin/printer/testdata"
+	printerdata "github.com/wmentor/go-magnetar/internal/printer/testdata"
 	)
 
 func newEditCommand(t *testing.T) *Plugin {
@@ -29,7 +29,7 @@ func newEditCommand(t *testing.T) *Plugin {
 	require.NoError(t, p.Init(state, hub))
 	return p
 }
-	func TestEditExecuteUsageAndErrors(t *testing.T) {
+func TestEditExecuteUsageAndErrors(t *testing.T) {
 		p := newEditCommand(t)
 		tests := []struct {
 			name string
@@ -49,7 +49,7 @@ func newEditCommand(t *testing.T) *Plugin {
 			{
 				name: "bad URL",
 				args: "not-a-url missing.md",
-				want: "Error extracting page  ID from URL: not a Confluence page URL\n",
+				want: "Error extracting page ID from URL: not a Confluence page URL\n",
 			},
 			{
 				name: "missing file",
