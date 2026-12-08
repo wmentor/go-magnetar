@@ -29,6 +29,11 @@ func EnsureConfigDir(configDir string, p printer.Printer) error {
 		if err := os.MkdirAll(storeDir, 0o755); err != nil {
 			return err
 		}
+		// Ensure mcp directory exists
+		mcpDir := filepath.Join(configDir, "mcp")
+		if err := os.MkdirAll(mcpDir, 0o755); err != nil {
+			return fmt.Errorf("failed to create mcp directory: %w", err)
+		}
 		return nil
 	}
 
@@ -44,7 +49,17 @@ func EnsureConfigDir(configDir string, p printer.Printer) error {
 
 	// Ensure store directory exists
 	storeDir := filepath.Join(configDir, "store")
-	return os.MkdirAll(storeDir, 0o755)
+	if err := os.MkdirAll(storeDir, 0o755); err != nil {
+		return err
+	}
+
+	// Ensure mcp directory exists
+	mcpDir := filepath.Join(configDir, "mcp")
+	if err := os.MkdirAll(mcpDir, 0o755); err != nil {
+		return fmt.Errorf("failed to create mcp directory: %w", err)
+	}
+
+	return nil
 }
 
 // SyncTemplates copies new template files from embed.FS to config directory.

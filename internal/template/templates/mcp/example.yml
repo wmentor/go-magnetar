@@ -1,0 +1,11 @@
+mcp:
+  name: myMCP
+  enable: false
+  type: stdio  # stdio | http
+  # For stdio type:
+  command: ["command", "param1", "param2"]
+  env:
+    ENV1: VAL1
+    ENV2: VAL2
+  # For http type:
+  # url: http://example.com/mcp
