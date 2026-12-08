@@ -814,6 +814,82 @@ Each chunk's ID is UUID v5 derived from its text (`uuid.NewSHA1`). Repeated call
 
 See [docs/architecture.md](./architecture.md) for complete architecture documentation.
 
+## MCP Client
+
+go-magnetar can connect to external MCP (Model Context Protocol) servers and expose their tools to the chat agent. This allows extending go-magnetar with third-party capabilities without writing Go code.
+
+### Package Structure
+
+The MCP client implementation is organized into three packages:
+
+| Package | Responsibility |
+|---|---|
+| `internal/mcp/` | Core types (`Config`, `RemoteTool`), `Client` (single connection wrapper), `Manager` (manages multiple connections) |
+| `internal/mcp/storage/` | Loads and validates YAML configs from `<config_dir>/mcp/*.yml` |
+| `internal/plugins/mcpclient/` | Plugin that wires storage + manager into the agent and registers tools via `ToolStore.RegisterWithSchema` |
+
+### Configuration
+
+MCP servers are configured via individual YAML files in `<config_dir>/mcp/` (typically `~/.go-magnetar/mcp/`). Each file describes a single server:
+
+```yaml
+mcp:
+  name: myMCP          # unique identifier, used as tool-name prefix
+  enable: true         # set to false to skip this server
+  type: stdio          # "stdio" or "http"
+  command: ["node", "server.js"]   # required for stdio
+  env:                 # optional env vars for subprocess
+    API_KEY: $env:MY_API_KEY
+  # url: http://localhost:8080/mcp   # required for http
+```
+
+Validation rules (enforced by `internal/mcp/storage`):
+- `name` must be non-empty → `ErrEmptyName`
+- `type` must be `stdio` or `http` → `ErrInvalidType`
+- `stdio` configs require non-empty `command` → `ErrEmptyCommand`
+- `http` configs require non-empty `url` → `ErrEmptyURL`
+
+Files that fail validation are logged and skipped; other files continue to load.
+
+### Tool Registration
+
+The MCP client plugin uses `ToolStore.RegisterWithSchema()` to register remote tools with their pre-built JSON schemas (as reported by the MCP server via `tools/list`). This differs from the standard `Register()` method which generates schemas from Go types.
+
+**Tool naming pattern**: `{mcp.name}_{originalToolName}`
+
+For example, if a server named `fs` exposes a tool called `read_file`, the agent sees it as `fs_read_file`. This namespacing:
+- Prevents collisions between tools with the same name on different servers
+- Prevents collisions with built-in go-magnetar tools
+- Makes it obvious which server owns a tool
+
+**Registration flow** (in `internal/plugins/mcpclient/plugin.go`):
+1. `Storage.Load()` scans `<config_dir>/mcp/*.yml` and validates each file
+2. `Manager.ConnectAll()` creates a `Client` for each enabled config and connects
+3. `Manager.AllTools()` collects tools from all connected clients
+4. For each `RemoteTool`, the plugin:
+   - Converts the MCP tool's `InputSchema` to `json.RawMessage`
+   - Creates an exec function that calls `Client.CallTool()`
+   - Calls `ToolStore.RegisterWithSchema(name, description, inputSchema, execFunc)`
+5. On shutdown, `Manager.Close()` terminates all connections
+
+### Adding New MCP Servers
+
+To add a new MCP server:
+1. Create a YAML file in `<config_dir>/mcp/` (e.g., `~/.go-magnetar/mcp/myserver.yml`)
+2. Set `enable: true` and configure `type`, `command` (for stdio) or `url` (for http)
+3. Restart go-magnetar — the server's tools are automatically discovered and registered
+
+No code changes required. The MCP client plugin is always active and loads configs at startup.
+
+### Lifecycle
+
+- Connections are established once during plugin `Init`, before the agent starts
+- A failed connection for one server does not prevent other servers from connecting
+- On shutdown (context cancellation), `Manager.Close` terminates every subprocess and closes every session
+- Stdio subprocesses are killed with `SIGKILL` and reaped via `cmd.Wait`
+
+See [docs/mcp_client.md](./docs/mcp_client.md) for complete MCP client documentation, including examples and troubleshooting.
+
 ## Skills
 
 Skills are reusable files that customize the agent's behavior for specific tasks. They allow you to define specialized instructions, enforce output formats, and tailor the agent to project-specific conventions.

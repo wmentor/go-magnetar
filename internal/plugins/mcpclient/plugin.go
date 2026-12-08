@@ -1,0 +1,203 @@
+package mcpclient
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/wmentor/go-magnetar/internal/mcp"
+	"github.com/wmentor/go-magnetar/internal/mcp/storage"
+	"github.com/wmentor/go-magnetar/internal/plugin"
+)
+
+func init() {
+	plugin.Register("mcpclient", &Plugin{})
+}
+
+// Plugin manages connections to external MCP servers and registers their tools.
+type Plugin struct {
+	state   *plugin.State
+	manager *mcp.Manager
+}
+
+// Init loads MCP server configurations, connects to enabled servers,
+// and registers their tools in the ToolStore.
+func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
+	p.state = s
+
+	// Get config directory from the concrete config
+	cfg := s.ConcreteConfig()
+	if cfg == nil {
+		return nil // No config available, skip MCP client initialization
+	}
+
+	configDir := cfg.ConfigDir()
+	mcpDir := filepath.Join(configDir, "mcp")
+
+	// Create storage and load MCP configs
+	store := storage.New(s.Printer)
+	if err := store.Load(mcpDir); err != nil {
+		return fmt.Errorf("mcpclient: failed to load configs: %w", err)
+	}
+
+	// Get enabled configs
+	configs := store.Enabled()
+	if len(configs) == 0 {
+		return nil // No active MCP servers
+	}
+
+	// Create manager and connect to all servers
+	p.manager = mcp.NewManager(s.Printer)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	if err := p.manager.ConnectAll(ctx, configs); err != nil {
+		// Log the error but continue - some servers may have connected successfully
+		s.Printer.Error("mcpclient: some connections failed", "err", err)
+	}
+
+	// Get all tools from connected servers
+	tools := p.manager.AllTools(ctx)
+	if len(tools) == 0 {
+		return nil
+	}
+
+	// Register each tool in the ToolStore
+	for _, rt := range tools {
+		// Tool name: {mcpName}_{origToolName}
+		toolName := fmt.Sprintf("%s_%s", rt.MCPName, rt.Tool.Name)
+
+		// Convert InputSchema to json.RawMessage
+		inputSchema, err := convertInputSchema(rt.Tool.InputSchema)
+		if err != nil {
+			s.Printer.Error("mcpclient: failed to convert schema", "tool", toolName, "err", err)
+			continue
+		}
+
+		// Create exec function that calls the remote tool
+		execFunc := p.createExecFunc(rt)
+
+		// Register the tool with the pre-built schema
+		s.ToolStore.RegisterWithSchema(
+			toolName,
+			rt.Tool.Description,
+			inputSchema,
+			execFunc,
+		)
+	}
+
+	// Register cleanup function to close connections on shutdown
+	hub.Go(func(ctx context.Context) {
+		<-ctx.Done()
+		if p.manager != nil {
+			p.manager.Close()
+		}
+	})
+
+	return nil
+}
+
+// createExecFunc creates an execution function for a remote MCP tool.
+func (p *Plugin) createExecFunc(rt mcp.RemoteTool) func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
+	return func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
+		// Check if client is connected
+		if !rt.Client.IsConnected() {
+			return nil, fmt.Errorf("mcpclient: client %s is not connected", rt.MCPName)
+		}
+
+		// Parse rawArgs into a map for CallTool
+		var args any
+		if len(rawArgs) > 0 {
+			if err := json.Unmarshal(rawArgs, &args); err != nil {
+				return nil, fmt.Errorf("mcpclient: failed to parse args: %w", err)
+			}
+		}
+
+		// Call the remote tool
+		result, err := rt.Client.CallTool(ctx, rt.Tool.Name, args)
+		if err != nil {
+			return nil, fmt.Errorf("mcpclient: tool %s failed: %w", rt.Tool.Name, err)
+		}
+
+		// Format the result
+		return formatResult(result), nil
+	}
+}
+
+// convertInputSchema converts the MCP tool's InputSchema (which is any type)
+// to json.RawMessage for registration with ToolStore.
+func convertInputSchema(schema any) (json.RawMessage, error) {
+	if schema == nil {
+		// Return empty object schema
+		return json.RawMessage(`{"type":"object"}`), nil
+	}
+
+	// Marshal the schema to JSON
+	data, err := json.Marshal(schema)
+	if err != nil {
+		return nil, fmt.Errorf("marshal schema: %w", err)
+	}
+
+	return json.RawMessage(data), nil
+}
+
+// formatResult extracts text content from an MCP CallToolResult.
+// If the result is an error, it returns an error string.
+func formatResult(result *sdkmcp.CallToolResult) string {
+	if result == nil {
+		return ""
+	}
+
+	// Check if the result is an error
+	if result.IsError {
+		// Extract error text from content
+		errorText := extractTextFromContent(result.Content)
+		if errorText != "" {
+			return fmt.Sprintf("error: %s", errorText)
+		}
+		return "error: unknown error"
+	}
+
+	// Extract text from content
+	text := extractTextFromContent(result.Content)
+	if text != "" {
+		return text
+	}
+
+	// If no text but there is content, describe it
+	if len(result.Content) > 0 {
+		return fmt.Sprintf("[non-text content: %d item(s)]", len(result.Content))
+	}
+
+	// If no content at all, try to marshal the entire result
+	data, err := json.Marshal(result)
+	if err != nil {
+		return ""
+	}
+
+	return string(data)
+}
+
+// extractTextFromContent extracts text from MCP Content array.
+func extractTextFromContent(contents []sdkmcp.Content) string {
+	if len(contents) == 0 {
+		return ""
+	}
+
+	var texts []string
+	for _, content := range contents {
+		// Try to cast to TextContent
+		if textContent, ok := content.(*sdkmcp.TextContent); ok {
+			if textContent.Text != "" {
+				texts = append(texts, textContent.Text)
+			}
+		}
+	}
+
+	return strings.Join(texts, "\n")
+}

@@ -116,6 +116,7 @@ func TestEnsureConfigDir(t *testing.T) {
 
 		assertDirExists(t, configDir)
 		assertDirExists(t, filepath.Join(configDir, "store"))
+		assertDirExists(t, filepath.Join(configDir, "mcp"))
 		for _, f := range embeddedFiles(t) {
 			assertFileExists(t, filepath.Join(configDir, f))
 		}
@@ -131,6 +132,7 @@ func TestEnsureConfigDir(t *testing.T) {
 		}
 
 		assertDirExists(t, filepath.Join(configDir, "store"))
+		assertDirExists(t, filepath.Join(configDir, "mcp"))
 		for _, f := range embeddedFiles(t) {
 			assertFileExists(t, filepath.Join(configDir, f))
 		}

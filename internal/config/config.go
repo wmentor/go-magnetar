@@ -260,3 +260,8 @@ func (c *Config) Duration(key string) time.Duration {
 func (c *Config) ProfileParamDuration(key string) time.Duration {
 	return c.Duration(c.makeProfileKey(key))
 }
+
+// ConfigDir returns the directory containing the configuration file.
+func (c *Config) ConfigDir() string {
+	return c.configDir
+}

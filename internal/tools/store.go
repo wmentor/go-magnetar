@@ -191,6 +191,65 @@ func (s *Store) RegisterOurToolMCP[T any](name, description string, execFunc fun
 	s.mcpTools[name] = t
 }
 
+// RegisterWithSchema registers a tool with a pre-built JSON schema (e.g., from an external MCP server).
+// The execFunc receives raw JSON arguments and must return a result or error.
+// Unlike Register, this method does NOT register the tool in mcpTools — it is only
+// available for LLM tool calls.
+func (s *Store) RegisterWithSchema(
+	name, description string,
+	inputSchema json.RawMessage,
+	execFunc func(ctx context.Context, rawArgs json.RawMessage) (any, error),
+	opts ...ToolOption,
+) {
+	s.mtx.Lock()
+	defer s.mtx.Unlock()
+
+	// Use the provided schema directly as the OpenAI function parameters.
+	// json.RawMessage implements the any interface and serializes as-is.
+	toolDef := func() openai.Tool {
+		return openai.Tool{
+			Type: openai.ToolTypeFunction,
+			Function: &openai.FunctionDefinition{
+				Name:        name,
+				Description: description,
+				Parameters:  inputSchema,
+			},
+		}
+	}
+
+	handler := func(ctx context.Context, rawJSON []byte) string {
+		// Pass the raw JSON arguments directly to the execFunc.
+		bizResult, err := execFunc(ctx, json.RawMessage(rawJSON))
+		if err != nil {
+			return formatLLMError(map[string]string{"internal_error": err.Error()})
+		}
+
+		if res, ok := bizResult.(*Response); ok {
+			res.Result = s.maskService.Process(ctx, res.Result)
+			bizResult = res
+		}
+
+		successJSON, marshalErr := json.Marshal(bizResult)
+		if marshalErr != nil {
+			return formatLLMError(map[string]string{"internal_error": "failed to marshal response object"})
+		}
+
+		return string(successJSON)
+	}
+
+	t := Tool{
+		Name:       name,
+		Definition: toolDef,
+		Execute:    handler,
+	}
+
+	for _, opt := range opts {
+		opt(&t)
+	}
+
+	s.tools[name] = t
+}
+
 func (s *Store) GetTool(name string) (Tool, error) {
 	s.mtx.RLock()
 	defer s.mtx.RUnlock()
