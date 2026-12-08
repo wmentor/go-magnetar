@@ -28,6 +28,7 @@ func newEditCommand(t *testing.T) *Plugin {
 	p := &Plugin{}
 	require.NoError(t, p.Init(state, hub))
 	return p
+}
 	func TestEditExecuteUsageAndErrors(t *testing.T) {
 		p := newEditCommand(t)
 		tests := []struct {
