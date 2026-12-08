@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -37,14 +36,12 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
 	args := strings.TrimSpace(params.Args)
 	if args == "" {
-		fmt.Fprintln(os.Stdout, "Usage: /exec <command> [args...]")
-		return plugin.NopChatCommandResponse, nil
+		return &plugin.ChatCommandResponse{Stdout: "Usage: /exec <command> [args...]"}, nil
 	}
 
 	// security: block dangerous patterns
 	if p.interceptor.IsDangerous(args) {
-		fmt.Fprintln(os.Stdout, "Error: command blocked by security policy")
-		return plugin.NopChatCommandResponse, nil
+		return &plugin.ChatCommandResponse{Stdout: "Error: command blocked by security policy"}, nil
 	}
 
 	cmd := exec.CommandContext(ctx, "sh", "-c", args)
