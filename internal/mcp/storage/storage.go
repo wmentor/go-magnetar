@@ -4,13 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/wmentor/go-magnetar/internal/mcp"
+	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 )
 
@@ -134,12 +137,30 @@ func (s *Storage) All() []mcp.Config {
 	return result
 }
 
-// Enabled returns only configs with Enable=true.
-func (s *Storage) Enabled() []mcp.Config {
-	var result []mcp.Config
+// Enabled returns only configs with Enable=true, converted to plugin.MCP.
+func (s *Storage) Enabled() []plugin.MCP {
+	var result []plugin.MCP
 	for _, cfg := range s.configs {
 		if cfg.Enable {
-			result = append(result, cfg)
+			// Deep-copy slice and map to prevent shared references
+			var command []string
+			if len(cfg.Command) > 0 {
+				command = slices.Clone(cfg.Command)
+			}
+
+			var env map[string]string
+			if len(cfg.Env) > 0 {
+				env = maps.Clone(cfg.Env)
+			}
+
+			result = append(result, plugin.MCP{
+				Name:    cfg.Name,
+				Enable:  cfg.Enable,
+				Type:    cfg.Type,
+				URL:     cfg.URL,
+				Command: command,
+				Env:     env,
+			})
 		}
 	}
 	return result

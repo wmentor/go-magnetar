@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/wmentor/go-magnetar/internal/mcp"
-	"github.com/wmentor/go-magnetar/internal/mcp/storage"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
@@ -30,25 +28,28 @@ type Plugin struct {
 func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	p.state = s
 
-	// Get config directory from the concrete config
-	cfg := s.ConcreteConfig()
-	if cfg == nil {
-		return nil // No config available, skip MCP client initialization
-	}
-
-	configDir := cfg.ConfigDir()
-	mcpDir := filepath.Join(configDir, "mcp")
-
-	// Create storage and load MCP configs
-	store := storage.New(s.Printer)
-	if err := store.Load(mcpDir); err != nil {
-		return fmt.Errorf("mcpclient: failed to load configs: %w", err)
+	// Get MCP storage from state
+	if s.MCPStorage == nil {
+		return nil // No MCP storage available, skip initialization
 	}
 
 	// Get enabled configs
-	configs := store.Enabled()
-	if len(configs) == 0 {
+	mcpConfigs := s.MCPStorage.Enabled()
+	if len(mcpConfigs) == 0 {
 		return nil // No active MCP servers
+	}
+
+	// Convert plugin.MCP to mcp.Config for the manager
+	configs := make([]mcp.Config, len(mcpConfigs))
+	for i, mc := range mcpConfigs {
+		configs[i] = mcp.Config{
+			Name:    mc.Name,
+			Enable:  mc.Enable,
+			Type:    mc.Type,
+			URL:     mc.URL,
+			Command: mc.Command,
+			Env:     mc.Env,
+		}
 	}
 
 	// Create manager and connect to all servers

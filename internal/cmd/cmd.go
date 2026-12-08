@@ -19,6 +19,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/http/processor"
 	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/mask"
+	mcpstorage "github.com/wmentor/go-magnetar/internal/mcp/storage"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	skillplugin "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/skill"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -176,6 +177,14 @@ func Execute() error {
 		}
 		state.VectorStore = vecStore
 	}
+
+	// Initialize MCP storage
+	mcpStore := mcpstorage.New(currentPrinter)
+	mcpDir := filepath.Join(root.ConfigDir, "mcp")
+	if err := mcpStore.Load(mcpDir); err != nil {
+		return fmt.Errorf("mcp: failed to load configs: %w", err)
+	}
+	state.MCPStorage = mcpStore
 
 	if err := plugin.InitAll(state); err != nil {
 		return err

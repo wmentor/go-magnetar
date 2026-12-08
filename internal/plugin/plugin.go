@@ -49,6 +49,31 @@ type VectorStore interface {
 	RagSave(content string, prepend string, part int) bool
 }
 
+// MCP represents a single MCP server configuration.
+// It mirrors mcp.Config to avoid importing internal/mcp in the plugin package.
+type MCP struct {
+	// Name is a unique identifier for this MCP server.
+	Name string
+	// Enable controls whether this server is active.
+	Enable bool
+	// Type specifies the connection type: "stdio" or "http".
+	Type string
+	// URL is the server endpoint for http connections.
+	URL string
+	// Command is the executable and arguments for stdio connections.
+	Command []string
+	// Env contains environment variables passed to the stdio subprocess.
+	Env map[string]string
+}
+
+// MCPStorage abstracts MCP server configuration loading and retrieval.
+type MCPStorage interface {
+	// Load scans the given directory for MCP server YAML configs.
+	Load(mcpDir string) error
+	// Enabled returns only configs with Enable=true.
+	Enabled() []MCP
+}
+
 // State carries shared infrastructure injected into every plugin at Init time.
 // Named State (not Context) to avoid confusion with context.Context.
 type State struct {
@@ -67,6 +92,7 @@ type State struct {
 	VectorStore      VectorStore       // RAG vector store if RAG enabled.
 	MaskService      MaskService       // Mask service.
 	WebProcStore     WebProcessorStore // Web processor storage.
+	MCPStorage       MCPStorage        // MCP server configuration storage; nil if not initialized.
 }
 
 // ConcreteConfig returns the underlying *config.Config if s.Config is of that type.
@@ -101,6 +127,7 @@ func (s *State) Clone() *State {
 		VectorStore:      s.VectorStore,
 		MaskService:      s.MaskService,
 		WebProcStore:     s.WebProcStore,
+		MCPStorage:       s.MCPStorage,
 	}
 }
 
