@@ -826,7 +826,15 @@ The MCP client implementation is organized into three packages:
 |---|---|
 | `internal/mcp/` | Core types (`Config`, `RemoteTool`), `Client` (single connection wrapper), `Manager` (manages multiple connections) |
 | `internal/mcp/storage/` | Loads and validates YAML configs from `<config_dir>/mcp/*.yml` |
-| `internal/plugins/mcpclient/` | Plugin that wires storage + manager into the agent and registers tools via `ToolStore.RegisterWithSchema` |
+| `internal/plugins/mcpclient/` | Plugin that connects to servers and registers tools via `ToolStore.RegisterWithSchema` |
+
+**Storage initialization**: The MCP storage is created and loaded in `internal/cmd/cmd.go`, then passed to plugins via `plugin.State.MCPStorage`. This separation allows the storage to be initialized once at startup and shared across the application.
+
+**Plugin interfaces**: The `plugin` package defines two types to avoid circular dependencies:
+- `plugin.MCP` — mirrors `mcp.Config` with fields: `Name`, `Enable`, `Type`, `URL`, `Command`, `Env`
+- `plugin.MCPStorage` — interface with `Load(mcpDir string) error` and `Enabled() []MCP` methods
+
+The `internal/mcp/storage.Storage` type implements `plugin.MCPStorage`, converting internal `mcp.Config` to `plugin.MCP` when returning enabled configs.
 
 ### Configuration
 
@@ -862,15 +870,21 @@ For example, if a server named `fs` exposes a tool called `read_file`, the agent
 - Prevents collisions with built-in go-magnetar tools
 - Makes it obvious which server owns a tool
 
-**Registration flow** (in `internal/plugins/mcpclient/plugin.go`):
-1. `Storage.Load()` scans `<config_dir>/mcp/*.yml` and validates each file
-2. `Manager.ConnectAll()` creates a `Client` for each enabled config and connects
-3. `Manager.AllTools()` collects tools from all connected clients
-4. For each `RemoteTool`, the plugin:
-   - Converts the MCP tool's `InputSchema` to `json.RawMessage`
-   - Creates an exec function that calls `Client.CallTool()`
-   - Calls `ToolStore.RegisterWithSchema(name, description, inputSchema, execFunc)`
-5. On shutdown, `Manager.Close()` terminates all connections
+**Registration flow**:
+1. **Storage loading** (in `internal/cmd/cmd.go`):
+   - `mcpstorage.New(printer)` creates a new storage instance
+   - `mcpStore.Load(mcpDir)` scans `<config_dir>/mcp/*.yml` and validates each file
+   - `state.MCPStorage = mcpStore` passes the loaded storage to plugins
+2. **Plugin initialization** (in `internal/plugins/mcpclient/plugin.go`):
+   - Plugin retrieves enabled configs via `s.MCPStorage.Enabled()`
+   - Converts `plugin.MCP` configs to `mcp.Config` for the manager
+   - `Manager.ConnectAll()` creates a `Client` for each enabled config and connects
+   - `Manager.AllTools()` collects tools from all connected clients
+   - For each `RemoteTool`, the plugin:
+     - Converts the MCP tool's `InputSchema` to `json.RawMessage`
+     - Creates an exec function that calls `Client.CallTool()`
+     - Calls `ToolStore.RegisterWithSchema(name, description, inputSchema, execFunc)`
+3. **Shutdown**: `Manager.Close()` terminates all connections
 
 ### Adding New MCP Servers
 

@@ -18,7 +18,15 @@ The implementation lives in three packages:
 |---|---|
 | `internal/mcp/` | Types (`Config`, `RemoteTool`), `Client` (single connection), `Manager` (many connections) |
 | `internal/mcp/storage/` | Loads and validates YAML configs from the `mcp/` directory |
-| `internal/plugins/mcpclient/` | Plugin that wires storage + manager into the agent and registers tools via `ToolStore.RegisterWithSchema` |
+| `internal/plugins/mcpclient/` | Plugin that connects to servers and registers tools via `ToolStore.RegisterWithSchema` |
+
+**Storage initialization**: The MCP storage is created and loaded in `internal/cmd/cmd.go` before plugins are initialized, then passed to the plugin via `plugin.State.MCPStorage`. This separation allows the storage to be initialized once at startup and shared across the application.
+
+**Plugin interfaces**: The `plugin` package defines two types to avoid circular dependencies:
+- `plugin.MCP` — mirrors `mcp.Config` with fields: `Name`, `Enable`, `Type`, `URL`, `Command`, `Env`
+- `plugin.MCPStorage` — interface with `Load(mcpDir string) error` and `Enabled() []MCP` methods
+
+The `internal/mcp/storage.Storage` type implements `plugin.MCPStorage`, converting internal `mcp.Config` to `plugin.MCP` when returning enabled configs.
 
 ## Configuration format
 
@@ -176,9 +184,19 @@ If the directory does not exist, the MCP client is a no-op — no error, no tool
 
 ### Lifecycle
 
-- Connections are established once, during plugin `Init`, before the agent starts accepting input.
-- A failed connection for one server does **not** prevent other servers from connecting; the error is logged and the remaining servers continue.
-- On shutdown (context cancellation), `Manager.Close` terminates every subprocess and closes every session. Stdio subprocesses are killed with `SIGKILL` and reaped via `cmd.Wait`.
+1. **Storage loading** (in `internal/cmd/cmd.go`):
+   - `mcpstorage.New(printer)` creates a new storage instance
+   - `mcpStore.Load(mcpDir)` scans `<config_dir>/mcp/*.yml` and validates each file
+   - `state.MCPStorage = mcpStore` passes the loaded storage to plugins
+2. **Plugin initialization** (in `internal/plugins/mcpclient/plugin.go`):
+   - Plugin retrieves enabled configs via `s.MCPStorage.Enabled()`
+   - Converts `plugin.MCP` configs to `mcp.Config` for the manager
+   - `Manager.ConnectAll()` creates a `Client` for each enabled config and connects
+   - Connections are established once, before the agent starts accepting input
+   - A failed connection for one server does **not** prevent other servers from connecting; the error is logged and the remaining servers continue
+3. **Shutdown** (context cancellation):
+   - `Manager.Close` terminates every subprocess and closes every session
+   - Stdio subprocesses are killed with `SIGKILL` and reaped via `cmd.Wait`
 
 ## See also
 

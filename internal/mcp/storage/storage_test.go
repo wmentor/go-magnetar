@@ -341,6 +341,51 @@ func TestStorage_All_EmptyStorage(t *testing.T) {
 	assert.Nil(t, all)
 }
 
+func TestStorage_Enabled_DeepCopy(t *testing.T) {
+	t.Parallel()
+
+	// Create temp directory with a config that has Command and Env
+	dir := t.TempDir()
+	mcpDir := filepath.Join(dir, "mcp")
+	require.NoError(t, os.MkdirAll(mcpDir, 0o755))
+
+	content := `mcp:
+  name: test-server
+  enable: true
+  type: stdio
+  command: ["node", "server.js"]
+  env:
+    FOO: bar
+    BAZ: qux
+`
+	writeTestFile(t, mcpDir, "test.yml", content)
+
+	// Load configs
+	s := New(nil)
+	require.NoError(t, s.Load(mcpDir))
+
+	// Get enabled configs
+	result1 := s.Enabled()
+	require.Len(t, result1, 1)
+
+	// Mutate the returned Command slice
+	result1[0].Command[0] = "MUTATED"
+
+	// Mutate the returned Env map
+	result1[0].Env["FOO"] = "MUTATED"
+	result1[0].Env["NEW_KEY"] = "injected"
+
+	// Get enabled configs again - should not be affected
+	result2 := s.Enabled()
+	require.Len(t, result2, 1)
+
+	assert.Equal(t, "node", result2[0].Command[0], "Command slice should be deep-copied")
+	assert.Equal(t, "server.js", result2[0].Command[1], "Command slice should be deep-copied")
+	assert.Equal(t, "bar", result2[0].Env["FOO"], "Env map should be deep-copied")
+	assert.Equal(t, "qux", result2[0].Env["BAZ"], "Env map should be deep-copied")
+	assert.NotContains(t, result2[0].Env, "NEW_KEY", "Env map should be deep-copied")
+}
+
 func TestStorage_Enabled_EmptyStorage(t *testing.T) {
 	t.Parallel()
 
