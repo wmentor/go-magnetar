@@ -2,6 +2,7 @@
 name: explorer
 description: Specialized codebase exploration subagent
 temperature: 0.1
+context: true
 tools:
     - file_read
     - system_grep

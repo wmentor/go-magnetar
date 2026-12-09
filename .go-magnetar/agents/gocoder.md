@@ -3,7 +3,7 @@ name: gocoder
 description: Specialized Go developer subagent for go-magnetar (coding, refactoring, and testing)
 temperature: 0.2
 disable: false
-conetxt: true
+context: true
 tools:
   - file_read
   - file_list
