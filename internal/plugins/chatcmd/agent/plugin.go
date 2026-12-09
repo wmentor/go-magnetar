@@ -43,6 +43,10 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 			continue
 		}
 
+		if agent.Name == "generic" {
+			continue
+		}
+
 		hub.RegisterChatCommand(plugin.ChatCommand{
 			Name:    agent.Name,
 			Aliases: []string{},
