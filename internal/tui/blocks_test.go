@@ -235,3 +235,43 @@ func TestSplashBlockRender(t *testing.T) {
 		})
 	}
 }
+
+func TestDiffBlockRender(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "plain diff with tabs",
+			input: "-\tremoved\n+\tadded",
+			want:  "-   removed\n+   added",
+		},
+		{
+			name:  "ANSI colored diff with tabs",
+			input: "\033[31m-\tremoved\033[0m\n\033[32m+\tadded\033[0m",
+			want:  "\033[31m-   removed\033[0m\n\033[32m+   added\033[0m",
+		},
+		{
+			name:  "no tabs passes through unchanged",
+			input: "- removed\n+ added",
+			want:  "- removed\n+ added",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			t.Parallel()
+
+			block := diffBlock{text: tt.input}
+			got := block.render(80, nil)
+
+			if got != tt.want {
+				t.Errorf("diffBlock.render() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

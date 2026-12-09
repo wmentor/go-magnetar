@@ -61,16 +61,9 @@ func (b textBlock) render(width int, md *glamour.TermRenderer) string {
 type diffBlock struct{ text string }
 
 func (b diffBlock) render(width int, _ *glamour.TermRenderer) string {
-	// Render each line separately to preserve ANSI colors and avoid markdown processing.
-	lines := strings.Split(b.text, "\n")
-	var sb strings.Builder
-	for i, line := range lines {
-		if i > 0 {
-			sb.WriteByte('\n')
-		}
-		sb.WriteString(line)
-	}
-	return sb.String()
+	// Replace tabs with spaces for consistent visual width and mouse selection.
+	// ANSI colors are preserved by expandTabs.
+	return expandTabs(b.text)
 }
 
 // rawTextBlock renders plain text without markdown processing.
@@ -346,6 +339,8 @@ const tabWidth = 4
 
 // expandTabs replaces tab characters with spaces, using tab stops at every tabWidth columns.
 // This ensures consistent visual width for text selection and display.
+// ANSI escape sequences (starting with ESC and ending with a letter) are written to the
+// output but not counted toward the visible column position.
 func expandTabs(s string) string {
 	if !strings.ContainsRune(s, '\t') {
 		return s
@@ -353,14 +348,26 @@ func expandTabs(s string) string {
 
 	var sb strings.Builder
 	col := 0
+	inEscape := false
 	for _, r := range s {
-		switch r {
-		case '\t':
-			// Tab stops at every tabWidth columns
+		switch {
+		case r == '\033':
+			// Start of ANSI escape sequence — write but don't count as visible column.
+			inEscape = true
+			sb.WriteRune(r)
+		case inEscape:
+			// Inside ANSI escape sequence — write but don't count as visible column.
+			sb.WriteRune(r)
+			// ANSI escape sequences end with a letter (A-Z or a-z).
+			if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') {
+				inEscape = false
+			}
+		case r == '\t':
+			// Tab stops at every tabWidth columns.
 			spaces := tabWidth - (col % tabWidth)
 			sb.WriteString(strings.Repeat(" ", spaces))
 			col += spaces
-		case '\n':
+		case r == '\n':
 			sb.WriteRune(r)
 			col = 0
 		default:
