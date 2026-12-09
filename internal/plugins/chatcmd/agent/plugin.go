@@ -147,6 +147,10 @@ func (p *Plugin) continueAgent(ctx context.Context, params *plugin.ChatCommandIn
 		}, nil
 	}
 
+	agentName := p.agent.Name()
+	p.state.Printer.SetActivity(agentName)
+	defer p.state.Printer.SetActivity("")
+
 	response, err := p.agent.Ask(ctx, request)
 	if err != nil {
 		response = fmt.Sprintf("Error continuing conversation: %v\n", err)
