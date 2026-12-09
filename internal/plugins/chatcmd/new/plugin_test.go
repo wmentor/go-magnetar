@@ -102,7 +102,7 @@ func TestInitRegistersNewCommand(t *testing.T) {
 			require.NoError(t, err)
 			assert.NotNil(t, resp)
 			assert.True(t, agent.resetCalled)
-			assert.Equal(t, plugin.NopChatCommandResponse, resp)
+			assert.Equal(t, &plugin.ChatCommandResponse{Stdout: "New session started. Context cleared."}, resp)
 		})
 	}
 }
@@ -136,7 +136,7 @@ func TestNewCommandResetsAgentHistory(t *testing.T) {
 			resp, err := cmd.Execute(context.Background(), input)
 			require.NoError(t, err)
 			assert.True(t, agent.resetCalled)
-			assert.Equal(t, plugin.NopChatCommandResponse, resp)
+			assert.Equal(t, &plugin.ChatCommandResponse{Stdout: "New session started. Context cleared."}, resp)
 		})
 	}
 }

@@ -20,7 +20,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/idxtab` | — | Index multiple files/URLs from a JSON lines file (one per line, format: `{"source":"path\|url","message":"text"}`) |
 | `/index` | `/i` | Index a file, URL, or directory into RAG knowledge base (use `-r` for directories) |
 | `/init` | — | Initialize project documentation (AGENTS.md) by analyzing codebase structure |
-| `/new` | — | Start a new session and clear conversation history |
+| `/new` | — | Start a new chat session |
 | `/profile` | — | Show current profile or switch to a different profile |
 | `/readonly` | — | Toggle read-only mode (blocks all modification operations) |
 | `/revert` | `/r` | Revert to the previous assistant answer and display it again |
@@ -404,6 +404,17 @@ If the index is not a non-negative integer, the command prints its usage. If no 
 > /copy 5
 Nothing to copy: no response found at index 5
 ```
+
+
+## /new Command
+
+Start a new session and clear conversation history:
+
+```
+> /new
+New session started. Context cleared.
+```
+
 
 ## Paste Buffer
 
