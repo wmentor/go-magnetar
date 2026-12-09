@@ -99,6 +99,11 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 		m.rendered = nil
 		m.refreshViewport()
 	default:
+		// Intercept paste events before they reach the textarea.
+		if cmd := m.handlePaste(msg); cmd != nil {
+			// Paste was handled; do not pass to textarea.
+			break
+		}
 		cmds = append(cmds, m.updateInput(msg))
 	}
 	return cmds
@@ -109,6 +114,12 @@ func (m *model) handleEnter() []tea.Cmd {
 	text := strings.TrimSpace(m.input.Value())
 	if text == "" {
 		return nil
+	}
+
+	// Replace paste placeholders with actual content
+	if len(m.pasteBuffer) > 0 {
+		text = replacePastePlaceholders(text, m.pasteBuffer)
+		m.resetPasteState()
 	}
 
 	// If completion picker is visible, accept the current selection

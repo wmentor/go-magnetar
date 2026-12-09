@@ -405,6 +405,33 @@ If the index is not a non-negative integer, the command prints its usage. If no 
 Nothing to copy: no response found at index 5
 ```
 
+## Paste Buffer
+
+When pasting text into the chat input (via Ctrl+V or terminal bracketed paste), go-magnetar optimizes the experience based on content size:
+
+**Short text** (≤32 characters, no newlines/tabs):
+- Inserted directly into the input field
+- Behaves like normal typing
+
+**Long or multiline text** (>32 characters OR contains newlines/tabs):
+- A placeholder `[PASTE-N]` is inserted instead (e.g., `[PASTE-1]`, `[PASTE-2]`)
+- The actual content is stored in a buffer
+- Placeholders are automatically replaced with the original content when you press Enter
+
+**Example:**
+```
+> Please review this code:
+[PASTE-1]
+
+# After pressing Enter, [PASTE-1] is replaced with the full pasted content
+```
+
+**Notes:**
+- Multiple pastes in the same input create sequential placeholders: `[PASTE-1]`, `[PASTE-2]`, etc.
+- Placeholders are reset after each message is sent
+- If you manually type `[PASTE-N]` where N exceeds the buffer size, it's left as-is
+- This optimization prevents terminal rendering issues with large pasted content
+
 ## Mouse Text Selection
 
 In the interactive TUI mode, you can select text with the mouse and copy it to the clipboard:

@@ -100,6 +100,10 @@ type model struct {
 	selStart  struct{ x, y int }
 	selEnd    struct{ x, y int }
 
+	// Paste buffer for placeholder-based paste handling
+	pasteBuffer []string // stores pasted text contents (index 0 = PASTE-1)
+	pasteCount  int      // counter for current input session
+
 	quitting bool
 
 	// skillName is applied on first input if non-empty.
@@ -503,6 +507,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Show the question in the UI
 		m.appendBlock(noticeBlock{text: "❓ " + msg.question})
 		m.layout()
+
+	case pasteMsg:
+		// Handle clipboard paste result (from Ctrl+V async read)
+		if cmd := m.processPasteContent(msg.text); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	}
 
 	// Start spinner when becoming busy.
