@@ -170,6 +170,11 @@ func NewBaseAgent(ac *AgentConfig) *Agent {
 	}
 }
 
+// Name returns the agent's name.
+func (b *Agent) Name() string {
+	return b.name
+}
+
 // Messages returns the current message history.
 func (b *Agent) Messages() []openai.ChatCompletionMessage {
 	return b.messages
