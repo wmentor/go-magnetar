@@ -1021,7 +1021,7 @@ func (g *GitHubTools) FetchMilestone(ctx context.Context, repo string, milestone
 		HTMLURL   string `json:"html_url"`
 	}
 
-	issuesURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues?state=all&milestone=%s", owner, repoName, milestoneNum)
+	issuesURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues?state=all&milestone=%s&per_page=100", owner, repoName, milestoneNum)
 	respIssues, err := g.fetchWithHeaders(ctx, http.MethodGet, issuesURL)
 	if err != nil {
 		g.printer.ToolCall(printer.IconError, "github_milestone: failed to fetch issues", "err", err)

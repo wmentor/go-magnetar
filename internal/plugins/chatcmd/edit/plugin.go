@@ -81,6 +81,7 @@ func (p *Plugin) execute(_ context.Context, params *plugin.ChatCommandInput) (*p
 
 	return plugin.NopChatCommandResponse, nil
 }
+
 // messagef returns a usage or error message as the command output. Like the /tool error
 // responses, it sets NoLog, because the message is not a result to keep.
 func messagef(format string, args ...any) *plugin.ChatCommandResponse {
