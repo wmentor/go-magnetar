@@ -283,6 +283,26 @@ func TestExpandTabs(t *testing.T) {
 			input: "\t\t",
 			want:  "        ",
 		},
+		{
+			name:  "ANSI color code before tab",
+			input: "\033[31m- \thello\033[0m",
+			want:  "\033[31m-   hello\033[0m",
+		},
+		{
+			name:  "ANSI color code at start",
+			input: "\033[32m\t+hello\033[0m",
+			want:  "\033[32m    +hello\033[0m",
+		},
+		{
+			name:  "multiple ANSI codes with tabs",
+			input: "\033[31m-\t\033[0m\thello",
+			want:  "\033[31m-   \033[0m    hello",
+		},
+		{
+			name:  "ANSI code after tab",
+			input: "\t\033[31mhello\033[0m",
+			want:  "    \033[31mhello\033[0m",
+		},
 	}
 
 	for _, tt := range tests {
