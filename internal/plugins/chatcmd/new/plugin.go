@@ -2,8 +2,6 @@ package newplugin
 
 import (
 	"context"
-	"fmt"
-	"os"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
@@ -21,8 +19,7 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 		Help: "Start a new session and clear conversation history.",
 		Execute: func(_ context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
 			params.AgentHandler.Reset()
-			fmt.Fprintln(os.Stdout, "New session started. Context cleared.")
-			return plugin.NopChatCommandResponse, nil
+			return &plugin.ChatCommandResponse{Stdout: "New session started. Context cleared."}, nil
 		},
 	})
 	return nil
