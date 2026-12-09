@@ -109,6 +109,10 @@ type model struct {
 	askPending  bool
 	askQuestion string
 	askResult   chan string
+
+	// initialMessages holds messages buffered during startup before the program was set.
+	// These are sent via tea.Batch() in Init() to avoid deadlock.
+	initialMessages []tea.Msg
 }
 
 // statusSpinner is the spinner animation used during busy states.
@@ -217,21 +221,29 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 		sort.Strings(mcpServers)
 	}
 
+	// Drain buffered messages from the TUI printer before the program starts.
+	// This avoids deadlock because prog.Send() blocks until p.Run() is called.
+	var initialMessages []tea.Msg
+	if tuiPrinter, ok := opts.State.Printer.(*tuiPrinter); ok {
+		initialMessages = tuiPrinter.drainBuffer()
+	}
+
 	m := &model{
-		cfg:          opts.Config,
-		state:        opts.State,
-		agent:        opts.Agent,
-		version:      versionStr,
-		cwd:          cwd,
-		gitBranch:    gitBranch,
-		viewport:     vp,
-		input:        ta,
-		spin:         sp,
-		picker:       commandPicker{},
-		history:      history,
-		md:           md,
-		skillName:    opts.SkillName,
-		pluginsPanel: newPluginsPanel(opts.Config, mcpServers),
+		cfg:             opts.Config,
+		state:           opts.State,
+		agent:           opts.Agent,
+		version:         versionStr,
+		cwd:             cwd,
+		gitBranch:       gitBranch,
+		viewport:        vp,
+		input:           ta,
+		spin:            sp,
+		picker:          commandPicker{},
+		history:         history,
+		md:              md,
+		skillName:       opts.SkillName,
+		pluginsPanel:    newPluginsPanel(opts.Config, mcpServers),
+		initialMessages: initialMessages,
 	}
 
 	// Welcome banner.
@@ -263,9 +275,27 @@ func (m *model) setProgram(p *tea.Program) {
 	m.program = p
 }
 
-// Init starts nothing: the spinner ticks only while a turn is running.
+// Init returns the initial command. If there are buffered startup messages,
+// they are sent via tea.Batch() to avoid deadlock (prog.Send() blocks until
+// p.Run() is called, but the buffer was drained before the program started).
 func (m *model) Init() tea.Cmd {
-	return nil
+	if len(m.initialMessages) == 0 {
+		return nil
+	}
+
+	// Create commands that return each buffered message
+	cmds := make([]tea.Cmd, 0, len(m.initialMessages))
+	for _, msg := range m.initialMessages {
+		capturedMsg := msg // Capture for closure
+		cmds = append(cmds, func() tea.Msg {
+			return capturedMsg
+		})
+	}
+
+	// Clear initial messages after creating commands
+	m.initialMessages = nil
+
+	return tea.Batch(cmds...)
 }
 
 // sendResultMsg is sent when an agent turn completes.
