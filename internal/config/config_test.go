@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSetProfileUpdatesProfileKey(t *testing.T) {
@@ -142,5 +143,40 @@ func TestDefaultCompactMode(t *testing.T) {
 
 	if got := cfg.String("compact.mode"); got != "soft" {
 		t.Errorf("String(\"compact.mode\") = %q, want \"soft\"", got)
+	}
+}
+
+func TestDurationUsesCalcKey(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	testConfig := `version: "1.0"
+profile: work
+
+beep:
+  timeout: 15s
+
+profiles:
+  work:
+    llm:
+      request_timeout: 45s
+`
+	if err := os.WriteFile(path, []byte(testConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := cfg.Duration("beep.timeout"); got != 15*time.Second {
+		t.Errorf("Duration(\"beep.timeout\") = %v, want %v", got, 15*time.Second)
+	}
+	if got := cfg.Duration("beep_timeout"); got != 15*time.Second {
+		t.Errorf("Duration(\"beep_timeout\") = %v, want %v", got, 15*time.Second)
+	}
+	if got := cfg.ProfileParamDuration("llm.request_timeout"); got != 45*time.Second {
+		t.Errorf("ProfileParamDuration(\"llm.request_timeout\") = %v, want %v", got, 45*time.Second)
 	}
 }
