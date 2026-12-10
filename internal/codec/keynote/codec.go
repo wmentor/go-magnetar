@@ -3,11 +3,8 @@ package keynote
 import (
 	"fmt"
 
-	"github.com/pkg/errors"
 	"github.com/wmentor/iwaread"
 )
-
-var ErrInvalidFileFormat = errors.New("invalid file format")
 
 type Codec struct{}
 
