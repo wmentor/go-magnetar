@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/alecthomas/kong"
 	"github.com/pkg/errors"
@@ -23,6 +24,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	skillplugin "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/skill"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/printer/multi"
 	"github.com/wmentor/go-magnetar/internal/response"
 	"github.com/wmentor/go-magnetar/internal/skill"
 	"github.com/wmentor/go-magnetar/internal/store"
@@ -45,6 +47,7 @@ type Globals struct {
 	Server    bool     `help:"launch in HTTP server mode"`
 	Daemon    bool     `long:"daemon" short:"d" help:"Run as daemon"`
 	NoStream  bool     `long:"no-stream" help:"Disable streaming"`
+	AuditLog  bool     `long:"audit-log" help:"Enable audit logging to file"`
 	Prompt    []string `arg:"" optional:"" help:"Prompt to execute directly"`
 	Version   bool     `short:"v" help:"Show version"`
 }
@@ -112,6 +115,26 @@ func Execute() error {
 		printer.SetDefault(printer.New(os.Stderr, false))
 	}
 
+	// Stage 1.5: Audit log setup — open log file if audit-log is enabled.
+	// Multi-printer creation is deferred until after we know if we're in interactive mode.
+	var auditFile *os.File
+	if root.AuditLog {
+		logsDir := filepath.Join(root.ConfigDir, "logs")
+		if err := os.MkdirAll(logsDir, 0o755); err != nil {
+			return fmt.Errorf("audit-log: create logs directory: %w", err)
+		}
+
+		logName := fmt.Sprintf("log-%s.log", time.Now().Format("2006-01-02-15-04"))
+		logPath := filepath.Join(logsDir, logName)
+
+		var err error
+		auditFile, err = os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			return fmt.Errorf("audit-log: open log file: %w", err)
+		}
+		defer auditFile.Close()
+	}
+
 	workDir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("get work dir error: %w", err)
@@ -147,10 +170,26 @@ func Execute() error {
 	var currentPrinter printer.Printer
 	if isInteractive {
 		// Create TUI printer without program yet (will be set later in tui.Run)
-		currentPrinter = tui.NewTUIPrinter(nil, printer.GetDefault(), cfg.Bool("verbose"))
+		tuiPrinter := tui.NewTUIPrinter(nil, printer.GetDefault(), cfg.Bool("verbose"))
+		if root.AuditLog {
+			// In interactive mode with audit log, wrap TUI printer and file printer
+			filePrinter := printer.New(auditFile, true)
+			currentPrinter = multi.New(tuiPrinter, filePrinter)
+		} else {
+			currentPrinter = tuiPrinter
+		}
 		printer.SetDefault(currentPrinter)
 	} else {
-		currentPrinter = printer.GetDefault()
+		if root.AuditLog {
+			// In non-interactive mode with audit log, wrap default printer and file printer
+			filePrinter := printer.New(auditFile, true)
+			defaultPrinter := printer.GetDefault()
+			multiPrinter := multi.New(defaultPrinter, filePrinter)
+			printer.SetDefault(multiPrinter)
+			currentPrinter = multiPrinter
+		} else {
+			currentPrinter = printer.GetDefault()
+		}
 	}
 
 	state := &plugin.State{
