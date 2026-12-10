@@ -12,6 +12,7 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `-a, --agent <agent>` | Start chat with a selected agent. |
 | `--session <path>` | Load a previously saved conversation session from a JSON file. |
 | `--read-only` | Run in read-only mode. Disables file write operations and shell modifications. |
+| `--audit-log` | Enable audit logging to file. Creates a timestamped log file in `<config-dir>/logs/` with all agent output. |
 | `--config-dir <path>` | Set the configuration directory. Default: `~/.go-magnetar`. Can also be set via `MAGNETAR_CONFIG_DIR` environment variable. |
 | `<prompt>` | Direct prompt argument(s). When provided, runs in non-interactive mode and executes the prompt(s) as input. Multiple arguments are joined with newlines. |
 | `-d, --daemon` | Run as a background daemon. Requires `--mcp` with `mcp.mode: http` configuration. Starts go-magnetar in detached mode, suitable for long-running server processes. |
@@ -48,7 +49,11 @@ go-magnetar --session session.json
 # Run in read-only mode
 go-magnetar --read-only
 
-# Enable execution time display
+# Enable audit logging
+go-magnetar --audit-log
+
+# Combine audit logging with other flags
+go-magnetar -p production --audit-log
 
 # Launch in MCP server mode
 go-magnetar --mcp
@@ -174,6 +179,58 @@ go-magnetar --session /tmp/my-session.json
 ## Read-Only Mode
 
 When the system is in read-only mode, **NO modification operations are allowed** — all such commands and tool calls are automatically rejected.
+
+## Audit Logging
+
+The `--audit-log` flag enables comprehensive audit logging of all agent output to a timestamped file. This is useful for compliance, debugging, and maintaining a record of agent interactions.
+
+### How It Works
+
+When audit logging is enabled:
+
+1. A `logs/` directory is created under the configuration directory (if it doesn't exist)
+2. All agent output is written to a log file with a timestamp in the filename
+3. Output is duplicated to both the terminal/TUI and the log file using a multi-printer
+4. Works in both interactive and non-interactive modes
+
+### Log File Location
+
+Log files are stored at:
+
+```
+<config-dir>/logs/log-YYYY-MM-DD-HH-MM.log
+```
+
+For example:
+- Default config: `~/.go-magnetar/logs/log-2025-07-15-14-30.log`
+- Custom config: `/custom/path/logs/log-2025-07-15-14-30.log`
+
+### Usage Examples
+
+```bash
+# Enable audit logging in interactive mode
+go-magnetar --audit-log
+
+# Enable audit logging in non-interactive mode
+go-magnetar --audit-log -f input.txt
+
+# Combine with profile selection
+go-magnetar -p production --audit-log
+
+# Use with custom config directory
+go-magnetar --config-dir /custom/path --audit-log
+```
+
+### What Gets Logged
+
+The audit log captures all agent output, including:
+- User prompts and queries
+- Agent responses and explanations
+- Tool calls and their results
+- Error messages and warnings
+- System messages and status updates
+
+This provides a complete record of the agent's activity for review and analysis.
 
 ## Skills
 
