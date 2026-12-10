@@ -18,11 +18,13 @@ import (
 
 // mockClient implements the requester.Client interface for testing
 type mockClient struct {
-	resp *http.Response
-	err  error
+	resp    *http.Response
+	err     error
+	lastReq *http.Request
 }
 
 func (m *mockClient) Do(req *http.Request) (*http.Response, error) {
+	m.lastReq = req
 	return m.resp, m.err
 }
 
@@ -111,6 +113,47 @@ confluence:
 	assert.Contains(t, respType.Result, "Total Results")
 	assert.Contains(t, respType.Result, "Test Page")
 	assert.Contains(t, respType.Result, "https://confluence.example.com/spaces/TEST/pages/123")
+}
+
+func TestSearchTool_SearchEncodesCQLAndSpecialCharacters(t *testing.T) {
+	t.Parallel()
+
+	body := []byte(`{"results":[],"start":0,"limit":10,"size":0}`)
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     map[string][]string{"Content-Type": {"application/json"}},
+		Body:       &mockReadCloser{data: body, pos: 0},
+	}
+
+	client := &mockClient{resp: resp}
+	clientFactory := &mockClientFactory{client: client}
+
+	configPath := t.TempDir() + "/config.yml"
+	configContent := `version: "1.0"
+profile: default
+confluence:
+  enable: true
+  base_url: "https://confluence.example.com/"
+  api_key: test-token
+`
+	assert.NoError(t, os.WriteFile(configPath, []byte(configContent), 0o600))
+
+	cfg, err := config.Load(configPath)
+	assert.NoError(t, err)
+
+	tool := NewSearchTool(cfg, printer.GetDefault(), clientFactory)
+	query := `text ~ "a&b=c#1" and type=page`
+	_, err = tool.Search(context.Background(), &SearchParams{
+		Query: query,
+		Limit: 10,
+	})
+	assert.NoError(t, err)
+	assert.NotNil(t, client.lastReq)
+	assert.Equal(t, "/rest/api/search", client.lastReq.URL.Path)
+	assert.Equal(t, query+" order by favorite desc", client.lastReq.URL.Query().Get("cql"))
+	assert.Equal(t, "10", client.lastReq.URL.Query().Get("limit"))
+	assert.NotContains(t, client.lastReq.URL.RawQuery, "a&b")
+	assert.NotContains(t, client.lastReq.URL.RawQuery, "#")
 }
 
 func TestSearchTool_NameAndDescription(t *testing.T) {
