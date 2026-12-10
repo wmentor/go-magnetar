@@ -280,4 +280,35 @@ profiles:
 			t.Errorf("ProfileParamString = %q, want %q", apiKey, expected)
 		}
 	})
+
+	t.Run("ProfileParamString does not double-resolve", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		configFile := filepath.Join(tmpDir, "config.yml")
+		configContent := `version: "1.0"
+profile: default
+profiles:
+  default:
+    test:
+      value: "$env:LITERAL_PATTERN"
+`
+		if err := os.WriteFile(configFile, []byte(configContent), 0o644); err != nil {
+			t.Fatalf("failed to create config file: %v", err)
+		}
+
+		// Set the env var to a value that itself contains $env: pattern
+		os.Setenv("LITERAL_PATTERN", "contains-$env:NESTED")
+		defer os.Unsetenv("LITERAL_PATTERN")
+
+		cfg, err := Load(configFile)
+		if err != nil {
+			t.Fatalf("failed to load config: %v", err)
+		}
+
+		result := cfg.ProfileParamString("test.value")
+		// Should be resolved once to "contains-$env:NESTED", not double-resolved
+		expected := "contains-$env:NESTED"
+		if result != expected {
+			t.Errorf("ProfileParamString double-resolved: got %q, want %q", result, expected)
+		}
+	})
 }

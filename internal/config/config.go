@@ -190,7 +190,7 @@ func (c *Config) Strings(key string) []string {
 
 // String returns the string value for the given key.
 func (c *Config) ProfileParamString(key string) string {
-	return ResolveEnvVars(c.String(c.makeProfileKey(key)), c.configDir)
+	return c.String(c.makeProfileKey(key))
 }
 
 // Bool returns the boolean value for the given key.
