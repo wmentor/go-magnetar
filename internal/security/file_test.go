@@ -50,9 +50,9 @@ func TestNewFileGuard(t *testing.T) {
 		wantOrder []string // expected order of paths (longest first)
 	}{
 		{
-			name:      "empty config",
+			name:      "empty config uses defaults",
 			dirMap:    map[string]string{},
-			wantCount: 0,
+			wantCount: 2, // /tmp and workDir defaults
 			wantOrder: nil,
 		},
 		{
@@ -96,7 +96,8 @@ func TestNewFileGuard(t *testing.T) {
 				},
 			}
 
-			fg, err := NewFileGuard(cfg)
+			tempDir := t.TempDir()
+			fg, err := NewFileGuard(tempDir, cfg)
 			if err != nil {
 				t.Fatalf("NewFileGuard() unexpected error: %v", err)
 			}
@@ -123,13 +124,98 @@ func TestNewFileGuard_NilMap(t *testing.T) {
 		mapValues: nil,
 	}
 
-	fg, err := NewFileGuard(cfg)
+	tempDir := t.TempDir()
+	fg, err := NewFileGuard(tempDir, cfg)
 	if err != nil {
 		t.Fatalf("NewFileGuard() unexpected error: %v", err)
 	}
 
-	if len(fg.dirs) != 0 {
-		t.Errorf("NewFileGuard() dirs count = %d, want 0", len(fg.dirs))
+	// When config is empty, defaults should be applied
+	if len(fg.dirs) != 2 {
+		t.Errorf("NewFileGuard() dirs count = %d, want 2 (defaults)", len(fg.dirs))
+	}
+
+	// Verify default rules are present
+	hasTmp := false
+	hasWorkDir := false
+	for _, dir := range fg.dirs {
+		if dir.Path == "/tmp" && dir.Access == "rw" {
+			hasTmp = true
+		}
+		if dir.Path == tempDir && dir.Access == "rw" {
+			hasWorkDir = true
+		}
+	}
+
+	if !hasTmp {
+		t.Error("NewFileGuard() missing default /tmp rule")
+	}
+	if !hasWorkDir {
+		t.Error("NewFileGuard() missing default workDir rule")
+	}
+}
+
+func TestNewFileGuard_DefaultRules(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		dirMap map[string]string
+	}{
+		{
+			name:   "empty map",
+			dirMap: map[string]string{},
+		},
+		{
+			name:   "nil map",
+			dirMap: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			cfg := &mockConfig{
+				mapValues: map[string]map[string]string{
+					"guard.directories": tt.dirMap,
+				},
+			}
+
+			tempDir := t.TempDir()
+			fg, err := NewFileGuard(tempDir, cfg)
+			if err != nil {
+				t.Fatalf("NewFileGuard() unexpected error: %v", err)
+			}
+
+			// Should have exactly 2 default rules
+			if len(fg.dirs) != 2 {
+				t.Fatalf("NewFileGuard() dirs count = %d, want 2", len(fg.dirs))
+			}
+
+			// Verify /tmp is accessible with rw
+			err = fg.Check("/tmp/test.txt", nil, false)
+			if err != nil {
+				t.Errorf("Check(/tmp/test.txt) should be allowed, got error: %v", err)
+			}
+
+			err = fg.Check("/tmp/test.txt", nil, true)
+			if err != nil {
+				t.Errorf("Check(/tmp/test.txt, forWrite=true) should be allowed, got error: %v", err)
+			}
+
+			// Verify workDir is accessible with rw
+			err = fg.Check(tempDir+"/test.txt", nil, false)
+			if err != nil {
+				t.Errorf("Check(workDir/test.txt) should be allowed, got error: %v", err)
+			}
+
+			err = fg.Check(tempDir+"/test.txt", nil, true)
+			if err != nil {
+				t.Errorf("Check(workDir/test.txt, forWrite=true) should be allowed, got error: %v", err)
+			}
+		})
 	}
 }
 
@@ -191,7 +277,8 @@ func TestNewFileGuard_InvalidAccess(t *testing.T) {
 				},
 			}
 
-			_, err := NewFileGuard(cfg)
+			tempDir := t.TempDir()
+			_, err := NewFileGuard(tempDir, cfg)
 
 			if tt.wantErr {
 				if err == nil {
@@ -641,7 +728,8 @@ func TestNewFileGuard_HomeDirectoryExpansion(t *testing.T) {
 				},
 			}
 
-			fg, err := NewFileGuard(cfg)
+			tempDir := t.TempDir()
+			fg, err := NewFileGuard(tempDir, cfg)
 			if err != nil {
 				t.Fatalf("NewFileGuard() unexpected error: %v", err)
 			}

@@ -26,6 +26,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/printer/multi"
 	"github.com/wmentor/go-magnetar/internal/response"
+	"github.com/wmentor/go-magnetar/internal/security"
 	"github.com/wmentor/go-magnetar/internal/skill"
 	"github.com/wmentor/go-magnetar/internal/store"
 	"github.com/wmentor/go-magnetar/internal/template"
@@ -152,9 +153,9 @@ func Execute() error {
 
 	responseStore := response.New(plugin.DefaultResponseStoreSize) // circular buffer with capacity DefaultResponseStoreSize
 
-	rootFS, err := os.OpenRoot(workDir)
+	rootFS, err := security.NewFileGuard(workDir, cfg)
 	if err != nil {
-		return fmt.Errorf("open work dir error: %w", err)
+		return fmt.Errorf("create file guard error: %w", err)
 	}
 	defer rootFS.Close()
 
@@ -207,6 +208,9 @@ func Execute() error {
 		Root:             rootFS,
 		WebProcStore:     processor.NewStore(),
 	}
+
+	// Set state in FileGuard for read-only mode enforcement
+	rootFS.SetState(state)
 
 	if cfg.Bool("rag.enable") && cfg.String("rag.llm.base_url") != "" {
 		// Create store instance

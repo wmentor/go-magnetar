@@ -1,5 +1,5 @@
 guard:
-  enable: false  # disable guard agent for exec commands (default: false)
+  enable: true  # disable guard agent for exec commands (default: false)
   ask: false  # ask user for confirmation when guard blocks a command (default: false)
   allow: ["ls", "pwd"]  # list of trusted utilities that are safe to execute (e.g., ["ls", "pwd"])
 
@@ -12,4 +12,6 @@ guard:
   # More specific (longer) paths take priority over shorter ones
   directories:
     "/tmp": "rw"
-    "/home": "ro"
+    "~": "ro"
+    "~/.ssh": "deny"
+    "~/work": "rw"
