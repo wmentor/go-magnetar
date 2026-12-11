@@ -599,7 +599,7 @@ Execute any registered plugin tool directly from the REPL by passing its name an
 
 Run a tool that takes no parameters (defaults to `{}`):
 ```
-> /tool system_date
+> /tool date
 Mon Nov 28 14:00:00 UTC 2026
 ```
 

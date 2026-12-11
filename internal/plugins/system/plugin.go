@@ -43,7 +43,7 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 			tools.OptionUseToolKey(true), tools.OptionRateLimit(3))
 	}
 
-	// Register system_date tool
+	// Register date tool
 	p.tool = date.New(cfg, s.Printer, s)
 	s.ToolStore.Register(p.tool.Name(), p.tool.Description(), p.tool.Exec)
 

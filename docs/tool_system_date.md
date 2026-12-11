@@ -1,6 +1,6 @@
-# system_date Tool
+# date Tool
 
-The `system_date` tool returns the current system date in the "Mon Jan _2 15:04:05 MST 2006" format.
+The `date` tool returns the current system date in the "Mon Jan _2 15:04:05 MST 2006" format.
 
 ## Overview
 
@@ -40,7 +40,7 @@ When the LLM needs to know the current date for a query like "What day is today?
 
 ```json
 {
-  "tool": "system_date"
+  "tool": "date"
 }
 ```
 
