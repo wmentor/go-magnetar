@@ -8,6 +8,7 @@ import (
 	docxlib "github.com/fumiama/go-docx"
 
 	"github.com/wmentor/go-magnetar/internal/codec/docx"
+	"github.com/wmentor/go-magnetar/internal/codec/testutil"
 )
 
 func TestReadFile(t *testing.T) {
@@ -22,12 +23,12 @@ func TestReadFile(t *testing.T) {
 		t.Fatalf("read file %q error: %v", filename, err)
 	}
 
-	expect, err := os.ReadFile("testdata/1.md")
+	expect, err := testutil.ReadFile("testdata/1.md")
 	if err != nil {
 		t.Fatalf("read file %q error: %v", filename, err)
 	}
 
-	if string(expect) != data {
+	if expect != data {
 		t.Fatalf("invalid result")
 	}
 }

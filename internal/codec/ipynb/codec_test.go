@@ -1,10 +1,10 @@
 package ipynb_test
 
 import (
-	"os"
 	"testing"
 
 	"github.com/wmentor/go-magnetar/internal/codec/ipynb"
+	"github.com/wmentor/go-magnetar/internal/codec/testutil"
 )
 
 func TestReadFile(t *testing.T) {
@@ -19,12 +19,12 @@ func TestReadFile(t *testing.T) {
 		t.Fatalf("read file %q error: %v", filename, err)
 	}
 
-	expect, err := os.ReadFile("./testdata/test1.md")
+	expect, err := testutil.ReadFile("./testdata/test1.md")
 	if err != nil {
 		t.Fatalf("read file %q error: %v", filename, err)
 	}
 
-	if string(expect) != data {
+	if expect != data {
 		t.Fatalf("invalid result")
 	}
 }
