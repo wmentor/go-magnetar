@@ -13,7 +13,7 @@ The tool provides a safe way to search for text patterns in files using system g
 - **Case Insensitive**: Searches are case-insensitive by default
 - **Line Numbers**: Results include line numbers for matching lines
 - ** Ripgrep Support**: Automatically uses ripgrep if available (faster than grep)
-- **Sandboxed Execution**: Runs within the agent's sandboxed filesystem
+- **FileGuard-Controlled Execution**: Runs within the agent's FileGuard access control
 
 ## Configuration
 
@@ -25,7 +25,7 @@ The tool is invoked by the LLM when it needs to search for patterns in files. Th
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `filename` | string | Path to the file or directory to search (relative to the sandbox root) |
+| `filename` | string | Path to the file or directory to search (resolved against FileGuard directory rules) |
 | `pattern` | string | Regular expression pattern to search for |
 
 ## Examples

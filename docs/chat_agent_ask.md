@@ -210,4 +210,4 @@ File-mutating tools that run **after all parallel tools finish**, one at a time,
 
 - Search tool calls are limited to prevent resource exhaustion
 - Lookup tools can still loop if arguments change (mitigated by max iterations)
-- Tool execution is sandboxed through error handling
+- Tool execution is controlled by FileGuard directory-based access rules

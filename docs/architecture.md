@@ -218,7 +218,7 @@ REPL --> user_input
                                  --> return joined top-N texts
                                  --> store.Search(queryVector)  (chromem/qdrant)
                      --> web_fetch:  fetch -> HTML cleanup -> Readability extraction -> Markdown
-                    --> file_*:     sandboxed filesystem ops
+                    --> file_*:     FileGuard-controlled filesystem ops
    --> output answer to stdout
 ```
 
@@ -453,7 +453,7 @@ type Plugin interface {
 
 type State struct {
     Config           *config.Config
-    Root             *os.Root // sandboxed filesystem; nil in the indexer context.
+    Root             FileGuard // directory-based access control; nil in the indexer context.
     Printer          printer.Printer
     ReadOnly         bool                    // if true, disable file write operations.
     SkillStore       SkillStore              // skill storage interface.
