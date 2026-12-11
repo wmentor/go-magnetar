@@ -117,14 +117,12 @@ func (t *SearchTool) Search(ctx context.Context, params *SearchParams) (any, err
 
 	t.printer.ToolCall(printer.IconSearch, "confluence_search", "query", params.Query, "limit", limit)
 
-	// URL-encode the query
-	encodedQuery := url.QueryEscape(params.Query)
-
 	// Build the search URL
 	// CQL format: text ~ "query" and type=page order by favorite desc
+	cql := fmt.Sprintf("%s order by favorite desc", params.Query)
 	baseURL := strings.TrimSuffix(t.cfg.String("confluence.base_url"), "/")
-	searchURL := fmt.Sprintf("%s/rest/api/search?cql=%s+order+by+favorite+desc&limit=%d",
-		baseURL, encodedQuery, limit)
+	searchURL := fmt.Sprintf("%s/rest/api/search?cql=%s&limit=%d",
+		baseURL, url.QueryEscape(cql), limit)
 
 	ctx, cancel := context.WithTimeout(ctx, confluenceSearchDefaultTimeout)
 	defer cancel()
