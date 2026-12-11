@@ -3,9 +3,11 @@ package jiraplug
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/tools"
 	"github.com/wmentor/go-magnetar/internal/tools/jira"
 )
 
@@ -53,7 +55,30 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 
 func (p *Plugin) webFetchProc(ctx context.Context, urlSrc string) (string, error) {
 	cfg := p.state.Config
-	if strings.HasPrefix(urlSrc, cfg.String("jira.base_url")) && (strings.Contains(urlSrc, "/browse/") || strings.Contains(urlSrc, "/issues/")) {
+	if !strings.HasPrefix(urlSrc, cfg.String("jira.base_url")) {
+		return "", plugin.ErrNoWebProcessor
+	}
+
+	if parsedURL, err := url.Parse(urlSrc); err == nil {
+		if jql := strings.TrimSpace(parsedURL.Query().Get("jql")); jql != "" {
+			searchTool := p.searchTool
+			if searchTool == nil {
+				searchTool = jira.NewSearchTool(cfg, p.state.Printer, p.state.RequesterFactory)
+			}
+			resp, err := searchTool.FetchIssuesByJQL(ctx, &jira.JiraTaskSearchParams{
+				JQL: jql,
+			})
+			if err != nil {
+				return "", err
+			}
+			if toolResp, ok := resp.(*tools.Response); ok {
+				return toolResp.Result, nil
+			}
+			return fmt.Sprintf("%v", resp), nil
+		}
+	}
+
+	if strings.Contains(urlSrc, "/browse/") || strings.Contains(urlSrc, "/issues/") {
 		issueKey, err := ExtractIssueKeyFromJIRAURL(urlSrc)
 		if err == nil && issueKey != "" {
 			return jira.New(cfg, p.state.Printer, p.state.RequesterFactory).FetchIssue(issueKey)
