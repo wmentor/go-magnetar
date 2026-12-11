@@ -198,7 +198,7 @@ func TestIsSafePath(t *testing.T) {
 			name:     "parent directory reference with sandbox should return false",
 			state:    createSandboxState(t, tempDir),
 			filename: "..",
-			want:     true, // filepath.Abs("..") resolves to parent, but filepath.Rel returns ".." which starts with "../"
+			want:     false, // filepath.Abs("..") resolves to parent, but filepath.Rel returns ".." which does NOT start with "../"
 		},
 		{
 			name:     "path with multiple parent references should return false",
