@@ -177,6 +177,53 @@ See [Security > Sensitive Data Masking](./security.md#sensitive-data-masking) fo
 | `enable` | boolean | Enable guard agent for exec commands (default: `false`) |
 | `ask` | boolean | Ask user for confirmation when guard blocks a command (default: `false`) |
 | `allow` | array of strings | List of trusted utilities that are considered safe to execute (default: empty array). Example: `["ls", "pwd"]`. |
+| `directories` | map | Directory-based access control rules. Keys are directory paths, values are access modes: `rw` (read/write), `ro` (read-only), or `deny` (no access). Longer paths take precedence. Default: deny all if no rule matches. |
+
+**Directory Access Control:**
+
+The `guard.directories` parameter provides fine-grained control over file system access. Each directory path is mapped to an access mode:
+
+```yaml
+guard:
+  enable: true
+  directories:
+    /home/user/projects: rw    # Full read/write access
+    /home/user/docs: ro        # Read-only access
+    /etc: deny                 # Block access completely
+    /tmp: rw                   # Allow temporary files
+    /tmp/secret: deny          # Override: deny specific subdirectory
+```
+
+**Access Modes:**
+- `rw` — Read and write access allowed
+- `ro` — Read-only access (write operations blocked)
+- `deny` — No access allowed
+
+> **Validation:** Invalid access modes cause a startup error. Only `"rw"`, `"ro"`, and `"deny"` are accepted.
+
+**Priority Rules:**
+When multiple rules match a path, the longest (most specific) path wins:
+- `/tmp/file.txt` matches `/tmp` → allowed
+- `/tmp/secret/file.txt` matches both `/tmp` and `/tmp/secret` → denied (longer path wins)
+
+**Default Behavior:**
+If no rule matches a path, access is denied by default. This ensures a secure baseline where only explicitly allowed directories can be accessed.
+
+**Home Directory Support:**
+Directory paths support the `~` symbol to represent the user's home directory:
+
+```yaml
+guard:
+  directories:
+    "~": "rw"                    # Home directory with read/write access
+    "~/documents": "ro"          # Documents folder with read-only access
+    "~/projects": "rw"           # Projects folder with read/write access
+    "/tmp": "rw"                 # System temp directory
+```
+
+The `~` symbol is expanded to the user's home directory at startup. Both `~` (exact match) and `~/path` (subdirectory) forms are supported.
+
+See [FileGuard Documentation](./security/file-guard.md) for complete documentation on the directory-based access control system.
 
 #### Web (`web`)
 

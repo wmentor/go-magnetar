@@ -23,4 +23,5 @@ type Config interface { //nolint:interfacebloat // Config interface mirrors conf
 	SetProfile(profile string) error
 	String(key string) string
 	Strings(key string) []string
+	Map(key string) map[string]string
 }

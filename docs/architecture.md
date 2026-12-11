@@ -524,6 +524,14 @@ type Skill struct {
 }
 ```
 
+## File Access Control
+
+go-magnetar implements a directory-based access control system through the `FileGuard` component in `internal/security/file.go`. This system provides fine-grained control over file system access, replacing the previous `os.Root` sandboxing approach.
+
+FileGuard evaluates file paths against configurable directory rules with three access modes (`rw`, `ro`, `deny`), uses priority-based matching (longest path wins), and enforces a deny-by-default policy.
+
+See [FileGuard Documentation](./security/file-guard.md) for complete details on architecture, configuration, the `Check` API, and integration examples.
+
 ## Logging
 
 All logs are written to `stdout` in text format using the `internal/printer` package.

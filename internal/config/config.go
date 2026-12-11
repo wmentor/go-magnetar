@@ -178,6 +178,11 @@ func (c *Config) Float64(key string) float64 {
 	return c.cfg.Float64(c.calcKey(key))
 }
 
+// Map returns the map[string]string value for the given key.
+func (c *Config) Map(key string) map[string]string {
+	return c.cfg.StringMap(c.calcKey(key))
+}
+
 // Strings returns the string slice value for the given key.
 func (c *Config) Strings(key string) []string {
 	values := c.cfg.Strings(c.calcKey(key))
