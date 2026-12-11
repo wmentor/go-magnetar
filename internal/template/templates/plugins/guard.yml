@@ -2,3 +2,14 @@ guard:
   enable: false  # disable guard agent for exec commands (default: false)
   ask: false  # ask user for confirmation when guard blocks a command (default: false)
   allow: ["ls", "pwd"]  # list of trusted utilities that are safe to execute (e.g., ["ls", "pwd"])
+
+  # Directory access rules
+  # Key: directory path
+  # Value: access mode
+  #   - "rw"   : read and write access allowed
+  #   - "ro"   : read-only access allowed
+  #   - "deny" : all access denied
+  # More specific (longer) paths take priority over shorter ones
+  directories:
+    "/tmp": "rw"
+    "/home": "ro"

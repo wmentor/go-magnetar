@@ -297,6 +297,59 @@ func (_c *Config_Int_Call) RunAndReturn(run func(key string) int) *Config_Int_Ca
 	return _c
 }
 
+// Map provides a mock function for the type Config
+func (_mock *Config) Map(key string) map[string]string {
+	ret := _mock.Called(key)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Map")
+	}
+
+	var r0 map[string]string
+	if returnFunc, ok := ret.Get(0).(func(string) map[string]string); ok {
+		r0 = returnFunc(key)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]string)
+		}
+	}
+	return r0
+}
+
+// Config_Map_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Map'
+type Config_Map_Call struct {
+	*mock.Call
+}
+
+// Map is a helper method to define mock.On call
+//   - key string
+func (_e *Config_Expecter) Map(key any) *Config_Map_Call {
+	return &Config_Map_Call{Call: _e.mock.On("Map", key)}
+}
+
+func (_c *Config_Map_Call) Run(run func(key string)) *Config_Map_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Config_Map_Call) Return(stringToString map[string]string) *Config_Map_Call {
+	_c.Call.Return(stringToString)
+	return _c
+}
+
+func (_c *Config_Map_Call) RunAndReturn(run func(key string) map[string]string) *Config_Map_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Profile provides a mock function for the type Config
 func (_mock *Config) Profile() string {
 	ret := _mock.Called()

@@ -1,0 +1,783 @@
+package security
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/wmentor/go-magnetar/internal/config"
+	"github.com/wmentor/go-magnetar/internal/plugin"
+)
+
+// mockConfig implements plugin.Config for testing purposes.
+type mockConfig struct {
+	mapValues map[string]map[string]string
+}
+
+func (m *mockConfig) Map(key string) map[string]string {
+	if m.mapValues == nil {
+		return nil
+	}
+	return m.mapValues[key]
+}
+
+// Stub implementations for unused interface methods.
+func (m *mockConfig) Bool(key string) bool                          { return false }
+func (m *mockConfig) Copy() *config.Config                          { return nil }
+func (m *mockConfig) Float64(key string) float64                    { return 0 }
+func (m *mockConfig) Int(key string) int                            { return 0 }
+func (m *mockConfig) Duration(key string) time.Duration             { return 0 }
+func (m *mockConfig) Profile() string                               { return "" }
+func (m *mockConfig) ProfileParamBool(key string) bool              { return false }
+func (m *mockConfig) ProfileParamFloat64(key string) float64        { return 0 }
+func (m *mockConfig) ProfileParamInt(key string) int                { return 0 }
+func (m *mockConfig) ProfileParamString(key string) string          { return "" }
+func (m *mockConfig) ProfileParamDuration(key string) time.Duration { return 0 }
+func (m *mockConfig) Profiles() []string                            { return nil }
+func (m *mockConfig) SetProfile(profile string) error               { return nil }
+func (m *mockConfig) String(key string) string                      { return "" }
+func (m *mockConfig) Strings(key string) []string                   { return nil }
+
+func TestNewFileGuard(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		dirMap    map[string]string
+		wantCount int
+		wantOrder []string // expected order of paths (longest first)
+	}{
+		{
+			name:      "empty config",
+			dirMap:    map[string]string{},
+			wantCount: 0,
+			wantOrder: nil,
+		},
+		{
+			name: "single directory",
+			dirMap: map[string]string{
+				"/tmp": "rw",
+			},
+			wantCount: 1,
+			wantOrder: []string{"/tmp"},
+		},
+		{
+			name: "multiple directories sorted by length descending",
+			dirMap: map[string]string{
+				"/tmp":            "rw",
+				"/tmp/secret":     "deny",
+				"/tmp/secret/sub": "deny",
+				"/home":           "ro",
+			},
+			wantCount: 4,
+			wantOrder: []string{"/tmp/secret/sub", "/tmp/secret", "/home", "/tmp"},
+		},
+		{
+			name: "same length paths",
+			dirMap: map[string]string{
+				"/abc": "rw",
+				"/xyz": "deny",
+			},
+			wantCount: 2,
+			// Both have length 4, order is stable but not guaranteed
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			cfg := &mockConfig{
+				mapValues: map[string]map[string]string{
+					"guard.directories": tt.dirMap,
+				},
+			}
+
+			fg, err := NewFileGuard(cfg)
+			if err != nil {
+				t.Fatalf("NewFileGuard() unexpected error: %v", err)
+			}
+
+			if len(fg.dirs) != tt.wantCount {
+				t.Fatalf("NewFileGuard() dirs count = %d, want %d", len(fg.dirs), tt.wantCount)
+			}
+
+			if tt.wantOrder != nil {
+				for i, wantPath := range tt.wantOrder {
+					if fg.dirs[i].Path != wantPath {
+						t.Errorf("dirs[%d].Path = %q, want %q", i, fg.dirs[i].Path, wantPath)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestNewFileGuard_NilMap(t *testing.T) {
+	t.Parallel()
+
+	cfg := &mockConfig{
+		mapValues: nil,
+	}
+
+	fg, err := NewFileGuard(cfg)
+	if err != nil {
+		t.Fatalf("NewFileGuard() unexpected error: %v", err)
+	}
+
+	if len(fg.dirs) != 0 {
+		t.Errorf("NewFileGuard() dirs count = %d, want 0", len(fg.dirs))
+	}
+}
+
+func TestNewFileGuard_InvalidAccess(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		access  string
+		wantErr bool
+	}{
+		{
+			name:    "rw access is valid",
+			access:  "rw",
+			wantErr: false,
+		},
+		{
+			name:    "ro access is valid",
+			access:  "ro",
+			wantErr: false,
+		},
+		{
+			name:    "deny access is valid",
+			access:  "deny",
+			wantErr: false,
+		},
+		{
+			name:    "read access is invalid",
+			access:  "read",
+			wantErr: true,
+		},
+		{
+			name:    "write access is invalid",
+			access:  "write",
+			wantErr: true,
+		},
+		{
+			name:    "empty access is invalid",
+			access:  "",
+			wantErr: true,
+		},
+		{
+			name:    "uppercase RW is invalid (case-sensitive)",
+			access:  "RW",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			cfg := &mockConfig{
+				mapValues: map[string]map[string]string{
+					"guard.directories": {
+						"/tmp": tt.access,
+					},
+				},
+			}
+
+			_, err := NewFileGuard(cfg)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("NewFileGuard() expected error for access %q, got nil", tt.access)
+				}
+				if !errors.Is(err, ErrInvalidAccess) {
+					t.Errorf("NewFileGuard() error = %v, want ErrInvalidAccess", err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("NewFileGuard() unexpected error for access %q: %v", tt.access, err)
+				}
+			}
+		})
+	}
+}
+
+func TestFileGuard_Check(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		path    string
+		dirs    []Dir
+		wantErr error
+	}{
+		{
+			name:    "allowed rw directory",
+			path:    "/tmp/test.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "allowed ro directory",
+			path:    "/usr/share/doc/readme.txt",
+			dirs:    []Dir{{Path: "/usr/share", Access: "ro"}},
+			wantErr: nil,
+		},
+		{
+			name:    "denied directory",
+			path:    "/etc/passwd",
+			dirs:    []Dir{{Path: "/etc", Access: "deny"}},
+			wantErr: ErrForbidden,
+		},
+		{
+			name: "longer path takes priority - deny overrides rw",
+			path: "/tmp/secret/file.txt",
+			dirs: []Dir{
+				{Path: "/tmp/secret", Access: "deny"},
+				{Path: "/tmp", Access: "rw"},
+			},
+			wantErr: ErrForbidden,
+		},
+		{
+			name: "longer path takes priority - rw overrides deny",
+			path: "/tmp/allowed/file.txt",
+			dirs: []Dir{
+				{Path: "/tmp/allowed", Access: "rw"},
+				{Path: "/tmp", Access: "deny"},
+			},
+			wantErr: nil,
+		},
+		{
+			name:    "no matching rule denies by default",
+			path:    "/home/user/file.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: ErrForbidden,
+		},
+		{
+			name:    "empty dirs denies everything",
+			path:    "/tmp/test.txt",
+			dirs:    []Dir{},
+			wantErr: ErrForbidden,
+		},
+		{
+			name:    "exact path match",
+			path:    "/tmp",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "path with trailing slash is cleaned",
+			path:    "/tmp/",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "path with double slashes is cleaned",
+			path:    "/tmp//sub//file.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "path with dot segments is cleaned",
+			path:    "/tmp/./sub/../file.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "partial directory name should not match",
+			path:    "/tmpdata/file.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: ErrForbidden, // /tmpdata is NOT under /tmp - security fix
+		},
+		{
+			name:    "exact directory match",
+			path:    "/tmp",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "subdirectory match",
+			path:    "/tmp/subdir/file.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "similar prefix with deny should not match",
+			path:    "/homeuser/secret.txt",
+			dirs:    []Dir{{Path: "/home", Access: "deny"}},
+			wantErr: ErrForbidden, // /homeuser is NOT under /home, no matching rule -> default deny
+		},
+		{
+			name: "three levels of priority",
+			path: "/a/b/c/d/file.txt",
+			dirs: []Dir{
+				{Path: "/a/b/c", Access: "deny"},
+				{Path: "/a/b", Access: "rw"},
+				{Path: "/a", Access: "deny"},
+			},
+			wantErr: ErrForbidden, // /a/b/c (deny) is longest match
+		},
+		{
+			name: "three levels of priority - deepest allows",
+			path: "/a/b/c/d/file.txt",
+			dirs: []Dir{
+				{Path: "/a/b/c", Access: "rw"},
+				{Path: "/a/b", Access: "deny"},
+				{Path: "/a", Access: "deny"},
+			},
+			wantErr: nil, // /a/b/c (rw) is longest match
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			fg := &FileGuard{dirs: tt.dirs}
+			err := fg.Check(tt.path, nil, false)
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Check(%q) error = %v, want %v", tt.path, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestFileGuard_Check_PathCleaning(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		path    string
+		dirs    []Dir
+		wantErr error
+	}{
+		{
+			name:    "clean path with dot-dot normalization",
+			path:    "/tmp/sub/../file.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "clean path resolves to different directory",
+			path:    "/tmp/../etc/passwd",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: ErrForbidden, // cleans to /etc/passwd, not under /tmp
+		},
+		{
+			name:    "relative path cleaned",
+			path:    "sub/./file.txt",
+			dirs:    []Dir{{Path: "sub", Access: "rw"}},
+			wantErr: nil,
+		},
+		{
+			name:    "path with multiple slashes",
+			path:    "/tmp///sub///file.txt",
+			dirs:    []Dir{{Path: "/tmp", Access: "rw"}},
+			wantErr: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			fg := &FileGuard{dirs: tt.dirs}
+			err := fg.Check(tt.path, nil, false)
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Check(%q) error = %v, want %v", tt.path, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestFileGuard_Check_AccessModes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		path    string
+		access  string
+		wantErr error
+	}{
+		{
+			name:    "rw access allowed",
+			path:    "/tmp/file.txt",
+			access:  "rw",
+			wantErr: nil,
+		},
+		{
+			name:    "ro access allowed",
+			path:    "/tmp/file.txt",
+			access:  "ro",
+			wantErr: nil,
+		},
+		{
+			name:    "deny access forbidden",
+			path:    "/tmp/file.txt",
+			access:  "deny",
+			wantErr: ErrForbidden,
+		},
+		{
+			name:    "unknown access mode treated as allowed",
+			path:    "/tmp/file.txt",
+			access:  "unknown",
+			wantErr: nil,
+		},
+		{
+			name:    "empty access mode treated as allowed",
+			path:    "/tmp/file.txt",
+			access:  "",
+			wantErr: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			fg := &FileGuard{
+				dirs: []Dir{{Path: "/tmp", Access: tt.access}},
+			}
+			err := fg.Check(tt.path, nil, false)
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Check(%q) with access %q: error = %v, want %v", tt.path, tt.access, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestErrForbidden(t *testing.T) {
+	t.Parallel()
+
+	// Verify ErrForbidden is a proper sentinel error
+	if ErrForbidden == nil {
+		t.Fatal("ErrForbidden should not be nil")
+	}
+
+	if ErrForbidden.Error() != "access forbidden" {
+		t.Errorf("ErrForbidden.Error() = %q, want %q", ErrForbidden.Error(), "access forbidden")
+	}
+
+	// Verify it can be used with errors.Is
+	wrapped := filepath.ErrBadPattern // just to test errors.Is pattern
+	if errors.Is(wrapped, ErrForbidden) {
+		t.Error("unrelated error should not match ErrForbidden")
+	}
+}
+
+func TestExpandHomePath(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		path     string
+		homeDir  string
+		expected string
+	}{
+		{
+			name:     "exact tilde",
+			path:     "~",
+			homeDir:  "/home/user",
+			expected: "/home/user",
+		},
+		{
+			name:     "tilde with slash",
+			path:     "~/documents",
+			homeDir:  "/home/user",
+			expected: "/home/user/documents",
+		},
+		{
+			name:     "tilde with nested path",
+			path:     "~/projects/go-magnetar",
+			homeDir:  "/home/user",
+			expected: "/home/user/projects/go-magnetar",
+		},
+		{
+			name:     "no tilde",
+			path:     "/tmp",
+			homeDir:  "/home/user",
+			expected: "/tmp",
+		},
+		{
+			name:     "tilde in middle (should not expand)",
+			path:     "/home/~user",
+			homeDir:  "/home/user",
+			expected: "/home/~user",
+		},
+		{
+			name:     "tilde at end (should not expand)",
+			path:     "/home/user~",
+			homeDir:  "/home/user",
+			expected: "/home/user~",
+		},
+		{
+			name:     "empty path",
+			path:     "",
+			homeDir:  "/home/user",
+			expected: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			result := expandHomePath(tt.path, tt.homeDir)
+			if result != tt.expected {
+				t.Errorf("expandHomePath(%q, %q) = %q, want %q", tt.path, tt.homeDir, result, tt.expected)
+			}
+		})
+	}
+}
+
+func TestFileGuard_Check_Concurrent(t *testing.T) {
+	t.Parallel()
+
+	fg := &FileGuard{
+		dirs: []Dir{
+			{Path: "/tmp", Access: "rw"},
+			{Path: "/etc", Access: "deny"},
+			{Path: "/home", Access: "ro"},
+		},
+	}
+
+	// Run multiple checks concurrently to verify thread safety
+	done := make(chan bool, 100)
+	for i := range 100 {
+		go func(idx int) {
+			var path string
+			switch idx % 3 {
+			case 0:
+				path = "/tmp/file.txt"
+			case 1:
+				path = "/etc/passwd"
+			case 2:
+				path = "/home/user/file.txt"
+			}
+			_ = fg.Check(path, nil, false)
+			done <- true
+		}(i)
+	}
+
+	for range 100 {
+		<-done
+	}
+}
+
+func TestNewFileGuard_HomeDirectoryExpansion(t *testing.T) {
+	t.Parallel()
+
+	// Get the actual home directory for this test
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatalf("failed to get user home directory: %v", err)
+	}
+
+	tests := []struct {
+		name          string
+		dirMap        map[string]string
+		wantPaths     []string // expected expanded paths (order may vary due to map)
+		wantPathCount int
+	}{
+		{
+			name: "tilde exact match expands to home",
+			dirMap: map[string]string{
+				"~": "rw",
+			},
+			wantPaths:     []string{homeDir},
+			wantPathCount: 1,
+		},
+		{
+			name: "tilde with subdirectory expands",
+			dirMap: map[string]string{
+				"~/documents": "ro",
+			},
+			wantPaths:     []string{filepath.Join(homeDir, "documents")},
+			wantPathCount: 1,
+		},
+		{
+			name: "mixed paths with and without tilde",
+			dirMap: map[string]string{
+				"~":          "rw",
+				"~/projects": "rw",
+				"/tmp":       "rw",
+			},
+			wantPaths: []string{
+				homeDir,
+				filepath.Join(homeDir, "projects"),
+				"/tmp",
+			},
+			wantPathCount: 3,
+		},
+		{
+			name: "tilde in middle of path is not expanded",
+			dirMap: map[string]string{
+				"/home/~user": "rw",
+			},
+			wantPaths:     []string{"/home/~user"},
+			wantPathCount: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+
+			cfg := &mockConfig{
+				mapValues: map[string]map[string]string{
+					"guard.directories": tt.dirMap,
+				},
+			}
+
+			fg, err := NewFileGuard(cfg)
+			if err != nil {
+				t.Fatalf("NewFileGuard() unexpected error: %v", err)
+			}
+
+			if len(fg.dirs) != tt.wantPathCount {
+				t.Fatalf("NewFileGuard() dirs count = %d, want %d", len(fg.dirs), tt.wantPathCount)
+			}
+
+			// Collect actual paths
+			actualPaths := make(map[string]bool)
+			for _, dir := range fg.dirs {
+				actualPaths[dir.Path] = true
+			}
+
+			// Verify all expected paths are present
+			for _, wantPath := range tt.wantPaths {
+				if !actualPaths[wantPath] {
+					t.Errorf("expected path %q not found in dirs", wantPath)
+				}
+			}
+		})
+	}
+}
+
+func TestFileGuard_Check_ForWrite(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		path     string
+		dirs     []Dir
+		state    *plugin.State
+		forWrite bool
+		wantErr  error
+	}{
+		{
+			name:     "forWrite=false on ro dir allowed",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "ro"}},
+			state:    nil,
+			forWrite: false,
+			wantErr:  nil,
+		},
+		{
+			name:     "forWrite=true on ro dir forbidden",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "ro"}},
+			state:    nil,
+			forWrite: true,
+			wantErr:  ErrForbidden,
+		},
+		{
+			name:     "forWrite=true on rw dir allowed",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "rw"}},
+			state:    nil,
+			forWrite: true,
+			wantErr:  nil,
+		},
+		{
+			name:     "forWrite=true on rw dir with state.ReadOnly=true forbidden",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "rw"}},
+			state:    &plugin.State{ReadOnly: true},
+			forWrite: true,
+			wantErr:  ErrForbidden,
+		},
+		{
+			name:     "forWrite=true on ro dir with state.ReadOnly=true forbidden",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "ro"}},
+			state:    &plugin.State{ReadOnly: true},
+			forWrite: true,
+			wantErr:  ErrForbidden,
+		},
+		{
+			name:     "forWrite=false on ro dir with state.ReadOnly=true allowed",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "ro"}},
+			state:    &plugin.State{ReadOnly: true},
+			forWrite: false,
+			wantErr:  nil,
+		},
+		{
+			name:     "forWrite=false on rw dir with state.ReadOnly=true allowed",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "rw"}},
+			state:    &plugin.State{ReadOnly: true},
+			forWrite: false,
+			wantErr:  nil,
+		},
+		{
+			name:     "forWrite=true on deny dir forbidden",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "deny"}},
+			state:    nil,
+			forWrite: true,
+			wantErr:  ErrForbidden,
+		},
+		{
+			name:     "forWrite=false on deny dir forbidden",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "deny"}},
+			state:    nil,
+			forWrite: false,
+			wantErr:  ErrForbidden,
+		},
+		{
+			name:     "forWrite=true on rw dir with state.ReadOnly=false allowed",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "rw"}},
+			state:    &plugin.State{ReadOnly: false},
+			forWrite: true,
+			wantErr:  nil,
+		},
+		{
+			name:     "forWrite=true on rw dir with nil state allowed",
+			path:     "/tmp/file.txt",
+			dirs:     []Dir{{Path: "/tmp", Access: "rw"}},
+			state:    nil,
+			forWrite: true,
+			wantErr:  nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			fg := &FileGuard{dirs: tt.dirs}
+			err := fg.Check(tt.path, tt.state, tt.forWrite)
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Check(%q, state, forWrite=%v) error = %v, want %v", tt.path, tt.forWrite, err, tt.wantErr)
+			}
+		})
+	}
+}

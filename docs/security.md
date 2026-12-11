@@ -62,6 +62,10 @@ Note: If the Confluence plugin is enabled without the `readonly` flag, the API k
 
 The application **cannot be run as root user**. If the current user is `root` (username or UID 0), the application prints an error message and exits immediately to prevent accidental system-wide modifications.
 
+## FileGuard: Directory-Based Access Control
+
+go-magnetar provides directory-based access control through the `FileGuard` component. See [FileGuard Documentation](./security/file-guard.md) for complete details on configuration, access modes, priority rules, and the `Check` API.
+
 ## IsSafePath Security Function
 
 The `IsSafePath` function in `internal/security/is_safe_path.go` validates file paths to prevent unauthorized file access. It performs the following checks:
