@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"errors"
-	"os"
 
 	"github.com/sashabaranov/go-openai"
 
@@ -78,7 +77,7 @@ type MCPStorage interface {
 // Named State (not Context) to avoid confusion with context.Context.
 type State struct {
 	Config           Config
-	Root             *os.Root          // sandboxed filesystem; nil in the indexer context.
+	Root             FileGuard         // sandboxed filesystem; nil in the indexer context.
 	Printer          printer.Printer   // output printer.
 	ReadOnly         bool              // if true, disable file write operations.
 	ModeServer       bool              // work in MCP mode or HTTP server mode.

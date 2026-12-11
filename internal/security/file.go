@@ -3,6 +3,7 @@ package security
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,19 +26,21 @@ type Dir struct {
 
 // FileGuard checks file access based on directory rules.
 type FileGuard struct {
-	dirs []Dir
+	workDir string
+	dirs    []Dir
+	state   *plugin.State // plugin state for read-only mode enforcement
 }
 
 // NewFileGuard creates a new FileGuard from config.
 // Directories are sorted by path length in descending order (longer paths first = higher priority).
 // Directory paths support the ~ symbol to represent the user's home directory.
-func NewFileGuard(cfg plugin.Config) (*FileGuard, error) {
+func NewFileGuard(workDir string, cfg plugin.Config) (*FileGuard, error) {
 	dirMap := cfg.Map("guard.directories")
 
 	// Get user home directory once for ~ expansion
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get user home directory: %w", err)
+		return nil, fmt.Errorf("guard: failed to get user home directory: %w", err)
 	}
 
 	dirs := make([]Dir, 0, len(dirMap))
@@ -56,12 +59,23 @@ func NewFileGuard(cfg plugin.Config) (*FileGuard, error) {
 		})
 	}
 
+	// If no directories configured, use defaults
+	if len(dirs) == 0 {
+		dirs = []Dir{
+			{Path: "/tmp", Access: "rw"},
+			{Path: workDir, Access: "rw"},
+		}
+	}
+
 	// Sort by path length in descending order (longer paths first = higher priority)
 	sort.Slice(dirs, func(i, j int) bool {
 		return len(dirs[i].Path) > len(dirs[j].Path)
 	})
 
-	return &FileGuard{dirs: dirs}, nil
+	return &FileGuard{
+		workDir: workDir,
+		dirs:    dirs,
+	}, nil
 }
 
 // expandHomePath replaces ~ with the user's home directory.
@@ -74,6 +88,12 @@ func expandHomePath(path, homeDir string) string {
 		return filepath.Join(homeDir, path[2:])
 	}
 	return path
+}
+
+// SetState sets the plugin state for read-only mode enforcement.
+// Must be called after State is fully initialized.
+func (fg *FileGuard) SetState(state *plugin.State) {
+	fg.state = state
 }
 
 // Check verifies if the given path is allowed based on directory rules.
@@ -104,4 +124,63 @@ func (fg *FileGuard) Check(path string, state *plugin.State, forWrite bool) erro
 
 	// If no rule matches, deny by default
 	return ErrForbidden
+}
+
+// Name returns the root directory path.
+func (fg *FileGuard) Name() string {
+	return fg.workDir
+}
+
+// resolvePath converts a relative path to absolute, relative to workDir.
+func (fg *FileGuard) resolvePath(name string) string {
+	if filepath.IsAbs(name) {
+		return filepath.Clean(name)
+	}
+	return filepath.Join(fg.workDir, name)
+}
+
+// Open opens a file for reading.
+// Access is checked against directory rules before opening.
+func (fg *FileGuard) Open(name string) (*os.File, error) {
+	absPath := fg.resolvePath(name)
+	if err := fg.Check(absPath, fg.state, false); err != nil {
+		return nil, err
+	}
+	return os.Open(absPath)
+}
+
+// ReadFile reads the entire contents of a file.
+// Access is checked against directory rules before reading.
+func (fg *FileGuard) ReadFile(name string) ([]byte, error) {
+	absPath := fg.resolvePath(name)
+	if err := fg.Check(absPath, fg.state, false); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(absPath)
+}
+
+// WriteFile writes data to a file, creating it if necessary.
+// Access is checked against directory rules before writing.
+func (fg *FileGuard) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	absPath := fg.resolvePath(name)
+	if err := fg.Check(absPath, fg.state, true); err != nil {
+		return err
+	}
+	return os.WriteFile(absPath, data, perm)
+}
+
+// MkdirAll creates a directory tree.
+// Access is checked against directory rules before creating.
+func (fg *FileGuard) MkdirAll(path string, perm fs.FileMode) error {
+	absPath := fg.resolvePath(path)
+	if err := fg.Check(absPath, fg.state, true); err != nil {
+		return err
+	}
+	return os.MkdirAll(absPath, perm)
+}
+
+// Close is a no-op for FileGuard.
+// Kept for interface compatibility.
+func (fg *FileGuard) Close() error {
+	return nil
 }

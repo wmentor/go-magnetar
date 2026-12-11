@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
 func TestLoadProjectContextCases(t *testing.T) {
@@ -78,7 +80,7 @@ func TestLoadProjectContextCases(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Helper()
 
-			var root *os.Root
+			var root plugin.FileGuard
 			if !tt.nilRoot {
 				dir := t.TempDir()
 				for name, content := range tt.files {
@@ -87,13 +89,13 @@ func TestLoadProjectContextCases(t *testing.T) {
 					}
 				}
 
-				var err error
-				root, err = os.OpenRoot(dir)
+				r, err := os.OpenRoot(dir)
 				if err != nil {
 					t.Fatalf("open root: %v", err)
 				}
+				root = r
 				t.Cleanup(func() {
-					if err := root.Close(); err != nil {
+					if err := r.Close(); err != nil {
 						t.Errorf("close root: %v", err)
 					}
 				})
