@@ -254,7 +254,7 @@ func (c *Config) Copy() *Config {
 }
 
 func (c *Config) Duration(key string) time.Duration {
-	return c.cfg.Duration(key)
+	return c.cfg.Duration(c.calcKey(key))
 }
 
 func (c *Config) ProfileParamDuration(key string) time.Duration {
