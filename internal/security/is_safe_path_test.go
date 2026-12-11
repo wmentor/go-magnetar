@@ -87,6 +87,24 @@ func TestIsSafePath(t *testing.T) {
 			want:     false,
 		},
 		{
+			name:     "nested path escaping sandbox should return false",
+			state:    createSandboxState(t, tempDir),
+			filename: filepath.Join("subdir", "..", "..", "outside"),
+			want:     false,
+		},
+		{
+			name:     "absolute parent directory should return false",
+			state:    createSandboxState(t, tempDir),
+			filename: filepath.Dir(tempDir),
+			want:     false,
+		},
+		{
+			name:     "name beginning with two dots should return true",
+			state:    createSandboxState(t, tempDir),
+			filename: "..notes",
+			want:     true,
+		},
+		{
 			name:     "path escaping sandbox with absolute path should return false",
 			state:    createSandboxState(t, tempDir),
 			filename: "/etc/passwd",
@@ -198,7 +216,7 @@ func TestIsSafePath(t *testing.T) {
 			name:     "parent directory reference with sandbox should return false",
 			state:    createSandboxState(t, tempDir),
 			filename: "..",
-			want:     true, // filepath.Abs("..") resolves to parent, but filepath.Rel returns ".." which starts with "../"
+			want:     false,
 		},
 		{
 			name:     "path with multiple parent references should return false",
