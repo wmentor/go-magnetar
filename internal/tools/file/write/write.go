@@ -81,28 +81,16 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 	}
 
 	// Create directories if they don't exist
-	var writeDir string
-	if t.state.Root == nil {
-		writeDir = filepath.Dir(params.Filename)
-	} else {
-		writePath, err := security.NormalizePath(t.state, params.Filename)
-		if err != nil {
-			t.printer.Error("file_write: failed to normalize path", "file", params.Filename, "err", err)
-			return nil, fmt.Errorf("file_write: failed to normalize path: %w", err)
-		}
-		writeDir = filepath.Dir(writePath)
-	}
-
-	if err := t.state.Root.MkdirAll(writeDir, 0o755); err != nil {
-		t.printer.Error("file_write: failed to create directories", "file", params.Filename, "dir", writeDir, "err", err)
-		return nil, fmt.Errorf("file_write: failed to create directories: %w", err)
-	}
-
-	// Check if the file extension is handled by a codec (binary/structured formats)
 	writePath, err := security.NormalizePath(t.state, params.Filename)
 	if err != nil {
 		t.printer.Error("file_write: failed to normalize path", "file", params.Filename, "err", err)
 		return nil, fmt.Errorf("file_write: failed to normalize path: %w", err)
+	}
+	writeDir := filepath.Dir(writePath)
+
+	if err := t.state.Root.MkdirAll(writeDir, 0o755); err != nil {
+		t.printer.Error("file_write: failed to create directories", "file", params.Filename, "dir", writeDir, "err", err)
+		return nil, fmt.Errorf("file_write: failed to create directories: %w", err)
 	}
 
 	ext := strings.ToLower(filepath.Ext(params.Filename))
