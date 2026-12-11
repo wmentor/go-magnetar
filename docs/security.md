@@ -70,10 +70,10 @@ go-magnetar provides directory-based access control through the `FileGuard` comp
 
 The `IsSafePath` function in `internal/security/is_safe_path.go` validates file paths to prevent unauthorized file access. It performs the following checks:
 
-- **Sandbox enforcement**: Ensures paths stay within the configured root directory
+- **FileGuard enforcement**: Validates paths against FileGuard's directory rules before allowing access
 - **Dangerous pattern blocking**: Blocks access to sensitive system files (`/etc/passwd`, `/etc/shadow`, `/.git/`, `.ssh/`, etc.)
-- **Path traversal prevention**: Detects and blocks `../` sequences that escape the sandbox
-- **Absolute path validation**: Verifies absolute paths don't reference dangerous locations
+- **Path traversal prevention**: Detects and blocks `../` sequences that escape allowed directories
+- **Absolute path validation**: Verifies absolute paths match configured directory rules
 
 ## Data Residency
 

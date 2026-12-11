@@ -50,7 +50,7 @@ Sends an email through the configured SMTP server with the following features:
 - **Markdown to HTML conversion**: The email body is written in Markdown and automatically converted to HTML
 - **Multiple recipients**: Supports comma-separated list of recipients
 - **Automatic CC handling**: First recipient goes to "To" field, remaining recipients and sender are added to "Cc" field
-- **File attachments**: Supports attaching files from the sandboxed filesystem
+- **File attachments**: Supports attaching files from FileGuard-controlled directories
 - **UTF-8 encoding**: All emails are sent with UTF-8 charset for proper international character support
 
 **Parameters:**
@@ -60,7 +60,7 @@ Sends an email through the configured SMTP server with the following features:
 | `to` | string | Recipient email address(es). Use comma to separate multiple recipients (e.g., "user1@example.com, user2@example.com") |
 | `subject` | string | Email subject line |
 | `body` | string | Email body in Markdown format. Will be automatically converted to HTML |
-| `attachments` | []string | Optional list of file paths to attach to the email. Files are read from the sandboxed filesystem |
+| `attachments` | []string | Optional list of file paths to attach to the email. Files are read from FileGuard-controlled directories |
 
 **Returns:** Success message with recipient list or error message.
 
@@ -260,7 +260,7 @@ smtp:
 - Credentials can be loaded from environment variables or files for better security
 - The plugin uses TLS encryption for secure email transmission (recommended)
 - All emails are sent with UTF-8 charset for proper international character support
-- File attachments are read from the sandboxed filesystem for security
+- File attachments are read from FileGuard-controlled directories for security
 - The plugin respects the global `readonly` mode if implemented
 
 ## Troubleshooting
@@ -292,7 +292,7 @@ smtp:
 
 **"smtp: failed to read attachment: file not found"**
 - Verify the file path is correct
-- Ensure the file exists in the sandboxed filesystem
+- Ensure the file exists in a FileGuard-allowed directory
 - Check file permissions
 
 ### Debugging

@@ -146,4 +146,4 @@ The FileGuard system replaces the previous `os.Root` sandboxing approach. While 
 - **Priority-based matching**: More specific paths override general rules
 - **Explicit defaults**: Deny-by-default ensures secure baseline
 
-The `os.Root` field in `plugin.State` is retained for backward compatibility but new code should use `FileGuard` for access control.
+The `Root` field in `plugin.State` is now of type `FileGuard` (previously `*os.Root`). All file access control should use FileGuard's `Check` method.
