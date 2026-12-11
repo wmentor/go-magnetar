@@ -59,12 +59,12 @@ func TestTheOtherSystemToolsHaveNoRateLimit(t *testing.T) {
 
 	store := stateWithTools(t)
 
-	for _, name := range []string{"system_date", "system_grep"} {
+	for _, name := range []string{"date", "system_grep"} {
 		tool, err := store.GetTool(name)
 		if err != nil {
 			continue // the tool is registered only when the binary it needs is present
 		}
-		if name == "system_date" {
+		if name == "date" {
 			assert.Equal(t, 0, tool.RateLimit, "%s should have no rate limit", name)
 		} else {
 			assert.Equal(t, 3, tool.RateLimit, "%s should have no rate limit", name)

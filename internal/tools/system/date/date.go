@@ -10,12 +10,12 @@ import (
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
-// SystemDateParams represents parameters for the system_date tool.
+// SystemDateParams represents parameters for the `date` tool.
 type SystemDateParams struct {
 	// No parameters needed - returns current date
 }
 
-// Tool provides system_date operation as LLM tool.
+// Tool provides `date` operation as LLM tool.
 type Tool struct {
 	cfg     *config.Config
 	printer printer.Printer
@@ -33,7 +33,7 @@ func New(cfg *config.Config, p printer.Printer, state *plugin.State) *Tool {
 
 // Name returns the tool name.
 func (t *Tool) Name() string {
-	return "system_date"
+	return "date"
 }
 
 // Description returns the tool description.
@@ -41,9 +41,9 @@ func (t *Tool) Description() string {
 	return "Return the current date in the \"Mon Jan _2 15:04:05 MST 2006\" format."
 }
 
-// Exec executes the system_date tool and returns the result.
+// Exec executes the `date` tool and returns the result.
 func (t *Tool) Exec(ctx context.Context, params *SystemDateParams) (any, error) {
-	t.printer.ToolCall(printer.IconClock, "system_date")
+	t.printer.ToolCall(printer.IconClock, "date")
 
 	dateStr := time.Now().Format(time.UnixDate)
 

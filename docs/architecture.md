@@ -42,7 +42,7 @@ internal/
     last_response/plugin.go      — last_response LLM tool (init → Register)
     jira/plugin.go               — jira_task_get LLM tool (init → Register)
     cve/plugin.go                — cve LLM tool (init → Register)
-    system/plugin.go             — exec, ssh, system_date, system_grep LLM tools (init → Register)
+    system/plugin.go             — exec, ssh, date, system_grep LLM tools (init → Register)
     confluence/plugin.go         — confluence_page_fetch LLM tool (init → Register)
     github/plugin.go             — github_repo/file/issue/milestone/pull_request/release LLM tools
     gitlab/plugin.go             — gitlab_repo/file/tree/mr LLM tools
@@ -62,7 +62,7 @@ internal/
     agent/agent.go               — agent_XXX tool for agent invocation
     lastresponse/response.go     — last_response tool for conversation history
     system/
-      date/date.go               — system_date tool (returns current date)
+      date/date.go               — date tool (returns current date)
       grep/grep.go               — system_grep tool (system grep/ripgrep wrapper)
     exec/exec.go                 — exec tool (shell command execution with security guard)
     ssh/ssh.go                   — ssh tool (secure shell command execution)

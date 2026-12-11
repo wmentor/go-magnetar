@@ -156,7 +156,7 @@ This agent uses `tools: ["*"]` to enable all available tools, including:
 
 - **File operations**: `file_read`, `file_write`, `file_list`, `edit`
 - **Execution**: `exec`, `ssh`
-- **System**: `system_date`, `system_uuid`, `system_grep`, `local_changes`
+- **System**: `date`, `system_uuid`, `system_grep`, `local_changes`
 - **Web**: `web_search`, `rag_search`, `web_fetch`
 - **GitHub**: `github_repo`, `github_file`, `github_tree`, `github_issue`, `github_milestone`, `github_pull_request`, `github_release_info`
 - **GitLab**: `gitlab_repo`, `gitlab_file`, `gitlab_tree`, `gitlab_fetch_mr`
