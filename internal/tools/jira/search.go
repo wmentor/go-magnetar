@@ -11,7 +11,6 @@ import (
 	"github.com/pkg/errors"
 	"golang.org/x/net/html/charset"
 
-	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/tools"
@@ -26,13 +25,13 @@ type JiraTaskSearchParams struct {
 
 // SearchTool provides jira_task_search operation as LLM tool.
 type SearchTool struct {
-	cfg           *config.Config
+	cfg           plugin.Config
 	printer       printer.Printer
 	clientFactory plugin.ClientFactory
 }
 
 // NewSearchTool creates a new SearchTool instance for jira_task_search.
-func NewSearchTool(cfg *config.Config, p printer.Printer, clientFactory plugin.ClientFactory) *SearchTool {
+func NewSearchTool(cfg plugin.Config, p printer.Printer, clientFactory plugin.ClientFactory) *SearchTool {
 	return &SearchTool{
 		cfg:           cfg,
 		printer:       p,

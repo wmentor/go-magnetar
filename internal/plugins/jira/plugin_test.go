@@ -2,6 +2,7 @@ package jiraplug
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -449,6 +450,120 @@ func TestPlugin_WebFetchProc(t *testing.T) {
 					Return(nil, errors.New("connection reset by peer")).Once()
 			},
 			wantErrSubstr: "connection reset by peer",
+		},
+		{
+			name:    "JQL search URL calls jira_task_search",
+			baseURL: "https://jira.example.com",
+			url:     "https://jira.example.com/issues?jql=project+%3D+TASK+AND+status+%3D+Open",
+			mockSetup: func(t *testing.T, clientFactory *testdata.ClientFactory, client *testdata.Client, cfg *testdata.Config) {
+				cfg.EXPECT().String("jira.base_url").Return("https://jira.example.com")
+				cfg.EXPECT().String("jira.api_key").Return("test-api-key")
+
+				clientFactory.EXPECT().Get().Return(client).Once()
+				clientFactory.EXPECT().Put(client).Once()
+
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).
+					RunAndReturn(func(req *http.Request) (*http.Response, error) {
+						require.Equal(t, http.MethodPost, req.Method)
+						require.Equal(t, "https://jira.example.com/rest/api/2/search", req.URL.String())
+						require.Equal(t, "Bearer test-api-key", req.Header.Get("Authorization"))
+
+						var body map[string]any
+						require.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+						require.Equal(t, "project = TASK AND status = Open", body["jql"])
+
+						return newMockHTTPResponse(http.StatusOK, `{
+							"total": 2,
+							"startAt": 0,
+							"maxResults": 100,
+							"issues": [
+								{"key": "TASK-1", "fields": {"summary": "First task"}},
+								{"key": "TASK-2", "fields": {"summary": "Second task"}}
+							]
+						}`), nil
+					}).Once()
+			},
+			wantContains: []string{
+				"Found 2 issues (showing 1-2):",
+				`"key": "TASK-1"`,
+				`"summary": "First task"`,
+				`"key": "TASK-2"`,
+			},
+		},
+		{
+			name:    "JQL search query takes priority over issue key in path",
+			baseURL: "https://jira.example.com",
+			url:     "https://jira.example.com/issues/PROJ-123?jql=project+%3D+PROJ",
+			mockSetup: func(t *testing.T, clientFactory *testdata.ClientFactory, client *testdata.Client, cfg *testdata.Config) {
+				cfg.EXPECT().String("jira.base_url").Return("https://jira.example.com")
+				cfg.EXPECT().String("jira.api_key").Return("test-api-key")
+
+				clientFactory.EXPECT().Get().Return(client).Once()
+				clientFactory.EXPECT().Put(client).Once()
+
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).
+					RunAndReturn(func(req *http.Request) (*http.Response, error) {
+						require.Equal(t, http.MethodPost, req.Method)
+						require.Equal(t, "https://jira.example.com/rest/api/2/search", req.URL.String())
+
+						var body map[string]any
+						require.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+						require.Equal(t, "project = PROJ", body["jql"])
+
+						return newMockHTTPResponse(http.StatusOK, `{
+							"total": 1,
+							"startAt": 0,
+							"maxResults": 100,
+							"issues": [
+								{"key": "PROJ-123", "fields": {"summary": "Priority check"}}
+							]
+						}`), nil
+					}).Once()
+			},
+			wantContains: []string{
+				"Found 1 issues (showing 1-1):",
+				`"key": "PROJ-123"`,
+				`"summary": "Priority check"`,
+			},
+		},
+		{
+			name:    "empty jql parameter falls back to issue key extraction",
+			baseURL: "https://jira.example.com",
+			url:     "https://jira.example.com/issues/PROJ-123?jql=",
+			mockSetup: func(t *testing.T, clientFactory *testdata.ClientFactory, client *testdata.Client, cfg *testdata.Config) {
+				cfg.EXPECT().String("jira.base_url").Return("https://jira.example.com")
+				cfg.EXPECT().String("jira.api_key").Return("test-api-key")
+
+				clientFactory.EXPECT().Get().Return(client).Once()
+				clientFactory.EXPECT().Put(client).Once()
+
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).
+					RunAndReturn(func(req *http.Request) (*http.Response, error) {
+						require.Equal(t, http.MethodGet, req.Method)
+						require.Equal(t, "https://jira.example.com/rest/api/2/issue/PROJ-123", req.URL.String())
+						return newMockHTTPResponse(http.StatusOK, issueBodyPROJ), nil
+					}).Once()
+			},
+			wantContains: []string{
+				"Issue: PROJ-123",
+				"Summary: Fix login bug",
+			},
+		},
+		{
+			name:    "JQL search error is propagated",
+			baseURL: "https://jira.example.com",
+			url:     "https://jira.example.com/issues?jql=invalid+jql",
+			mockSetup: func(t *testing.T, clientFactory *testdata.ClientFactory, client *testdata.Client, cfg *testdata.Config) {
+				cfg.EXPECT().String("jira.base_url").Return("https://jira.example.com")
+				cfg.EXPECT().String("jira.api_key").Return("test-api-key")
+
+				clientFactory.EXPECT().Get().Return(client).Once()
+				clientFactory.EXPECT().Put(client).Once()
+
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).
+					Return(newMockHTTPResponse(http.StatusBadRequest, `{"errorMessages":["Error in JQL"]}`), nil).Once()
+			},
+			wantErrSubstr: "search returned status 400",
 		},
 	}
 
