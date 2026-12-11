@@ -43,8 +43,7 @@ func IsSafePath(state *plugin.State, filename string) bool {
 	if err != nil {
 		return false
 	}
-
-	if strings.HasPrefix(relPath, "../") {
+	if relPath == ".." || strings.HasPrefix(relPath, "../") {
 		return false
 	}
 
