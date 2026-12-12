@@ -5,20 +5,27 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/wmentor/go-magnetar/internal/common"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
 // IsSafePath checks if the file path is safe to read/edit.
+// It blocks dangerous system file patterns (e.g., /etc/passwd, .ssh/).
+// Root boundary enforcement is delegated to FileGuard.Check — this function
+// does not reject paths that fall outside state.Root.
 func IsSafePath(state *plugin.State, filename string) bool {
 	if state == nil {
 		return false
 	}
 
+	// Expand ~ to home directory
+	filename = common.ExpandHome(filename)
+
 	var absPath string
 	var err error
 
 	if state.Root != nil {
-		// Resolve relative to root
+		// Resolve relative to root for dangerous pattern matching
 		rootName := state.Root.Name()
 		if filepath.IsAbs(filename) {
 			absPath, err = filepath.Abs(filename)
@@ -38,16 +45,6 @@ func IsSafePath(state *plugin.State, filename string) bool {
 		return true
 	}
 
-	rootPath := state.Root.Name()
-	relPath, err := filepath.Rel(rootPath, absPath)
-	if err != nil {
-		return false
-	}
-
-	if relPath == ".." || strings.HasPrefix(relPath, ".."+string(filepath.Separator)) {
-		return false
-	}
-
 	// Block dangerous file patterns
 	dangerousPatterns := []string{
 		"/etc/passwd",
@@ -58,8 +55,12 @@ func IsSafePath(state *plugin.State, filename string) bool {
 		".ssh/",
 	}
 
+	// Append separator so directory patterns (e.g., "/etc/ssh/") match
+	// paths that were cleaned of trailing slashes by filepath.Clean.
+	checkPath := absPath + string(filepath.Separator)
+
 	for _, pattern := range dangerousPatterns {
-		if strings.Contains(absPath, pattern) {
+		if strings.Contains(checkPath, pattern) {
 			return false
 		}
 	}
@@ -71,7 +72,11 @@ func IsSafePath(state *plugin.State, filename string) bool {
 // If state.Root is nil, returns the original filename.
 // If filename is absolute, converts it to a relative path from state.Root.Name().
 // If filename is relative, returns it as-is.
+// Expands ~ to the user's home directory before processing.
 func NormalizePath(state *plugin.State, filename string) (string, error) {
+	// Expand ~ to home directory
+	filename = common.ExpandHome(filename)
+
 	if state == nil || state.Root == nil {
 		return filename, nil
 	}
