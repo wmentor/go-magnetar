@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/mock"
@@ -118,6 +119,16 @@ func TestWebSearch_Tool(t *testing.T) {
 			},
 			expectedStatus: tools.StatusOK,
 			wantErr:        "invalid params",
+		},
+		{
+			name:    "empty query",
+			params:  &websearch.Params{Query: ""},
+			wantErr: "query must not be empty",
+		},
+		{
+			name:    "whitespace-only query",
+			params:  &websearch.Params{Query: " \t\n"},
+			wantErr: "query must not be empty",
 		},
 		{
 			name:     "network error during fetch",
@@ -1187,28 +1198,31 @@ func TestWebSearch_ResponseHeaderChecking(t *testing.T) {
 	}
 }
 
-// TestWebSearch_ContextTimeout tests context timeout handling
 func TestWebSearch_ContextTimeout(t *testing.T) {
 	t.Parallel()
 
 	cfg := newTestConfig(t)
-	printerInstance := newTestPrinter()
-	factory := testdata.NewClientFactory(t)
-	client := testdata.NewClient(t)
+	synctest.Test(t, func(t *testing.T) {
+		factory := testdata.NewClientFactory(t)
+		client := testdata.NewClient(t)
+		tool := websearch.NewTool(cfg, newTestPrinter(), factory, newStateWithWebProcStore())
 
-	factory.EXPECT().Get().Return(client).Once()
-	factory.EXPECT().Put(client).Once()
-	client.EXPECT().Do(mock.AnythingOfType("*http.Request")).
-		Return(nil, context.DeadlineExceeded).Once()
+		factory.EXPECT().Get().Return(client).Once()
+		factory.EXPECT().Put(client).Once()
+		start := time.Now()
+		client.EXPECT().Do(mock.AnythingOfType("*http.Request")).
+			RunAndReturn(func(req *http.Request) (*http.Response, error) {
+				ctx := req.Context()
+				deadline, ok := ctx.Deadline()
+				require.True(t, ok)
+				require.Equal(t, start.Add(15*time.Second), deadline)
+				<-ctx.Done()
+				require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
+				return nil, ctx.Err()
+			}).Once()
 
-	// Context with very short timeout
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Nanosecond)
-	defer cancel()
-
-	params := &websearch.Params{Query: "timeout test"}
-	_, err := websearch.NewTool(cfg, printerInstance, factory, newStateWithWebProcStore()).WebSearch(ctx, params)
-
-	// The error should be related to context cancellation or network error
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "web_search: failed")
+		got, err := tool.WebSearch(context.Background(), &websearch.Params{Query: "timeout test"})
+		require.ErrorContains(t, err, "web_search: failed")
+		require.Nil(t, got)
+	})
 }

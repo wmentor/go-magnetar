@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
+	"time"
 
 	"github.com/pkg/errors"
 	"golang.org/x/time/rate"
@@ -14,6 +16,8 @@ import (
 	"github.com/wmentor/go-magnetar/internal/tools"
 	"github.com/wmentor/go-magnetar/internal/tools/web/webfetch"
 )
+
+const webSearchDefaultTimeout = 15 * time.Second
 
 // Tool provides web_search operation as LLM tool.
 type Tool struct {
@@ -58,6 +62,13 @@ func (t *Tool) WebSearch(ctx context.Context, params *Params) (any, error) {
 	if params == nil {
 		return nil, errors.New("invalid params")
 	}
+
+	if strings.TrimSpace(params.Query) == "" {
+		return nil, errors.New("query must not be empty")
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, webSearchDefaultTimeout)
+	defer cancel()
 
 	if t.limiter != nil {
 		if err := t.limiter.Wait(ctx); err != nil {
