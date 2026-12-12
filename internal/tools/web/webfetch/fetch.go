@@ -28,6 +28,23 @@ const (
 	userAgent              = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
 )
 
+type fetchMode uint8
+
+const (
+	fetchQuiet fetchMode = iota
+	fetchVerbose
+	fetchSearch
+)
+
+type httpStatusError struct {
+	url  string
+	code int
+}
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("web_fetch: URL %q returned status %d", e.url, e.code)
+}
+
 // Tool provides web_fetch operation as LLM tool.
 type Tool struct {
 	cfg           plugin.Config
@@ -89,6 +106,35 @@ func (t *Tool) WebFetch(ctx context.Context, params *Params) (any, error) {
 }
 
 func (t *Tool) WebFetchEngine(ctx context.Context, urlStr string, isFetch bool) (string, error) {
+	if isFetch {
+		return t.fetchEngine(ctx, urlStr, fetchVerbose)
+	}
+	return t.fetchEngine(ctx, urlStr, fetchQuiet)
+}
+
+// WebSearchEngine fetches search results and reports errors without the query URL.
+func (t *Tool) WebSearchEngine(ctx context.Context, searchURL string) (string, error) {
+	result, err := t.fetchEngine(ctx, searchURL, fetchSearch)
+	if err == nil {
+		return result, nil
+	}
+
+	// Underlying error messages can contain the query URL.
+	const message = "web_search: failed to execute search"
+	var statusErr *httpStatusError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "", fmt.Errorf("%s: %w", message, context.DeadlineExceeded)
+	case errors.Is(err, context.Canceled):
+		return "", fmt.Errorf("%s: %w", message, context.Canceled)
+	case errors.As(err, &statusErr):
+		return "", fmt.Errorf("%s: HTTP status %d", message, statusErr.code)
+	default:
+		return "", errors.New(message)
+	}
+}
+
+func (t *Tool) fetchEngine(ctx context.Context, urlStr string, mode fetchMode) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, webFetchDefaultTimeout)
 	defer cancel()
 
@@ -106,7 +152,10 @@ func (t *Tool) WebFetchEngine(ctx context.Context, urlStr string, isFetch bool) 
 
 	body, contentType, err := t.fetchURLWithContentType(ctx, urlStr)
 	if err != nil {
-		if isFetch {
+		if mode == fetchSearch {
+			return "", err
+		}
+		if mode == fetchVerbose {
 			t.printer.Error("web_fetch: failed to fetch URL", "url", urlStr, "err", err)
 			return "", fmt.Errorf("web_fetch: failed to fetch URL %q", urlStr)
 		}
@@ -116,7 +165,7 @@ func (t *Tool) WebFetchEngine(ctx context.Context, urlStr string, isFetch bool) 
 
 	mimeType, err := web.GetMimeType(contentType)
 	if err != nil {
-		if isFetch {
+		if mode == fetchVerbose {
 			t.printer.Error("web_fetch: failed to parse MIME type", "url", urlStr, "err", err)
 			return "", fmt.Errorf("web_fetch: failed to parse MIME type for URL %q", urlStr)
 		}
@@ -171,7 +220,7 @@ func (t *Tool) fetchURLWithContentType(ctx context.Context, u string) ([]byte, s
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("web_fetch: URL %q returned status %d", u, resp.StatusCode)
+		return nil, "", &httpStatusError{url: u, code: resp.StatusCode}
 	}
 
 	contentType := resp.Header.Get("Content-Type")

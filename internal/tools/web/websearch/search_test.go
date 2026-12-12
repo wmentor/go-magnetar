@@ -1,10 +1,13 @@
 package websearch_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
@@ -766,7 +770,8 @@ func TestWebSearch_ErrorHandling(t *testing.T) {
 			t.Parallel()
 
 			cfg := newTestConfig(t)
-			printerInstance := newTestPrinter()
+			var output bytes.Buffer
+			printerInstance := printer.New(&output, true)
 			factory := testdata.NewClientFactory(t)
 			client := testdata.NewClient(t)
 
@@ -779,12 +784,17 @@ func TestWebSearch_ErrorHandling(t *testing.T) {
 			tool := websearch.NewTool(cfg, printerInstance, factory, newStateWithWebProcStore())
 
 			ctx := context.Background()
-			params := &websearch.Params{Query: "error test"}
+			params := &websearch.Params{Query: "private search phrase"}
 			got, err := tool.WebSearch(ctx, params)
 
 			if tt.wantErr {
 				require.Error(t, err)
 				require.Nil(t, got)
+				for _, query := range []string{params.Query, url.QueryEscape(params.Query)} {
+					assert.NotContains(t, err.Error(), query)
+					assert.NotContains(t, output.String(), query)
+				}
+				require.Contains(t, output.String(), "web_search: failed")
 				if tt.errContains != "" {
 					require.Contains(t, err.Error(), tt.errContains)
 				}
@@ -1127,7 +1137,7 @@ func TestWebSearch_StatusCodeChecking(t *testing.T) {
 			if tt.wantErr {
 				require.Error(t, err)
 				require.Nil(t, got)
-				require.Contains(t, err.Error(), "status")
+				require.ErrorContains(t, err, fmt.Sprintf("HTTP status %d", tt.responseStatus))
 			} else {
 				require.NoError(t, err)
 				require.NotNil(t, got)
@@ -1223,6 +1233,7 @@ func TestWebSearch_ContextTimeout(t *testing.T) {
 
 		got, err := tool.WebSearch(context.Background(), &websearch.Params{Query: "timeout test"})
 		require.ErrorContains(t, err, "web_search: failed")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
 		require.Nil(t, got)
 	})
 }

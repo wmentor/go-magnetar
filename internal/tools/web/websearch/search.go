@@ -76,16 +76,16 @@ func (t *Tool) WebSearch(ctx context.Context, params *Params) (any, error) {
 		}
 	}
 
-	t.printer.ToolCall(printer.IconSearch, "web_search", "query", params.Query)
+	t.printer.ToolCall(printer.IconSearch, "web_search", "query_length", len(params.Query))
 	encodedQuery := url.QueryEscape(params.Query)
 	searchURL := fmt.Sprintf("https://html.duckduckgo.com/html/?q=%s", encodedQuery)
 
 	// Use web_fetch to get the search results page
 	fetchTool := webfetch.NewTool(t.cfg, t.printer, t.clientFactory, t.state)
-	result, err := fetchTool.WebFetchEngine(ctx, searchURL, false)
+	result, err := fetchTool.WebSearchEngine(ctx, searchURL)
 	if err != nil {
-		t.printer.Error("web_search: failed to execute search", "query", params.Query, "err", err)
-		return nil, fmt.Errorf("web_search: failed to execute search for query %q: %w", params.Query, err)
+		t.printer.Error(err.Error())
+		return nil, err
 	}
 
 	return &tools.Response{
