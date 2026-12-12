@@ -387,6 +387,186 @@ func TestExecGuard_Check(t *testing.T) {
 			command: "ls | rm -rf / | sudo apt install",
 			wantErr: ErrForbidden,
 		},
+		// Output redirection detection in readonly mode
+		{
+			name: "readonly - output redirection > forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello > /tmp/out",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - output redirection >> forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello >> /tmp/out",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - stderr redirection 2> forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello 2> /tmp/err",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - redirect all &> forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello &> /tmp/all",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - append all &>> forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello &>> /tmp/all",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - input redirection < allowed",
+			rules: map[string]string{
+				"cat *": "ro",
+			},
+			command:    "cat < /tmp/input",
+			isReadonly: true,
+			wantErr:    nil,
+		},
+		{
+			name: "non-readonly - output redirection > allowed",
+			rules: map[string]string{
+				"echo *": "rw",
+			},
+			command:    "echo hello > /tmp/out",
+			isReadonly: false,
+			wantErr:    nil,
+		},
+		{
+			name: "readonly - pipe with redirection forbidden",
+			rules: map[string]string{
+				"ls *":   "ro",
+				"grep *": "ro",
+			},
+			command:    "ls | grep foo > /tmp/out",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - compound with redirection forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+				"ls":     "ro",
+			},
+			command:    "echo hello > /tmp/out && ls",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - noclobber override >| forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello >| /tmp/out",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - >& with file path forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello >& /tmp/file",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		{
+			name: "readonly - >& with fd number allowed",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello >&2",
+			isReadonly: true,
+			wantErr:    nil,
+		},
+		{
+			name: "readonly - 2>&1 fd duplication allowed",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello 2>&1",
+			isReadonly: true,
+			wantErr:    nil,
+		},
+		// <> operator must be blocked (read-write open)
+		{
+			name: "readonly - read-write redirection <> forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello <> /tmp/file",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		// >&- closes fd (safe, should be allowed)
+		{
+			name: "readonly - close fd >&- allowed",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello >&-",
+			isReadonly: true,
+			wantErr:    nil,
+		},
+		// Subshell with redirection
+		{
+			name: "readonly - subshell with redirection forbidden",
+			rules: map[string]string{
+				"ls": "ro",
+			},
+			command:    "(ls) > /tmp/out",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		// Block with redirection
+		{
+			name: "readonly - block with redirection forbidden",
+			rules: map[string]string{
+				"ls": "ro",
+			},
+			command:    "{ ls; } > /tmp/out",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		// Numbered fd write
+		{
+			name: "readonly - numbered fd write 3> forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello 3> /tmp/file",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
+		// Multiple redirections
+		{
+			name: "readonly - multiple redirections forbidden",
+			rules: map[string]string{
+				"echo *": "ro",
+			},
+			command:    "echo hello > /tmp/out 2> /tmp/err",
+			isReadonly: true,
+			wantErr:    ErrForbidden,
+		},
 	}
 
 	for _, tt := range tests {
