@@ -97,6 +97,11 @@ func (g *ExecGuard) Check(command string, isReadonly bool) error {
 
 // checkStmt checks a single statement from the parsed AST.
 func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
+	// Check output redirections before anything else — applies to all statement types
+	if err := g.checkRedirs(stmt, isReadonly); err != nil {
+		return err
+	}
+
 	if stmt.Cmd == nil {
 		return nil
 	}
@@ -200,6 +205,62 @@ func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
 	}
 
 	return nil
+}
+
+// checkRedirs checks if a statement contains output redirections that write to files.
+// In readonly mode, blocks redirections that write to files (>, >>, &>, &>>).
+// Input redirections (<, <<, <<<) are allowed.
+func (g *ExecGuard) checkRedirs(stmt *syntax.Stmt, isReadonly bool) error {
+	if !isReadonly || len(stmt.Redirs) == 0 {
+		return nil
+	}
+
+	for _, redir := range stmt.Redirs {
+		switch redir.Op {
+		case syntax.RdrOut, syntax.AppOut, syntax.RdrAll, syntax.AppAll, syntax.RdrClob:
+			// Output redirections that write to files
+			return ErrForbidden
+		case syntax.RdrInOut:
+			// <> opens file for read-write (creates if not exists) — must block
+			return ErrForbidden
+		case syntax.DplOut:
+			// >& can duplicate fd (safe: >&2, 2>&1), close fd (safe: >&-), or write to file (unsafe: >& /tmp/file)
+			if !g.isNumericRedirTarget(redir) && !g.isCloseRedirTarget(redir) {
+				return ErrForbidden
+			}
+		}
+	}
+
+	return nil
+}
+
+// isNumericRedirTarget checks if a redirection target is a numeric file descriptor.
+func (g *ExecGuard) isNumericRedirTarget(redir *syntax.Redirect) bool {
+	if redir.Word == nil || len(redir.Word.Parts) != 1 {
+		return false
+	}
+	lit, ok := redir.Word.Parts[0].(*syntax.Lit)
+	if !ok {
+		return false
+	}
+	for _, c := range lit.Value {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return len(lit.Value) > 0
+}
+
+// isCloseRedirTarget checks if a redirection target is "-" (close fd).
+func (g *ExecGuard) isCloseRedirTarget(redir *syntax.Redirect) bool {
+	if redir.Word == nil || len(redir.Word.Parts) != 1 {
+		return false
+	}
+	lit, ok := redir.Word.Parts[0].(*syntax.Lit)
+	if !ok {
+		return false
+	}
+	return lit.Value == "-"
 }
 
 // checkElseClause recursively checks else/elif clauses.
