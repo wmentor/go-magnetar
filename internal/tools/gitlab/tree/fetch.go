@@ -74,7 +74,7 @@ func (t *Tool) Exec(ctx context.Context, params *GitLabTreeParams) (any, error) 
 
 	// Build API URL
 	apiURL := fmt.Sprintf("%s/api/v4/projects/%s/repository/tree?ref=%s",
-		t.cfg.String("gitlab.base_url"), encodedProjectPath, branch)
+		t.cfg.String("gitlab.base_url"), encodedProjectPath, url.QueryEscape(branch))
 
 	// Add path parameter if specified
 	if params.Path != "" {
