@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
+	"time"
 
 	"github.com/pkg/errors"
 	"golang.org/x/time/rate"
@@ -15,6 +17,8 @@ import (
 	"github.com/wmentor/go-magnetar/internal/tools/web/webfetch"
 )
 
+const webSearchDefaultTimeout = 15 * time.Second
+
 // Tool provides web_search operation as LLM tool.
 type Tool struct {
 	cfg           *config.Config
@@ -22,6 +26,7 @@ type Tool struct {
 	clientFactory plugin.ClientFactory
 	state         *plugin.State
 	limiter       *rate.Limiter
+	timeout       time.Duration
 }
 
 // NewTool creates a new Tool instance.
@@ -31,11 +36,19 @@ func NewTool(cfg *config.Config, p printer.Printer, clientFactory plugin.ClientF
 		printer:       p,
 		clientFactory: clientFactory,
 		state:         state,
+		timeout:       webSearchDefaultTimeout,
 	}
 }
 
 func (t *Tool) SetLimiter(limiter *rate.Limiter) {
 	t.limiter = limiter
+}
+
+// SetTimeout overrides the deadline applied to a single search.
+func (t *Tool) SetTimeout(timeout time.Duration) {
+	if timeout > 0 {
+		t.timeout = timeout
+	}
 }
 
 // Name returns the tool name.
@@ -58,6 +71,14 @@ func (t *Tool) WebSearch(ctx context.Context, params *Params) (any, error) {
 	if params == nil {
 		return nil, errors.New("invalid params")
 	}
+
+	// An empty query would send a pointless request to the search engine.
+	if strings.TrimSpace(params.Query) == "" {
+		return nil, errors.New("web_search: empty query")
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	defer cancel()
 
 	if t.limiter != nil {
 		if err := t.limiter.Wait(ctx); err != nil {
