@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -11,9 +13,10 @@ import (
 
 // Manager manages connections to multiple MCP servers.
 type Manager struct {
-	clients []*Client
-	printer printer.Printer
-	mu      sync.RWMutex
+	clients       []*Client
+	failedServers []string
+	printer       printer.Printer
+	mu            sync.RWMutex
 }
 
 // NewManager creates a new Manager with the given printer for logging.
@@ -41,6 +44,7 @@ func (m *Manager) ConnectAll(ctx context.Context, configs []Config) error {
 				m.printer.Error("mcp: failed to connect", "name", cfg.Name, "err", err)
 				m.mu.Lock()
 				connectErrors = append(connectErrors, fmt.Errorf("connect to %q: %w", cfg.Name, err))
+				m.failedServers = append(m.failedServers, cfg.Name)
 				m.mu.Unlock()
 				return
 			}
@@ -54,7 +58,11 @@ func (m *Manager) ConnectAll(ctx context.Context, configs []Config) error {
 	wg.Wait()
 
 	if len(connectErrors) > 0 {
-		return fmt.Errorf("mcp: %d connection(s) failed: %w", len(connectErrors), errors.Join(connectErrors...))
+		failedNames := make([]string, len(m.failedServers))
+		copy(failedNames, m.failedServers)
+		sort.Strings(failedNames)
+		return fmt.Errorf("mcp: %d connection(s) failed [%s]: %w",
+			len(connectErrors), strings.Join(failedNames, ", "), errors.Join(connectErrors...))
 	}
 
 	return nil
@@ -128,5 +136,18 @@ func (m *Manager) Clients() []*Client {
 
 	result := make([]*Client, len(m.clients))
 	copy(result, m.clients)
+	return result
+}
+
+// FailedServers returns a sorted copy of the names of servers that failed to connect.
+func (m *Manager) FailedServers() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if len(m.failedServers) == 0 {
+		return nil
+	}
+	result := make([]string, len(m.failedServers))
+	copy(result, m.failedServers)
+	sort.Strings(result)
 	return result
 }

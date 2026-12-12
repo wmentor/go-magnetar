@@ -269,7 +269,7 @@ func TestPluginsPanelRenderWithMCP(t *testing.T) {
 	tests := []struct {
 		name       string
 		plugins    []pluginInfo
-		mcpServers []string
+		mcpServers []mcpServerInfo
 		width      int
 		height     int
 		readOnly   bool
@@ -282,10 +282,13 @@ func TestPluginsPanelRenderWithMCP(t *testing.T) {
 				{name: "confluence", icon: "📚", enabled: true},
 				{name: "guard", icon: "🛡️", enabled: true},
 			},
-			mcpServers: []string{"myServer1", "myServer2"},
-			width:      30,
-			height:     15,
-			readOnly:   false,
+			mcpServers: []mcpServerInfo{
+				{name: "myServer1", connected: true},
+				{name: "myServer2", connected: true},
+			},
+			width:    30,
+			height:   15,
+			readOnly: false,
 			contains: []string{
 				"Plugins",
 				"●",
@@ -301,7 +304,7 @@ func TestPluginsPanelRenderWithMCP(t *testing.T) {
 			plugins: []pluginInfo{
 				{name: "confluence", icon: "📚", enabled: true},
 			},
-			mcpServers: []string{},
+			mcpServers: []mcpServerInfo{},
 			width:      30,
 			height:     10,
 			readOnly:   false,
@@ -316,7 +319,7 @@ func TestPluginsPanelRenderWithMCP(t *testing.T) {
 		{
 			name:       "no plugins with MCP servers",
 			plugins:    []pluginInfo{},
-			mcpServers: []string{"server1"},
+			mcpServers: []mcpServerInfo{{name: "server1", connected: true}},
 			width:      30,
 			height:     10,
 			readOnly:   false,
@@ -347,7 +350,7 @@ func TestPluginsPanelRenderWithMCP(t *testing.T) {
 			plugins: []pluginInfo{
 				{name: "web", icon: "🔭", enabled: true},
 			},
-			mcpServers: []string{"api-server"},
+			mcpServers: []mcpServerInfo{{name: "api-server", connected: true}},
 			width:      30,
 			height:     12,
 			readOnly:   true,
@@ -393,7 +396,10 @@ func TestPluginsPanelMCPSectionStructure(t *testing.T) {
 		plugins: []pluginInfo{
 			{name: "confluence", icon: "📚", enabled: true},
 		},
-		mcpServers: []string{"server1", "server2"},
+		mcpServers: []mcpServerInfo{
+			{name: "server1", connected: true},
+			{name: "server2", connected: true},
+		},
 	}
 
 	result := panel.render(30, 15, false)
@@ -442,5 +448,103 @@ func TestPluginsPanelMCPSectionStructure(t *testing.T) {
 	}
 	if !foundServer2 {
 		t.Error("server2 not found in MCP section")
+	}
+}
+
+func TestPluginsPanelRenderWithFailedMCPServers(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		mcpServers []mcpServerInfo
+		readOnly   bool
+		checkFunc  func(t *testing.T, output string)
+	}{
+		{
+			name: "failed server shows dot",
+			mcpServers: []mcpServerInfo{
+				{name: "failed-server", connected: false},
+			},
+			readOnly: false,
+			checkFunc: func(t *testing.T, output string) {
+				t.Helper()
+				// Check that failed server is rendered with dot indicator
+				if !strings.Contains(output, "●") {
+					t.Error("expected output to contain dot indicator for failed server")
+				}
+				if !strings.Contains(output, "failed-server") {
+					t.Error("expected output to contain failed server name")
+				}
+			},
+		},
+		{
+			name: "mixed connected and failed servers",
+			mcpServers: []mcpServerInfo{
+				{name: "connected-server", connected: true},
+				{name: "failed-server", connected: false},
+			},
+			readOnly: false,
+			checkFunc: func(t *testing.T, output string) {
+				t.Helper()
+				// Both servers should be rendered with dot indicators
+				if !strings.Contains(output, "connected-server") {
+					t.Error("expected output to contain connected server name")
+				}
+				if !strings.Contains(output, "failed-server") {
+					t.Error("expected output to contain failed server name")
+				}
+				// Count dots - should have at least 2
+				dotCount := strings.Count(output, "●")
+				if dotCount < 2 {
+					t.Errorf("expected at least 2 dot indicators, got %d", dotCount)
+				}
+			},
+		},
+		{
+			name: "failed server in read-only mode",
+			mcpServers: []mcpServerInfo{
+				{name: "failed-server", connected: false},
+			},
+			readOnly: true,
+			checkFunc: func(t *testing.T, output string) {
+				t.Helper()
+				// Failed servers should still be rendered in read-only mode
+				if !strings.Contains(output, "●") {
+					t.Error("expected output to contain dot indicator for failed server in read-only mode")
+				}
+				if !strings.Contains(output, "failed-server") {
+					t.Error("expected output to contain failed server name in read-only mode")
+				}
+			},
+		},
+		{
+			name: "connected server in read-only mode",
+			mcpServers: []mcpServerInfo{
+				{name: "connected-server", connected: true},
+			},
+			readOnly: true,
+			checkFunc: func(t *testing.T, output string) {
+				t.Helper()
+				// Connected servers should be rendered in read-only mode
+				if !strings.Contains(output, "●") {
+					t.Error("expected output to contain dot indicator for connected server in read-only mode")
+				}
+				if !strings.Contains(output, "connected-server") {
+					t.Error("expected output to contain connected server name in read-only mode")
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			panel := &pluginsPanel{
+				mcpServers: tt.mcpServers,
+			}
+
+			result := panel.render(30, 10, tt.readOnly)
+			tt.checkFunc(t, result)
+		})
 	}
 }

@@ -260,3 +260,77 @@ func TestRemoteTool(t *testing.T) {
 		})
 	}
 }
+
+func TestManager_FailedServers(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		setup         func() *Manager
+		expectedCount int
+		expectedNames []string
+	}{
+		{
+			name: "returns nil when no failures",
+			setup: func() *Manager {
+				return NewManager(printer.New(&bytes.Buffer{}, false))
+			},
+			expectedCount: 0,
+			expectedNames: nil,
+		},
+		{
+			name: "returns single failed server",
+			setup: func() *Manager {
+				m := NewManager(printer.New(&bytes.Buffer{}, false))
+				m.failedServers = []string{"server1"}
+				return m
+			},
+			expectedCount: 1,
+			expectedNames: []string{"server1"},
+		},
+		{
+			name: "returns multiple failed servers",
+			setup: func() *Manager {
+				m := NewManager(printer.New(&bytes.Buffer{}, false))
+				m.failedServers = []string{"server1", "server2", "server3"}
+				return m
+			},
+			expectedCount: 3,
+			expectedNames: []string{"server1", "server2", "server3"},
+		},
+		{
+			name: "returns copy of failed servers",
+			setup: func() *Manager {
+				m := NewManager(printer.New(&bytes.Buffer{}, false))
+				m.failedServers = []string{"server1", "server2"}
+				return m
+			},
+			expectedCount: 2,
+			expectedNames: []string{"server1", "server2"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			m := tt.setup()
+			failed := m.FailedServers()
+
+			if tt.expectedCount == 0 {
+				assert.Nil(t, failed)
+			} else {
+				require.Len(t, failed, tt.expectedCount)
+				assert.Equal(t, tt.expectedNames, failed)
+
+				// Verify it returns a copy by modifying the returned slice
+				if len(failed) > 0 {
+					original := failed[0]
+					failed[0] = "modified"
+					failedAgain := m.FailedServers()
+					assert.Equal(t, original, failedAgain[0], "FailedServers should return a copy")
+				}
+			}
+		})
+	}
+}

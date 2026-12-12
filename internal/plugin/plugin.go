@@ -73,6 +73,13 @@ type MCPStorage interface {
 	Enabled() []MCP
 }
 
+// MCPStatusTracker provides information about MCP server connection status.
+// It is populated during Manager.ConnectAll and is safe to call after initialization.
+// FailedServers returns a snapshot of servers that failed to connect.
+type MCPStatusTracker interface {
+	FailedServers() []string
+}
+
 // State carries shared infrastructure injected into every plugin at Init time.
 // Named State (not Context) to avoid confusion with context.Context.
 type State struct {
@@ -92,6 +99,7 @@ type State struct {
 	MaskService      MaskService       // Mask service.
 	WebProcStore     WebProcessorStore // Web processor storage.
 	MCPStorage       MCPStorage        // MCP server configuration storage; nil if not initialized.
+	MCPStatus        MCPStatusTracker  // MCP connection status tracker; nil if not initialized.
 }
 
 // ConcreteConfig returns the underlying *config.Config if s.Config is of that type.
@@ -127,6 +135,7 @@ func (s *State) Clone() *State {
 		MaskService:      s.MaskService,
 		WebProcStore:     s.WebProcStore,
 		MCPStorage:       s.MCPStorage,
+		MCPStatus:        s.MCPStatus,
 	}
 }
 

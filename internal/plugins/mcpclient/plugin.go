@@ -64,6 +64,9 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 		s.Printer.Error("mcpclient: some connections failed", "err", err)
 	}
 
+	// Expose manager as status tracker for TUI
+	s.MCPStatus = p.manager
+
 	// Get all tools from connected servers
 	tools := p.manager.AllTools(ctx)
 	if len(tools) == 0 {
