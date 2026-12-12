@@ -30,22 +30,28 @@ func (m *Manager) ConnectAll(ctx context.Context, configs []Config) error {
 		return nil
 	}
 
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	var connectErrors []error
+	var wg sync.WaitGroup
 
 	for _, cfg := range configs {
-		client := NewClient(cfg)
+		wg.Go(func() {
+			client := NewClient(cfg)
 
-		if err := client.Connect(ctx); err != nil {
-			m.printer.Error("mcp: failed to connect", "name", cfg.Name, "err", err)
-			connectErrors = append(connectErrors, fmt.Errorf("connect to %q: %w", cfg.Name, err))
-			continue
-		}
+			if err := client.Connect(ctx); err != nil {
+				m.printer.Error("mcp: failed to connect", "name", cfg.Name, "err", err)
+				m.mu.Lock()
+				connectErrors = append(connectErrors, fmt.Errorf("connect to %q: %w", cfg.Name, err))
+				m.mu.Unlock()
+				return
+			}
 
-		m.clients = append(m.clients, client)
+			m.mu.Lock()
+			m.clients = append(m.clients, client)
+			m.mu.Unlock()
+		})
 	}
+
+	wg.Wait()
 
 	if len(connectErrors) > 0 {
 		return fmt.Errorf("mcp: %d connection(s) failed: %w", len(connectErrors), errors.Join(connectErrors...))
