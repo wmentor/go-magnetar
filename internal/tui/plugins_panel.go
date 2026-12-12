@@ -15,6 +15,12 @@ type pluginInfo struct {
 	enabled bool
 }
 
+// mcpServerInfo represents information about an MCP server with connection status.
+type mcpServerInfo struct {
+	name      string
+	connected bool
+}
+
 // getEnabledPlugins returns a list of enabled plugins from the configuration.
 func getEnabledPlugins(cfg *config.Config) []pluginInfo {
 	var plugins []pluginInfo
@@ -73,16 +79,34 @@ func writeItemList(sb *strings.Builder, items []string, readOnly bool) {
 	}
 }
 
+// writeMCPItemList writes styled "● name" lines for MCP servers with per-server status.
+func writeMCPItemList(sb *strings.Builder, items []mcpServerInfo, readOnly bool) {
+	for _, item := range items {
+		var dotColor lipgloss.Color
+		if !item.connected {
+			dotColor = colErr // Red for failed connections
+		} else if readOnly {
+			dotColor = colDotReadOnly // Yellow in read-only mode
+		} else {
+			dotColor = colDotReady // Green for connected
+		}
+		dot := lipgloss.NewStyle().Foreground(dotColor).Render("●")
+		line := styPluginItem.Render("  " + dot + " " + item.name)
+		sb.WriteString(line)
+		sb.WriteString("\n")
+	}
+}
+
 // pluginsPanel renders the right-side panel showing enabled plugins.
 type pluginsPanel struct {
 	plugins    []pluginInfo
-	mcpServers []string
+	mcpServers []mcpServerInfo
 	width      int
 	height     int
 }
 
 // newPluginsPanel creates a new plugins panel.
-func newPluginsPanel(cfg *config.Config, mcpServers []string) *pluginsPanel {
+func newPluginsPanel(cfg *config.Config, mcpServers []mcpServerInfo) *pluginsPanel {
 	return &pluginsPanel{
 		plugins:    getEnabledPlugins(cfg),
 		mcpServers: mcpServers,
@@ -132,7 +156,7 @@ func (p *pluginsPanel) render(width, height int, readOnly bool) string {
 		sb.WriteString(separator)
 		sb.WriteString("\n")
 
-		writeItemList(&sb, p.mcpServers, readOnly)
+		writeMCPItemList(&sb, p.mcpServers, readOnly)
 	}
 
 	// Fill remaining space with empty lines

@@ -216,13 +216,30 @@ func newModel(opts Options) (*model, error) { //nolint:unparam // it's ok.
 	historyFile := filepath.Join(home, ".go-magnetar-history.json")
 	history := hstore.New(historyFile, 200)
 
-	// Get enabled MCP server names
-	var mcpServers []string
+	// Get enabled MCP server names with connection status
+	var mcpServers []mcpServerInfo
 	if opts.State.MCPStorage != nil {
-		for _, mcp := range opts.State.MCPStorage.Enabled() {
-			mcpServers = append(mcpServers, mcp.Name)
+		// Build a set of failed server names for O(1) lookup
+		failedSet := make(map[string]bool)
+		if opts.State.MCPStatus != nil {
+			for _, name := range opts.State.MCPStatus.FailedServers() {
+				failedSet[name] = true
+			}
 		}
-		sort.Strings(mcpServers)
+
+		enabledServers := opts.State.MCPStorage.Enabled()
+		entries := make([]mcpServerInfo, 0, len(enabledServers))
+		for _, mcp := range enabledServers {
+			entries = append(entries, mcpServerInfo{
+				name:      mcp.Name,
+				connected: !failedSet[mcp.Name],
+			})
+		}
+		// Sort by name for consistent display
+		sort.Slice(entries, func(i, j int) bool {
+			return entries[i].name < entries[j].name
+		})
+		mcpServers = entries
 	}
 
 	// Drain buffered messages from the TUI printer before the program starts.
