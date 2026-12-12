@@ -56,6 +56,13 @@ func TestAgent_Copy(t *testing.T) {
 				Disable:        true,
 			},
 		},
+		{
+			name: "agent with temperature",
+			agent: &Agent{
+				Name:        "warm-agent",
+				Temperature: new(0.7),
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -92,6 +99,27 @@ func TestAgent_Copy(t *testing.T) {
 			}
 			if result.Disable != tt.agent.Disable {
 				t.Errorf("Copy().Disable = %v, want %v", result.Disable, tt.agent.Disable)
+			}
+
+			// Verify Temperature is deep copied; nil must stay nil
+			if tt.agent.Temperature == nil {
+				if result.Temperature != nil {
+					t.Errorf("Copy().Temperature = %v, want nil", *result.Temperature)
+				}
+			} else {
+				if result.Temperature == nil {
+					t.Fatal("Copy().Temperature = nil, want non-nil")
+				}
+
+				want := *tt.agent.Temperature
+				if *result.Temperature != want {
+					t.Errorf("Copy().Temperature = %v, want %v", *result.Temperature, want)
+				}
+
+				*result.Temperature++
+				if *tt.agent.Temperature != want {
+					t.Errorf("original Temperature = %v after mutating copy, want %v", *tt.agent.Temperature, want)
+				}
 			}
 
 			// Check slices are deeply copied

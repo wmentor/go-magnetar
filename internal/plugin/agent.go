@@ -28,6 +28,11 @@ func (a *Agent) Copy() *Agent {
 		return nil
 	}
 
+	var temperature *float64
+	if a.Temperature != nil {
+		temperature = new(*a.Temperature)
+	}
+
 	return &Agent{
 		Name:           a.Name,
 		Description:    a.Description,
@@ -36,7 +41,7 @@ func (a *Agent) Copy() *Agent {
 		AvailableTools: slices.Clone(a.AvailableTools),
 		Disable:        a.Disable,
 		LoadContext:    a.LoadContext,
-		Temperature:    a.Temperature,
+		Temperature:    temperature,
 	}
 }
 
