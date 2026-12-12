@@ -106,7 +106,7 @@ func (a *Adapter) Get(ctx context.Context, cveID string) (*CVE, error) {
 	}
 
 	if err := limiter.Wait(ctx); err != nil {
-		return nil, errors.Wrap(ctx.Err(), "nist.Adapter.Get")
+		return nil, errors.Wrap(err, "nist.Adapter.Get")
 	}
 
 	url := fmt.Sprintf(nistAPIURL, url.QueryEscape(cveID))

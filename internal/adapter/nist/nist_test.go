@@ -81,3 +81,36 @@ func TestAdapter_Get_WithMockClient(t *testing.T) {
 	require.Equal(t, "HIGH", cve.BaseSeverity)
 	require.Equal(t, "2026-10-15T00:00:00Z", cve.Published)
 }
+
+func TestAdapter_Get_LimiterWaitError(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		ctx     context.Context
+		wantErr string
+	}{
+		{
+			name:    "context canceled",
+			ctx:     canceledContext(),
+			wantErr: "nist.Adapter.Get: context canceled",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			adapter := NewAdapter(&mockClient{})
+			cve, err := adapter.Get(tt.ctx, "CVE-2026-78659")
+			require.Error(t, err)
+			require.Nil(t, cve)
+			require.Equal(t, tt.wantErr, err.Error())
+		})
+	}
+}
+
+func canceledContext() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}
