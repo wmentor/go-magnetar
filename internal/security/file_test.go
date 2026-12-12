@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 	"time"
 
@@ -889,6 +890,92 @@ func TestFileGuard_Check_ForWrite(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNewFileGuard_DotDirectory(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		dirMap     map[string]string
+		wantAccess string // expected access mode for the resolved workDir entry
+	}{
+		{
+			name: "dot resolves to workDir with rw",
+			dirMap: map[string]string{
+				".": "rw",
+			},
+			wantAccess: "rw",
+		},
+		{
+			name: "dot resolves to workDir with ro",
+			dirMap: map[string]string{
+				".": "ro",
+			},
+			wantAccess: "ro",
+		},
+		{
+			name: "dot resolves to workDir with deny",
+			dirMap: map[string]string{
+				".": "deny",
+			},
+			wantAccess: "deny",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			cfg := &mockConfig{
+				mapValues: map[string]map[string]string{
+					"guard.directories": tt.dirMap,
+				},
+				boolValues: map[string]bool{
+					"guard.enable": true,
+				},
+			}
+
+			tempDir := t.TempDir()
+			fg, err := NewFileGuard(tempDir, cfg)
+			if err != nil {
+				t.Fatalf("NewFileGuard() unexpected error: %v", err)
+			}
+
+			// Build a lookup of path -> access for assertions
+			accessByPath := make(map[string]string, len(fg.dirs))
+			for _, dir := range fg.dirs {
+				accessByPath[dir.Path] = dir.Access
+			}
+
+			// Verify "." was resolved to workDir
+			gotAccess, ok := accessByPath[tempDir]
+			if !ok {
+				t.Fatalf("expected workDir %q in dirs, got paths: %v", tempDir, keysOf(accessByPath))
+			}
+
+			// Verify access mode is preserved
+			if gotAccess != tt.wantAccess {
+				t.Errorf("workDir access = %q, want %q", gotAccess, tt.wantAccess)
+			}
+
+			// Verify "." itself is not kept as a literal key
+			if _, exists := accessByPath["."]; exists {
+				t.Error("dot should be resolved to workDir, not kept as literal '.'")
+			}
+		})
+	}
+}
+
+// keysOf returns the keys of a map as a sorted slice (test helper).
+func keysOf(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func TestFileGuard_Disabled(t *testing.T) {

@@ -59,8 +59,14 @@ func NewFileGuard(workDir string, cfg plugin.Config) (*FileGuard, error) {
 			return nil, fmt.Errorf("guard: directory %q: access mode %q: %w", path, access, ErrInvalidAccess)
 		}
 
+		// Resolve "." to the current working directory
+		dirPath := path
+		if dirPath == "." {
+			dirPath = workDir
+		}
+
 		// Replace ~ with home directory
-		expandedPath := expandHomePath(path, homeDir)
+		expandedPath := expandHomePath(dirPath, homeDir)
 
 		dirs = append(dirs, Dir{
 			Path:   expandedPath,

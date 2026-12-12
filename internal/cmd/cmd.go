@@ -209,7 +209,11 @@ func Execute() error {
 		WebProcStore:     processor.NewStore(),
 	}
 
-	// Set state in FileGuard for read-only mode enforcement
+	// Set state in FileGuard for read-only mode enforcement.
+	// This must be called after state creation but before plugin initialization,
+	// because plugins may perform file operations during Init() that need to respect
+	// the ReadOnly flag. The FileGuard.Check() method uses state.ReadOnly to deny
+	// write operations when read-only mode is active.
 	rootFS.SetState(state)
 
 	if cfg.Bool("rag.enable") && cfg.String("rag.llm.base_url") != "" {

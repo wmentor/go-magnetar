@@ -67,4 +67,4 @@ guard:
     "/tmp": "rw"
     "~": "ro"
     "~/.ssh": "deny"
-    "~/work": "rw"
+    ".": "rw"
