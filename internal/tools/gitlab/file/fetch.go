@@ -75,7 +75,7 @@ func (t *Tool) Exec(ctx context.Context, params *GitLabFileParams) (any, error) 
 
 	// Build API URL
 	apiURL := fmt.Sprintf("%s/api/v4/projects/%s/repository/files/%s?ref=%s",
-		t.cfg.String("gitlab.base_url"), encodedProjectPath, encodedFilePath, branch)
+		t.cfg.String("gitlab.base_url"), encodedProjectPath, encodedFilePath, url.QueryEscape(branch))
 
 	client := t.clientFactory.Get()
 	defer t.clientFactory.Put(client)

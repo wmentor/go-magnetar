@@ -757,7 +757,7 @@ func TestFetchGitLabFile(t *testing.T) {
 			wantAPIKey:  true,
 			wantURLParts: []string{
 				"/api/v4/projects/group%2Frepo/repository/files/docs%2Fpath%20with%20spaces%2Ffile.txt",
-				"ref=feature/test#1",
+				"ref=feature%2Ftest%231",
 			},
 			response: newGitLabFileResponse(t, http.StatusOK, `{
 				"name": "file.txt",
