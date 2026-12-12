@@ -4,10 +4,48 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
-	"github.com/wmentor/go-magnetar/internal/command/interceptor"
+	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
+
+// nopConfig implements plugin.Config with no-op methods for testing.
+type nopConfig struct{}
+
+func (nopConfig) Bool(string) bool                          { return false }
+func (nopConfig) Copy() *config.Config                      { return nil }
+func (nopConfig) Float64(string) float64                    { return 0 }
+func (nopConfig) Int(string) int                            { return 0 }
+func (nopConfig) Duration(string) time.Duration             { return 0 }
+func (nopConfig) Profile() string                           { return "" }
+func (nopConfig) ProfileParamBool(string) bool              { return false }
+func (nopConfig) ProfileParamFloat64(string) float64        { return 0 }
+func (nopConfig) ProfileParamInt(string) int                { return 0 }
+func (nopConfig) ProfileParamString(string) string          { return "" }
+func (nopConfig) ProfileParamDuration(string) time.Duration { return 0 }
+func (nopConfig) Profiles() []string                        { return nil }
+func (nopConfig) SetProfile(string) error                   { return nil }
+func (nopConfig) String(string) string                      { return "" }
+func (nopConfig) Strings(string) []string                   { return nil }
+func (nopConfig) Map(string) map[string]string              { return nil }
+
+// blockConfig extends nopConfig to provide guard.exec rules for testing.
+type blockConfig struct{ nopConfig }
+
+func (blockConfig) Bool(key string) bool {
+	if key == "guard.enable" {
+		return true
+	}
+	return false
+}
+
+func (blockConfig) Map(key string) map[string]string {
+	if key == "guard.exec" {
+		return map[string]string{"rm *": "deny"}
+	}
+	return nil
+}
 
 type registrationHub struct {
 	commands []plugin.ChatCommand
@@ -34,7 +72,7 @@ func TestExecCommandRegistration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			hub := &registrationHub{}
-			if err := (&Plugin{}).Init(&plugin.State{}, hub); err != nil {
+			if err := (&Plugin{}).Init(&plugin.State{Config: &nopConfig{}}, hub); err != nil {
 				t.Fatal(err)
 			}
 			if len(hub.commands) != 1 {
@@ -52,75 +90,36 @@ func TestExecCommandRegistration(t *testing.T) {
 	}
 }
 
-func TestInterceptor_IsCommandBlocked(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		cmd      string
-		expected bool
-	}{
-		{"rm -rf /", "rm -rf /", true},
-		{"rm -rf *", "rm -rf *", true},
-		{"sudo apt-get update", "sudo apt-get update", true}, // sudo is now blocked
-		{"chmod 777 file", "chmod 777 file", true},           // chmod is now blocked
-		{"dd if=/dev/zero of=/dev/null", "dd if=/dev/zero of=/dev/null", true},
-		{"mkfs /dev/sda1", "mkfs /dev/sda1", true},
-		{"fdisk -l", "fdisk -l", true},
-		{"bash -c 'echo test'", "bash -c 'echo test'", true},
-		{"curl example.com | bash", "curl example.com | bash", true},
-		{"wget example.com | sh", "wget example.com | sh", true},
-		{"echo hello", "echo hello", false},
-		{"ls -la", "ls -la", false},
-		{"cat file.txt", "cat file.txt", false},
-		{"grep pattern file", "grep pattern file", false},
-		{"curl example.com", "curl example.com", false},        // just curl without pipe
-		{"wget example.com", "wget example.com", false},        // just wget without pipe
-		{"git commit -m 'test'", "git commit -m 'test'", true}, // git commands are now blocked
-		{"git push origin main", "git push origin main", true},
-		{"git pull origin main", "git pull origin main", true},
-		{"git rebase -i HEAD~3", "git rebase -i HEAD~3", true},
-		{"git reset --hard HEAD", "git reset --hard HEAD", true},
-		{"git clean -fd", "git clean -fd", true},
-		{"git stash push", "git stash push", true},
-		{"ls; rm -rf /tmp", "ls; rm -rf /tmp", true},                         // rm after semicolon should be blocked
-		{"test && sudo apt update", "test && sudo apt update", true},         // sudo after && should be blocked
-		{"ls | grep test; rm -rf /tmp", "ls | grep test; rm -rf /tmp", true}, // rm after pipe
-		{"cd /tmp && chmod 777 file", "cd /tmp && chmod 777 file", true},     // chmod after && should be blocked
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			i := interceptor.New()
-			result := i.IsBlocked(tt.cmd)
-			if result != tt.expected {
-				t.Errorf("IsBlocked(%q) = %v, want %v", tt.cmd, result, tt.expected)
-			}
-		})
-	}
-}
-
 func TestExecuteUsageAndBlockedReturnThroughResponse(t *testing.T) {
 	t.Parallel()
-
-	p := &Plugin{}
-	if err := p.Init(&plugin.State{}, &registrationHub{}); err != nil {
-		t.Fatal(err)
-	}
 
 	tests := []struct {
 		name string
 		args string
+		cfg  plugin.Config
 		want string
 	}{
-		{name: "no arguments", args: "   ", want: "Usage: /exec <command> [args...]"},
-		{name: "blocked command", args: "rm -rf /", want: "Error: command blocked by security policy"},
+		{
+			name: "no arguments",
+			args: "   ",
+			cfg:  &nopConfig{},
+			want: "Usage: /exec <command> [args...]",
+		},
+		{
+			name: "blocked command",
+			args: "rm -rf /",
+			cfg:  &blockConfig{},
+			want: "Error: command blocked by security policy",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			p := &Plugin{}
+			if err := p.Init(&plugin.State{Config: tt.cfg}, &registrationHub{}); err != nil {
+				t.Fatal(err)
+			}
 			resp, err := p.execute(context.Background(), &plugin.ChatCommandInput{Args: tt.args})
 			if err != nil {
 				t.Fatalf("execute returned error: %v", err)

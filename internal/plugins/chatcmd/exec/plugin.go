@@ -8,8 +8,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/wmentor/go-magnetar/internal/command/interceptor"
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/security"
 )
 
 func init() {
@@ -17,13 +17,13 @@ func init() {
 }
 
 type Plugin struct {
-	state       *plugin.State
-	interceptor *interceptor.Interceptor
+	state     *plugin.State
+	execGuard *security.ExecGuard
 }
 
 func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 	p.state = state
-	p.interceptor = interceptor.New()
+	p.execGuard = security.NewExecGuard(state.Config)
 	hub.RegisterChatCommand(plugin.ChatCommand{
 		Name:    "exec",
 		Aliases: nil,
@@ -40,7 +40,8 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 	}
 
 	// security: block dangerous patterns
-	if p.interceptor.IsDangerous(args) {
+	if err := p.execGuard.Check(args, p.state.ReadOnly); err != nil {
+		//nolint:nilerr // Intentionally return nil error: blocked command is a user-facing message, not a system error.
 		return &plugin.ChatCommandResponse{Stdout: "Error: command blocked by security policy"}, nil
 	}
 

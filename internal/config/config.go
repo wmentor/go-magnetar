@@ -54,9 +54,6 @@ func defaultValues() map[string]any {
 		"github.base_url":            "",                      // GitHub base URL (optional)
 		"github.access_key":          "",                      // GitHub access key (optional)
 		"github.enable":              false,                   // enable GitHub integration (default: false)
-		"guard.enable":               false,                   // enable guard agent for exec commands (default: false)
-		"guard.ask":                  false,                   // ask user for confirmation when guard blocks a command (default: false)
-		"guard.allow":                []string{},              // list of trusted utilities that are safe to execute (e.g., ["ls", "pwd"])
 		"ssh.enable":                 false,                   // enable SSH execution (default: false)
 		"ssh.user":                   "",                      // SSH username (optional, defaults to current user)
 		"ssh.key":                    "~/.ssh/id_rsa",         // SSH private key path (optional)
@@ -78,6 +75,7 @@ func defaultValues() map[string]any {
 		"mcp.server.endpoint":        "/mcp",  // HTTP endpoint path (default: /mcp)
 		"beep.enable":                false,   // enable beep notification on long response times (default: false)
 		"beep.timeout":               "30s",   // duration threshold for beep trigger (default: 30s)
+		"guard.enable":               true,    // enable security guards (default: true)
 	}
 
 	if currentUser, err := user.Current(); err == nil {

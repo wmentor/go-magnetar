@@ -5,15 +5,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wmentor/go-magnetar/internal/command/interceptor"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
 func TestExecCommandCancellation(t *testing.T) {
 	t.Parallel()
 
-	p := &Plugin{
-		interceptor: interceptor.New(),
+	p := &Plugin{}
+	if err := p.Init(&plugin.State{Config: &nopConfig{}}, &registrationHub{}); err != nil {
+		t.Fatal(err)
 	}
 
 	// Create a context that we can cancel
@@ -47,8 +47,9 @@ func TestExecCommandCancellation(t *testing.T) {
 func TestExecCommandCancellationWithChildProcesses(t *testing.T) {
 	t.Parallel()
 
-	p := &Plugin{
-		interceptor: interceptor.New(),
+	p := &Plugin{}
+	if err := p.Init(&plugin.State{Config: &nopConfig{}}, &registrationHub{}); err != nil {
+		t.Fatal(err)
 	}
 
 	// Create a context that we can cancel

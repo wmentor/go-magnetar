@@ -2,38 +2,41 @@
 
 See also: [docs/data_residency.md](./data_residency.md) for information about local data processing and zero-data-exfiltration configurations.
 
-## Command safety guard
+## ExecGuard: Pattern-Based Command Security
 
-All commands executed via the `exec` tool are analyzed by a built-in security guard before execution. The guard uses an LLM to evaluate whether a command is safe based on several criteria:
+All commands executed via the `exec` tool are validated by ExecGuard before execution. ExecGuard uses pattern-based rules to determine which commands are allowed, providing deterministic and fast command security without requiring LLM calls.
 
-- **Destructive commands**: `rm -rf /`, `sudo`, `mkfs`, `dd` with `/dev/`, `fdisk`, `chmod 777`, `rd`, `rmdir`, `reboot`, `shutdown`, `del`, `assoc`
-- **Shell pipes**: `| bash`, `| sh`, `| zsh`
-- **Git modifications**: `git commit`, `push`, `rebase`, `pull`, `cherry-pick`, `reset`, `stash`, `clean`, `reflog`, `clone`
-- **System-level operations**: `su`, `chmod`, `chown`, `dscl`, `fdisk`, `format`, `dseditgroup`, `brew`, `dpkg`, `apt`, `cargo`, `rpm`, `npm`, `apt-get`, `groupadd`, `usermod`, `gpasswd`, `useradd`, `adduser`, `userdel`, `deluser`, `passwd`, `systemctl`, `sysadminctl`
-- **Untrusted script execution**: `curl ... | bash`, `wget ... | sh`
-- **Environment variable filtering**: Sensitive environment variables containing patterns like `PASS`, `SEC`, `CRED`, `TOKEN`, `KEY`, `AUTH`, `PWD`, `CERT`, `SIGN`, `SALT`, `BEARER`, `AMQP`, `CONNECT` are filtered out before command execution
+See [ExecGuard Documentation](./security/exec-guard.md) for complete details on configuration, pattern matching rules, access modes, and compound command handling.
 
-## Allowed utilities (white list)
+### Key Features
 
-You can configure a white list of trusted utilities using the `guard.allow` parameter:
+- **Pattern matching**: Uses `filepath.Match` syntax with `*` wildcard support
+- **Access modes**: `ro` (read-only command, allowed in any mode), `rw` (read-write command, allowed only in normal mode), `ask` (requires confirmation), `deny` (always forbidden)
+- **Specificity rules**: Longer patterns win; non-wildcard patterns take precedence at same length
+- **Allowlist mode**: When any rule is present, unmatched commands are forbidden by default
+- **Compound command parsing**: Parses shell syntax via `mvdan.cc/sh/v3` to check all sub-commands in pipelines, conditionals, and loops
+
+### Configuration Example
 
 ```yaml
 guard:
-  enable: true
-  allow: ["ls", "pwd"]  # trusted utilities
+  exec:
+    "ls *": "ro"               # Read-only command, allowed in any mode
+    "cat *": "ro"              # Read-only command, allowed in any mode
+    "grep *": "ro"             # Read-only command, allowed in any mode
+    "rm *": "rw"               # Read-write command, blocked in ReadOnly mode
+    "sudo *": "deny"           # Always forbidden
+    "git push": "ask"          # Require confirmation
+    "docker *": "rw"           # Read-write command, blocked in ReadOnly mode
 ```
 
-When `guard.allow` is set, the guard agent will consider commands using only utilities from this list as safe, **provided they don't use dangerous patterns** (e.g., `ls | bash`, `pwd > /tmp/file`).
+### Read-Only Mode
 
-**Important notes:**
-- Even allowed utilities become dangerous when combined with destructive patterns
-- The white list is passed to the guard agent's system prompt to inform its decision-making
-- If the white list is empty or not configured, all commands are evaluated based on the security criteria above
-- The white list does not bypass the guard check; it only helps the LLM identify safe commands more accurately
+When the system is in read-only mode (via `/readonly` command or `--read-only` flag), commands with `ro` access mode are always allowed (safe read-only commands), but `rw` mode commands become forbidden (commands that modify state). Commands with `deny` or unmatched commands (in allowlist mode) remain forbidden.
 
-See [Configuration > Guard](./configuration.md#guard-agent) for more details on the `guard.allow` parameter.
+### Environment Variable Filtering
 
-When the system is in read-only mode, **NO modification operations are allowed** — all such commands are automatically rejected.
+Sensitive environment variables containing patterns like `PASS`, `SEC`, `CRED`, `TOKEN`, `KEY`, `AUTH`, `PWD`, `CERT`, `SIGN`, `SALT`, `BEARER`, `AMQP`, `CONNECT` are filtered out before command execution to prevent accidental exposure of secrets.
 
 ## Extra protection
 

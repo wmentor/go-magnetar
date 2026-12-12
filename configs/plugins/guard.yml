@@ -1,9 +1,62 @@
 guard:
-  enable: true  # disable guard agent for exec commands (default: false)
-  ask: false  # ask user for confirmation when guard blocks a command (default: false)
-  allow: ["ls", "pwd"]  # list of trusted utilities that are safe to execute (e.g., ["ls", "pwd"])
+  enable: true  # enable security guards (default: true)
+  
+  # Command execution rules (ExecGuard)
+  # Key: command pattern (* wildcard supported)
+  # Value: access mode
+  #   - "ro"   : read-only command, allowed in any mode
+  #   - "rw"   : read-write command, allowed only in normal mode (not in ReadOnly)
+  #   - "ask"  : ask user for confirmation (in TUI mode; forbidden otherwise)
+  #   - "deny" : always forbidden
+  # If empty or not set, no restrictions are applied.
+  # Commands not matching any rule are treated as "ask" mode.
+  # More specific (longer) patterns take priority over shorter ones.
+  exec:
+    # Safe read-only commands
+    "ls *": "ro"
+    "pwd": "ro"
+    "cat *": "ro"
+    "head *": "ro"
+    "tail *": "ro"
+    "grep *": "ro"
+    "rg *": "ro"
+    "find *": "ro"
+    "wc *": "ro"
+    "echo *": "ro"
+    "which *": "ro"
+    "whoami": "ro"
+    "date": "ro"
+    "golangci-lint *": "ro"
+    "govulncheck *": "ro"
+    "cd *": "ro"
 
-  # Directory access rules
+    # Safe rw mode command
+    "go *": "rw"
+    "make": "rw"
+    "make *": "rw"
+    "gci *": "rw"
+    "gofumpt": "rw"
+    "touch *": "rw"
+    "mkdir *": "rw"
+    
+    # Dangerous commands - always deny
+    "sudo *": "deny"
+    "rm -rf /*": "deny"
+    "mkfs *": "deny"
+    "dd *": "deny"
+    "fdisk *": "deny"
+    "chmod *": "deny"
+    "ssh *": "deny"
+    
+    # Git operations - ask for confirmation
+    "git *": "ask"
+    
+    # File modifications - ask for confirmation
+    "rm *": "ask"
+    "mv *": "ask"
+    "cp *": "ask"
+
+  # Directory access rules (FileGuard)
   # Key: directory path
   # Value: access mode
   #   - "rw"   : read and write access allowed

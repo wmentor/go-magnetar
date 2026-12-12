@@ -9,12 +9,11 @@ import (
 
 	"github.com/melbahja/goph/v2"
 
-	"github.com/wmentor/go-magnetar/internal/agent/guard"
-	"github.com/wmentor/go-magnetar/internal/command/interceptor"
 	"github.com/wmentor/go-magnetar/internal/common"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/security"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -24,19 +23,21 @@ const (
 )
 
 type Tool struct {
-	cfg         *config.Config
-	printer     printer.Printer
-	state       *plugin.State
-	interceptor *interceptor.Interceptor
+	cfg       *config.Config
+	printer   printer.Printer
+	state     *plugin.State
+	execGuard *security.ExecGuard
 }
 
 func New(cfg *config.Config, p printer.Printer, state *plugin.State) *Tool {
-	return &Tool{
-		cfg:         cfg,
-		printer:     p,
-		state:       state,
-		interceptor: interceptor.New(),
+	t := &Tool{
+		cfg:       cfg,
+		printer:   p,
+		state:     state,
+		execGuard: security.NewExecGuard(cfg),
 	}
+	t.execGuard.SetAskFunc(t.askUserForCommand)
+	return t
 }
 
 func (t *Tool) Name() string {
@@ -155,32 +156,10 @@ func (t *Tool) Exec(ctx context.Context, params *SSHParams) (any, error) {
 }
 
 func (t *Tool) checkSecurity(command string) (bool, string) {
-	if t.isCommandBlocked(command) {
-		return false, "blocked by security patterns"
+	if err := t.execGuard.Check(command, t.state.ReadOnly); err != nil {
+		return false, err.Error()
 	}
-
-	if t.cfg.Bool("guard.enable") {
-		agent := guard.New(t.state.Config, t.state.RequesterFactory)
-		allowed, reason, err := agent.CheckSecurity(command, t.state.ReadOnly)
-		if err != nil {
-			return false, fmt.Sprintf("security check failed: %v", err)
-		}
-		if !allowed {
-			if t.cfg.Bool("guard.ask") {
-				if t.askUserForCommand(command, reason) {
-					return true, ""
-				}
-				return false, "user declined command execution"
-			}
-			return false, reason
-		}
-	}
-
 	return true, ""
-}
-
-func (t *Tool) isCommandBlocked(command string) bool {
-	return t.interceptor.IsBlocked(command)
 }
 
 // askUserForCommand prompts the user for confirmation before executing a blocked command.

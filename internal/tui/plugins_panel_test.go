@@ -95,7 +95,8 @@ web:
 			config: `version: "1.0"
 profile: default
 guard:
-  enable: true
+  exec:
+    "sudo *": deny
 web:
   disable:
     fetch: true

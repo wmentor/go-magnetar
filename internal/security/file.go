@@ -34,7 +34,16 @@ type FileGuard struct {
 // NewFileGuard creates a new FileGuard from config.
 // Directories are sorted by path length in descending order (longer paths first = higher priority).
 // Directory paths support the ~ symbol to represent the user's home directory.
+// If guard.enable is false, returns a permissive FileGuard (all access allowed).
 func NewFileGuard(workDir string, cfg plugin.Config) (*FileGuard, error) {
+	// If guard is disabled, return permissive FileGuard (all access allowed)
+	if !cfg.Bool("guard.enable") {
+		return &FileGuard{
+			workDir: workDir,
+			dirs:    []Dir{{Path: "/", Access: "rw"}}, // allow everything
+		}, nil
+	}
+
 	dirMap := cfg.Map("guard.directories")
 
 	// Get user home directory once for ~ expansion
@@ -106,7 +115,8 @@ func (fg *FileGuard) Check(path string, state *plugin.State, forWrite bool) erro
 	// Check against each directory rule in priority order
 	for _, dir := range fg.dirs {
 		// Check if path is under this directory (must match exactly or be a proper subdirectory)
-		if cleanPath == dir.Path || strings.HasPrefix(cleanPath, dir.Path+string(filepath.Separator)) {
+		// Special case: if dir.Path is "/", it matches everything
+		if dir.Path == "/" || cleanPath == dir.Path || strings.HasPrefix(cleanPath, dir.Path+string(filepath.Separator)) {
 			if dir.Access == "deny" {
 				return ErrForbidden
 			}
