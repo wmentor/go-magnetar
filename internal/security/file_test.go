@@ -978,6 +978,164 @@ func keysOf(m map[string]string) []string {
 	return keys
 }
 
+func TestFileGuard_PathOutsideWorkDir(t *testing.T) {
+	t.Parallel()
+
+	// Simulate the scenario where a file is outside workDir but inside a guard.directories rule.
+	// This tests the full resolution chain:
+	//   1. NormalizePath converts absolute → relative (e.g., "../../gopath/...")
+	//   2. FileGuard.resolvePath converts relative → absolute via filepath.Join(workDir, rel)
+	//   3. FileGuard.Check matches the resolved absolute path against guard.directories rules
+	workDir := "/Users/testuser/projects/go-magnetar"
+	targetFile := "/Users/testuser/gopath/go1.27.5/pkg/mod/github.com/wmentor/iwaread@v1.3.0/go.mod"
+
+	cfg := &mockConfig{
+		mapValues: map[string]map[string]string{
+			"guard.directories": {
+				"/Users/testuser": "ro", // This is what "~" expands to
+			},
+		},
+		boolValues: map[string]bool{
+			"guard.enable": true,
+		},
+	}
+
+	fg, err := NewFileGuard(workDir, cfg)
+	if err != nil {
+		t.Fatalf("NewFileGuard() unexpected error: %v", err)
+	}
+
+	// Step 1: Verify the guard rule was expanded correctly
+	found := false
+	for _, dir := range fg.dirs {
+		if dir.Path == "/Users/testuser" && dir.Access == "ro" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected /Users/testuser rule with ro access, got dirs: %v", fg.dirs)
+	}
+
+	// Step 2: Check with absolute path directly (simulates what FileGuard.Open does after resolvePath)
+	err = fg.Check(targetFile, nil, false)
+	if err != nil {
+		t.Errorf("Check(%q) should be allowed (path is under /Users/testuser with ro), got: %v", targetFile, err)
+	}
+
+	// Step 3: Verify write is forbidden on ro directory
+	err = fg.Check(targetFile, nil, true)
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("Check(%q, forWrite=true) should be forbidden on ro directory, got: %v", targetFile, err)
+	}
+
+	// Step 4: Verify the full resolution chain (NormalizePath → resolvePath → Check)
+	// This simulates what happens in the file_read tool
+	relPath, err := filepath.Rel(workDir, targetFile)
+	if err != nil {
+		t.Fatalf("filepath.Rel() unexpected error: %v", err)
+	}
+
+	// resolvePath should convert back to absolute
+	resolvedPath := fg.resolvePath(relPath)
+	if resolvedPath != targetFile {
+		t.Errorf("resolvePath(%q) = %q, want %q", relPath, resolvedPath, targetFile)
+	}
+
+	// Check on the resolved path should succeed
+	err = fg.Check(resolvedPath, nil, false)
+	if err != nil {
+		t.Errorf("Check(resolved %q) should be allowed, got: %v", resolvedPath, err)
+	}
+}
+
+func TestFileGuard_PathOutsideWorkDir_MultipleRules(t *testing.T) {
+	t.Parallel()
+
+	// Test with multiple guard rules to verify longest-match priority works
+	// for paths outside workDir.
+	workDir := "/home/user/projects/myapp"
+
+	cfg := &mockConfig{
+		mapValues: map[string]map[string]string{
+			"guard.directories": {
+				"/home/user":        "ro",
+				"/home/user/go":     "ro",
+				"/home/user/.cache": "deny",
+			},
+		},
+		boolValues: map[string]bool{
+			"guard.enable": true,
+		},
+	}
+
+	fg, err := NewFileGuard(workDir, cfg)
+	if err != nil {
+		t.Fatalf("NewFileGuard() unexpected error: %v", err)
+	}
+
+	tests := []struct {
+		name     string
+		path     string
+		forWrite bool
+		wantErr  error
+	}{
+		{
+			name:     "go module file under /home/user/go (ro)",
+			path:     "/home/user/go/pkg/mod/something/go.mod",
+			forWrite: false,
+			wantErr:  nil,
+		},
+		{
+			name:     "go module file write forbidden (ro)",
+			path:     "/home/user/go/pkg/mod/something/go.mod",
+			forWrite: true,
+			wantErr:  ErrForbidden,
+		},
+		{
+			name:     "cache directory denied",
+			path:     "/home/user/.cache/something",
+			forWrite: false,
+			wantErr:  ErrForbidden,
+		},
+		{
+			name:     "documents under home (ro)",
+			path:     "/home/user/documents/file.txt",
+			forWrite: false,
+			wantErr:  nil,
+		},
+		{
+			name:     "path outside all rules is denied",
+			path:     "/etc/passwd",
+			forWrite: false,
+			wantErr:  ErrForbidden,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			// Simulate the full chain: NormalizePath → resolvePath → Check
+			relPath, err := filepath.Rel(workDir, tt.path)
+			if err != nil {
+				t.Fatalf("filepath.Rel() unexpected error: %v", err)
+			}
+
+			resolvedPath := fg.resolvePath(relPath)
+			if resolvedPath != filepath.Clean(tt.path) {
+				t.Errorf("resolvePath(%q) = %q, want %q", relPath, resolvedPath, filepath.Clean(tt.path))
+			}
+
+			err = fg.Check(resolvedPath, nil, tt.forWrite)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Check(%q, forWrite=%v) error = %v, want %v", tt.path, tt.forWrite, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestFileGuard_Disabled(t *testing.T) {
 	t.Parallel()
 
