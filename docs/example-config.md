@@ -90,10 +90,14 @@ web:
     https: https://proxy.example.com:8080
     noproxy: localhost,127.0.0.1,.internal.example.com
 
-# Guard agent for exec commands (optional)
+# ExecGuard for command security (optional)
 guard:
-  enable: false
-  ask: false
+  exec:
+    "ls *": rw
+    "cat *": rw
+    "grep *": rw
+    "rm *": deny
+    "sudo *": deny
 
 # SSH execution (optional)
 ssh:

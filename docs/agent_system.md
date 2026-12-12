@@ -14,8 +14,8 @@ go-magnetar/
 │   └── Specialized agents invoked via tool calls
 ├── Store (internal/agent/store.go)
 │   └── Agent repository loaded from .md files
-├── Guard (internal/agent/guard/agent.go)
-│   └── Security for exec commands
+├── ExecGuard (internal/security/exec.go)
+│   └── Pattern-based command security
 ├── Indexer (internal/agent/indexer/indexer.go)
 │   └── Document indexing agent for RAG
 └── Summarizer (internal/agent/summarizer/summarizer.go)
@@ -40,20 +40,14 @@ go-magnetar/
   - `/agent <name> [request]` (manual invocation)
 - Support recursion (one agent can call another)
 
-### 3. Guard Agent (`internal/agent/guard/agent.go:35`)
-
-- **Security for exec commands**
-- Analyzes commands for dangerous patterns (bash pipes, deletions, git mutations)
-- Returns `allowed: true/false` with reason
-
-### 4. Indexer Agent (`internal/agent/indexer/indexer.go:15`)
+### 3. Indexer Agent (`internal/agent/indexer/indexer.go:15`)
 
 - **Document indexing to RAG**
 - Loads files, URLs, splits into chunks
 - Saves embeddings to Chromem/Qdrant
 - Used by `/index` command
 
-### 5. Summarizer (`internal/agent/summarizer/summarizer.go:21`)
+### 4. Summarizer (`internal/agent/summarizer/summarizer.go:21`)
 
 - **Conversation history compression**
 - Two modes: `soft` (keeps recent messages) and `full` (summarizes everything)
@@ -369,8 +363,8 @@ You are a test generation expert. Create comprehensive unit tests for the provid
         ┌───────────────┼───────────────┐
         ▼               ▼               ▼
    ┌───────────┐  ┌───────────┐  ┌──────────────┐
-   │  Agent    │  │  Guard    │  │   Summarizer │
-   │  Tool     │  │  Agent    │  │     (Compact)│
+   │  Agent    │  │ ExecGuard │  │   Summarizer │
+   │  Tool     │  │ (security)│  │     (Compact)│
    └─────┬─────┘  └───────────┘  └──────────────┘
          │
          ▼

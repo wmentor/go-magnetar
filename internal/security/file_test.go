@@ -13,7 +13,8 @@ import (
 
 // mockConfig implements plugin.Config for testing purposes.
 type mockConfig struct {
-	mapValues map[string]map[string]string
+	mapValues  map[string]map[string]string
+	boolValues map[string]bool
 }
 
 func (m *mockConfig) Map(key string) map[string]string {
@@ -24,7 +25,12 @@ func (m *mockConfig) Map(key string) map[string]string {
 }
 
 // Stub implementations for unused interface methods.
-func (m *mockConfig) Bool(key string) bool                          { return false }
+func (m *mockConfig) Bool(key string) bool {
+	if m.boolValues == nil {
+		return false
+	}
+	return m.boolValues[key]
+}
 func (m *mockConfig) Copy() *config.Config                          { return nil }
 func (m *mockConfig) Float64(key string) float64                    { return 0 }
 func (m *mockConfig) Int(key string) int                            { return 0 }
@@ -94,6 +100,9 @@ func TestNewFileGuard(t *testing.T) {
 				mapValues: map[string]map[string]string{
 					"guard.directories": tt.dirMap,
 				},
+				boolValues: map[string]bool{
+					"guard.enable": true,
+				},
 			}
 
 			tempDir := t.TempDir()
@@ -122,6 +131,9 @@ func TestNewFileGuard_NilMap(t *testing.T) {
 
 	cfg := &mockConfig{
 		mapValues: nil,
+		boolValues: map[string]bool{
+			"guard.enable": true,
+		},
 	}
 
 	tempDir := t.TempDir()
@@ -180,6 +192,9 @@ func TestNewFileGuard_DefaultRules(t *testing.T) {
 			cfg := &mockConfig{
 				mapValues: map[string]map[string]string{
 					"guard.directories": tt.dirMap,
+				},
+				boolValues: map[string]bool{
+					"guard.enable": true,
 				},
 			}
 
@@ -274,6 +289,9 @@ func TestNewFileGuard_InvalidAccess(t *testing.T) {
 					"guard.directories": {
 						"/tmp": tt.access,
 					},
+				},
+				boolValues: map[string]bool{
+					"guard.enable": true,
 				},
 			}
 
@@ -726,6 +744,9 @@ func TestNewFileGuard_HomeDirectoryExpansion(t *testing.T) {
 				mapValues: map[string]map[string]string{
 					"guard.directories": tt.dirMap,
 				},
+				boolValues: map[string]bool{
+					"guard.enable": true,
+				},
 			}
 
 			tempDir := t.TempDir()
@@ -865,6 +886,78 @@ func TestFileGuard_Check_ForWrite(t *testing.T) {
 
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Check(%q, state, forWrite=%v) error = %v, want %v", tt.path, tt.forWrite, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestFileGuard_Disabled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		path     string
+		dirMap   map[string]string
+		forWrite bool
+	}{
+		{
+			name: "disabled guard allows read on denied path",
+			path: "/etc/passwd",
+			dirMap: map[string]string{
+				"/etc": "deny",
+			},
+			forWrite: false,
+		},
+		{
+			name: "disabled guard allows write on denied path",
+			path: "/etc/passwd",
+			dirMap: map[string]string{
+				"/etc": "deny",
+			},
+			forWrite: true,
+		},
+		{
+			name: "disabled guard allows access to ssh directory",
+			path: "/home/user/.ssh/id_rsa",
+			dirMap: map[string]string{
+				"~/.ssh": "deny",
+			},
+			forWrite: false,
+		},
+		{
+			name: "disabled guard allows write to read-only path",
+			path: "/home/user/documents/file.txt",
+			dirMap: map[string]string{
+				"~": "ro",
+			},
+			forWrite: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			t.Helper()
+
+			cfg := &mockConfig{
+				mapValues: map[string]map[string]string{
+					"guard.directories": tt.dirMap,
+				},
+				boolValues: map[string]bool{
+					"guard.enable": false, // Guard disabled
+				},
+			}
+
+			tempDir := t.TempDir()
+			fg, err := NewFileGuard(tempDir, cfg)
+			if err != nil {
+				t.Fatalf("NewFileGuard() unexpected error: %v", err)
+			}
+
+			// When guard is disabled, all paths should be allowed
+			err = fg.Check(tt.path, nil, tt.forWrite)
+			if err != nil {
+				t.Errorf("Check(%q, forWrite=%v) with guard disabled should allow all paths, got error: %v", tt.path, tt.forWrite, err)
 			}
 		})
 	}

@@ -297,7 +297,7 @@ See [docs/data_residency.md](./docs/data_residency.md) for complete details.
 
 See [docs/security.md](./docs/security.md) for complete security information.
 
-- **Safety guard** — dangerous commands (`rm -rf /`, `sudo`, `git push`, package managers, etc.) are blocked automatically. Enable with `guard.enable: true` in config.
+- **Safety guard** — dangerous commands (`rm -rf /`, `sudo`, `git push`, package managers, etc.) are blocked automatically. Configure with `guard.exec` pattern rules in config.
 - **Read-only mode** — toggle with `/readonly` to block all file writes and shell modifications for the session.
 - **Root user** — go-magnetar refuses to run as root.
 - **Sensitive env vars** — variables matching patterns like `TOKEN`, `KEY`, `PASS`, `SECRET` are stripped from the command environment before execution.

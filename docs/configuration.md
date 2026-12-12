@@ -174,9 +174,7 @@ See [Security > Sensitive Data Masking](./security.md#sensitive-data-masking) fo
 
 | Key | Type | Description |
 |---|---|---|
-| `enable` | boolean | Enable guard agent for exec commands (default: `false`) |
-| `ask` | boolean | Ask user for confirmation when guard blocks a command (default: `false`) |
-| `allow` | array of strings | List of trusted utilities that are considered safe to execute (default: empty array). Example: `["ls", "pwd"]`. |
+| `exec` | map | Pattern-based command security rules. Keys are command patterns (using `filepath.Match` with `*` wildcard), values are access modes: `rw` (always allowed), `ro` (read-only mode only), `ask` (requires user confirmation), or `deny` (always forbidden). When any rule is present, unmatched commands are forbidden (allowlist mode). Longer patterns take precedence; at same length, non-wildcard patterns win. See [ExecGuard Documentation](./security/exec-guard.md) for details. |
 | `directories` | map | Directory-based access control rules. Keys are directory paths, values are access modes: `rw` (read/write), `ro` (read-only), or `deny` (no access). Longer paths take precedence. Default: deny all if no rule matches. |
 
 **Directory Access Control:**
