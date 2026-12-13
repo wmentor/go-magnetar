@@ -1,5 +1,93 @@
 # CHANGELOG
 
+## [1.14.0] - 2026-12-13
+
+### 🚀 Features
+
+- *(cli)* Add -v/--version flag to show application version (#614)
+- *(tui)* Add MCP servers section to plugins panel (#635)
+- *(agents)* Add total generated tokens tracking and formatting (#625)
+- *(tui)* Display active agent name next to spinner (#627)
+- *(mcp)* Add external MCP servers support (#632)
+- *(mcp)* Add example gopls configuration for MCP (#637)
+- *(agents)* Add the commit-message agent to the distribution (#638)
+- *(tui)* Implement paste buffer optimization for long text (#655)
+- *(agents)* Add meta-creator agent (#660)
+- *(printer)* Add multi-printer implementation (#663)
+- *(agents)* Add explorer subagent (#682)
+- *(tools)* Support Jira JQL search URLs in web_fetch processor (#684)
+- *(tui)* Track and display MCP server connection status in TUI (#691)
+- *(stats)* Track embedding prompt tokens in total generated tokens (#709)
+- *(mcp)* Add debug option to control stdio subprocess stderr (#710)
+- *(tui)* Increase paste placeholder threshold to 72 runes (#711)
+- *(mcp)* Connect to MCP servers concurrently (#689)
+
+### 🐛 Bug Fixes
+
+- *(agents)* Handle empty requests with default prompt (#626)
+- *(mcp)* Replace hardcoded MCP client version with version.GetVersion() (#640)
+- *(tui)* Return /fetch usage and errors through ChatCommandResponse.Stdout (#642)
+- *(tui)* Return /confluence.edit usage and errors through ChatCommandResponse (#644)
+- *(tui)* Return /exec usage and block messages through ChatCommandResponse.Stdout (#646)
+- *(tools)* Reject empty pattern in system_grep Exec (#648) (#651)
+- *(tools)* Add nil check for params in file_list Exec (#650)
+- *(agents)* Stop non-streaming model requests after cancellation (#652)
+- *(tui)* Buffering mechanism for messages produced before tea.Program (#653)
+- *(tui)* Improve tab expansion to preserve ANSI colors (#654)
+- *(tui)* Add agent name in spinner in /continue (#656)
+- *(tools)* Skip generic agent in tool and chat command registration (#657)
+- *(tui)* Update /new command documentation and implementation (#658)
+- *(agents)* Correct typo in gocoder agent config and add context to explorer (#659)
+- *(tools)* GitHub milestone fetch max issue limit (#661)
+- *(config)* Remove double ResolveEnvVars call in ProfileParamString (#671)
+- *(config)* Resolve keys via calcKey in Config.Duration (#676)
+- *(tools)* Encode full confluence CQL query including sort clause with url.QueryEscape (#677)
+- *(security)* Reject sandbox parent path (#685)
+- *(tools)* Reject an empty query and bound the websearch with its own timeout (#696) (#700)
+- *(plugins)* Deep-copy Temperature in Agent.Copy (#701)
+- *(nist)* Wrap rate limiter error instead of nil in NIST (#697) (#704)
+- *(tools)* URL-escape GitLab branch name in ref query (#699) (#703)
+- *(confluence)* Correct search API endpoint and result parsing (#705)
+
+### 🛡️ Security
+
+- *(deps)* Bump golang.org/x/net to v0.64.0 (#662)
+- *(deps)* Bumps golang.org/x/crypto to v0.60.0 (#664)
+- *(deps)* Bumps github.com/modelcontextprotocol/go-sdk to v1.9.1 (#666)
+- *(access)* Add directory-based file access control (#678)
+- *(access)* Replace os.Root with FileGuard interface (#679)
+- *(guard)* [**breaking**] Replace LLM guard agent with pattern-based ExecGuard (#692)
+- *(guard)* Support "." as alias for working directory in path config (#693)
+- *(guard)* Block output redirections in readonly mode (#694)
+- *(guard)* Delegate root boundary checks to FileGuard (#695)
+- *(guard)* Expand command permission rules in guard plugin config (#706)
+
+### 📚 Documentation
+
+- *(manual)* Update Windows compatibility note in README and user manual (#624)
+- *(demo)* Add general demo in README (#628)
+- *(access)* Replace sandbox references with FileGuard terminology (#680)
+- *(readme)* Update project description and badges in README and user manual (#708)
+
+### 🧹 Refactor
+
+- *(mcp)* Define MCP and MCPStorage in internal/plugin (#633)
+- *(mcp)* Extract tool name generation into helper function (#634)
+- *(mcp)* Add parameter value truncation for tool call logging (#636)
+- *(codec)* Remove unused ErrInvalidFileFormat variable (#674)
+- *(codecs)* Remove unused ErrInvalidFileFormat from keynote (#675)
+- *(tools)* Rename system_date tool to date (#681)
+- *(tools)* Simplify path normalization logic in file_write (#683)
+- *(agents)* Add file_list and system_grep tools to meta-creator (#707)
+- *(agents)* Drop AGENTS.md lookup from review agent prompt (#712)
+- *(agents)* Make agent prompts project-agnostic (#713)
+
+### 👥 Contributors
+
+<div align="left" style="padding-left: 20px;">
+<a href="https://github.com/wmentor" data-hovercard-type="user" data-hovercard-url="/users/wmentor/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/wmentor?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@wmentor" title="@wmentor" style="border-radius: 50% !important;"></a> <a href="https://github.com/ProstoAndriuha" data-hovercard-type="user" data-hovercard-url="/users/ProstoAndriuha/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/ProstoAndriuha?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@ProstoAndriuha" title="@ProstoAndriuha" style="border-radius: 50% !important;"></a> <a href="https://github.com/hedigrrr1" data-hovercard-type="user" data-hovercard-url="/users/hedigrrr1/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/hedigrrr1?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@hedigrrr1" title="@hedigrrr1" style="border-radius: 50% !important;"></a> <a href="https://github.com/Furox-Art" data-hovercard-type="user" data-hovercard-url="/users/Furox-Art/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Furox-Art?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Furox-Art" title="@Furox-Art" style="border-radius: 50% !important;"></a> <a href="https://github.com/chenxiaokeng666-prog" data-hovercard-type="user" data-hovercard-url="/users/chenxiaokeng666-prog/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/chenxiaokeng666-prog?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@chenxiaokeng666-prog" title="@chenxiaokeng666-prog" style="border-radius: 50% !important;"></a> <a href="https://github.com/flaviomartil" data-hovercard-type="user" data-hovercard-url="/users/flaviomartil/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/flaviomartil?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@flaviomartil" title="@flaviomartil" style="border-radius: 50% !important;"></a> <a href="https://github.com/Beehtrix" data-hovercard-type="user" data-hovercard-url="/users/Beehtrix/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Beehtrix?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Beehtrix" title="@Beehtrix" style="border-radius: 50% !important;"></a> <a href="https://github.com/TheNinoDev" data-hovercard-type="user" data-hovercard-url="/users/TheNinoDev/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/TheNinoDev?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@TheNinoDev" title="@TheNinoDev" style="border-radius: 50% !important;"></a> <a href="https://github.com/noahkhomer18" data-hovercard-type="user" data-hovercard-url="/users/noahkhomer18/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/noahkhomer18?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@noahkhomer18" title="@noahkhomer18" style="border-radius: 50% !important;"></a> <a href="https://github.com/mkhlz" data-hovercard-type="user" data-hovercard-url="/users/mkhlz/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/mkhlz?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@mkhlz" title="@mkhlz" style="border-radius: 50% !important;"></a> <a href="https://github.com/litoxe" data-hovercard-type="user" data-hovercard-url="/users/litoxe/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/litoxe?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@litoxe" title="@litoxe" style="border-radius: 50% !important;"></a> <a href="https://github.com/devsoniclk" data-hovercard-type="user" data-hovercard-url="/users/devsoniclk/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/devsoniclk?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@devsoniclk" title="@devsoniclk" style="border-radius: 50% !important;"></a> <a href="https://github.com/Dani-Google" data-hovercard-type="user" data-hovercard-url="/users/Dani-Google/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Dani-Google?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Dani-Google" title="@Dani-Google" style="border-radius: 50% !important;"></a> <a href="https://github.com/Aj242005" data-hovercard-type="user" data-hovercard-url="/users/Aj242005/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Aj242005?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Aj242005" title="@Aj242005" style="border-radius: 50% !important;"></a> <a href="https://github.com/AdityaMohite47" data-hovercard-type="user" data-hovercard-url="/users/AdityaMohite47/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/AdityaMohite47?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@AdityaMohite47" title="@AdityaMohite47" style="border-radius: 50% !important;"></a> <a href="https://github.com/Abhishek8841" data-hovercard-type="user" data-hovercard-url="/users/Abhishek8841/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Abhishek8841?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Abhishek8841" title="@Abhishek8841" style="border-radius: 50% !important;"></a> 
+</div><br/><br/>
+
 ## [1.13.0] - 2026-12-06
 
 ### 🚀 Features
