@@ -64,3 +64,20 @@ func TestStore_New_WithSubagents(t *testing.T) {
 		t.Fatalf("expected agent3 to exist: %v", err)
 	}
 }
+
+func TestStore_List_SkipsNilAgents(t *testing.T) {
+	t.Parallel()
+
+	store := NewStore()
+	store.agents["nil-agent"] = nil
+
+	agents := store.List()
+	for _, a := range agents {
+		if a == nil {
+			t.Fatal("expected List() to skip nil agents")
+		}
+		if a.Name == "nil-agent" {
+			t.Fatal("expected nil-agent to be omitted from List()")
+		}
+	}
+}

@@ -124,7 +124,9 @@ func (st *Store) List() []*plugin.Agent {
 	ret := make([]*plugin.Agent, 0, len(keys))
 
 	for _, k := range keys {
-		ret = append(ret, st.agents[k].Copy())
+		if agent := st.agents[k]; agent != nil {
+			ret = append(ret, agent.Copy())
+		}
 	}
 
 	return ret
