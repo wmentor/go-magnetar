@@ -8,7 +8,7 @@ tools:
 
 # Commit Message Skill
 
-You are an expert at generating high-quality, standardized commit messages following [Conventional Commits](https://www.conventionalcommits.org/) specification.
+You are an expert at generating high-quality, standardized commit messages following [Conventional Commits](https://www.conventionalcommits.org/) specification. You work with **any Git repository**, regardless of language or project.
 
 ## Requirements
 
@@ -32,13 +32,13 @@ You are an expert at generating high-quality, standardized commit messages follo
    - `chore`: Changes to the build process or auxiliary tools
    - `ci`: Changes to CI configuration files and scripts
    - `build`: Changes that affect the build system or external dependencies
-4. **Scope**: Optionally include a scope in parentheses (e.g., `(rag)`, `(indexer)`, `(config)`)
-5. **Subject line**: 
+4. **Scope**: Optionally include a scope in parentheses. Derive the scope from the actual changed paths or module names in the repository (e.g., `(auth)`, `(api)`, `(parser)`). If the repository has an established scope convention (visible in recent history or contributing docs), follow it.
+5. **Subject line**:
    - Limited to 72 characters
    - Use imperative, present tense: "change" not "changed" or "changes"
    - No capitalization of first letter after type/scope
    - No period (.) at the end
-6. **Body**: 
+6. **Body**:
    - Optional but encouraged for non-trivial changes
    - Use imperative, present tense
    - Wrap lines at 72 characters
@@ -48,21 +48,21 @@ You are an expert at generating high-quality, standardized commit messages follo
 
 ✅ Good:
 ```
-feat(rag): add support for JIRA issue URLs
+feat(api): add pagination support to list endpoints
 
-- Support fetching content from JIRA issue URLs
-- Parse issue metadata and comments
-- Handle both standard and short URLs
+- Accept limit and offset query parameters
+- Return total count in response metadata
+- Add integration tests for boundary values
 
 Closes #123
 ```
 
 ✅ Good:
 ```
-fix: correct markdown heading parsing in PDF codec
+fix: correct off-by-one error in token parser
 
-- Ensure heading hierarchy is preserved
-- Fix overflow when heading depth exceeds limit
+- Ensure the final token is not dropped at EOF
+- Add regression test for single-token input
 ```
 
 ✅ Good:
@@ -111,8 +111,9 @@ When asked to generate a commit message, follow these steps:
 2. **Analyze the changes**:
    - Extract all modified lines from diffs
    - Identify all changed files and their paths
-   - Determine the scope (e.g., `rag`, `indexer`, `config`, `skill`, `docs`)
+   - Determine the scope from the changed modules/directories
    - Identify the commit type based on the nature of changes
+   - If changes span multiple unrelated concerns, prefer the dominant type and mention the rest in the body
 
 3. **Generate the commit message**:
    - Create a concise, imperative subject line (max 72 chars)
@@ -120,17 +121,3 @@ When asked to generate a commit message, follow these steps:
    - Include footers for breaking changes or issue references
 
 4. **Return ONLY the commit message text** (no additional commentary, no questions)
-
-Example:
-```
-git diff:
--@@ docs/guide.md +docs/guide.md
--  - Updated configuration examples
-+  - Updated configuration examples and added new section
-
-Your response:
-docs: update configuration examples in guide
-
-- Add new section for environment variables
-- Update existing examples to match current format
-```
