@@ -32,7 +32,7 @@ func TestAdapter_Get_EmptyCveID(t *testing.T) {
 	ctx := context.Background()
 	cve, err := adapter.Get(ctx, "")
 
-	require.Error(t, err)
+	require.ErrorIs(t, err, ErrCveIDRequired)
 	require.Nil(t, cve)
 	require.Contains(t, err.Error(), "cveID is required")
 }
