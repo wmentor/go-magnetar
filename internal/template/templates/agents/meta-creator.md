@@ -5,7 +5,9 @@ tools:
   - edit
   - file_write
   - file_read
+  - file_list
   - web_fetch
+  - system_grep
 disable: false
 context: false
 ---
