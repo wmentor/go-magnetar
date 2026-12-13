@@ -4,13 +4,13 @@
 
 <br/>
 
-<img src="https://img.shields.io/badge/Go-1.27.4-00ADD8?style=flat" alt="Go Version"> <img src="https://img.shields.io/github/v/release/wmentor/go-magnetar?label=Release&color=00ADD8&style=flat" alt="Latest Release"> <img src="https://img.shields.io/badge/License-MIT-00ADD8?style=flat" alt="MIT License"> <img src="https://img.shields.io/badge/AI-Agent-00ADD8?style=flat" alt="AI Agent"> <img src="https://img.shields.io/badge/RAG-Enabled-00ADD8?style=flat" alt="RAG Enabled"> <img src="https://img.shields.io/badge/MCP-Enabled-00ADD8?style=flat" alt="MCP Enabled"> <img src="https://img.shields.io/github/stars/wmentor/go-magnetar?label=Stars&color=00ADD8&style=flat" alt="GitHub Stars"> <img src="https://img.shields.io/github/forks/wmentor/go-magnetar?label=Forks&color=00ADD8&style=flat" alt="GitHub Forks"> <img src="https://img.shields.io/badge/PRs-welcome-00ADD8?style=flat" alt="PRs Welcome">
+<img src="https://img.shields.io/badge/Go-1.27.4-00ADD8?style=flat" alt="Go Version"> <img src="https://img.shields.io/github/v/release/wmentor/go-magnetar?label=Release&color=00ADD8&style=flat" alt="Latest Release"> <img src="https://img.shields.io/badge/License-MIT-00ADD8?style=flat" alt="MIT License"> <img src="https://img.shields.io/badge/AI-Agent-00ADD8?style=flat" alt="AI Agent"> <img src="https://img.shields.io/badge/RAG-ON-00ADD8?style=flat" alt="RAG ON"> <img src="https://img.shields.io/badge/MCP-ON-00ADD8?style=flat" alt="MCP Enabled"> <img src="https://img.shields.io/github/stars/wmentor/go-magnetar?label=Stars&color=00ADD8&style=flat" alt="GitHub Stars"> <img src="https://img.shields.io/github/forks/wmentor/go-magnetar?label=Forks&color=00ADD8&style=flat" alt="GitHub Forks"> <img src="https://img.shields.io/badge/Code%20coverage-60%25-00ADD8?style=flat" alt="Code coverage"> <img src="https://img.shields.io/badge/PRs-welcome-00ADD8?style=flat" alt="PRs Welcome">
 
 ---
 
 <br/>
 
-An AI smart shell with an integrated knowledge base and customizable skills. A single standalone binary with everything included — no dependencies to install, no go install needed. Just download, run, and start chatting with any OpenAI-compatible LLM, run shell commands, indexing documents and web pages into a local vector database, and get answers grounded in your own content.
+An AI-powered development environment with an integrated knowledge base, customizable skills, and a multi-agent architecture. A single standalone binary with everything included — no dependencies to install. Just download, run, and start chatting with any OpenAI-compatible LLM, execute shell commands, index documents and web pages into a local vector database, and get answers grounded in your own content. Spawn specialized subagents for coding, review, security scanning, and research. Connect to Confluence, JIRA, GitHub, and GitLab. Extend capabilities via MCP — use go-magnetar as an MCP server to expose your tools to other applications, or connect to external MCP servers as a client. Send notifications via Telegram, Slack, or SMTP.
 
 <p align="center">
   <img src="./docs/images/demo.gif" style="max-width:800px;"/>
@@ -21,11 +21,11 @@ An AI smart shell with an integrated knowledge base and customizable skills. A s
 - **Chat** — interactive REPL with multi-turn conversation and automatic context compaction
 - **Shell** — execute shell commands directly without LLM in the same line as your chat message (e.g., `ls -la`, `git status`, `cat file.txt`)
 - **Index** — `/index <file|url>` adds documents to your RAG knowledge base; documents become immediately available to the AI agent for answering questions
-- **Skills** — customize agent behavior with reusable skill files for specialized tasks
+- **Skills** — customize [agent](./docs/agent_system.md) behavior with reusable skill files for specialized tasks
 - **Agents** — spawn specialized agents for complex tasks (exploration, research, parallel work)
 - **Integrations** — Confluence, JIRA, GitHub, GitLab (all optional, disabled by default); when enabled, simply provide a URL to a page or resource, and the system automatically detects the platform and fetches the content as markdown for AI agent
 - **Smart reading** - Transparent read a wide range of file formats (`.md`, `.txt`, `.csv`, `.tsv`, `.docx`, `.pdf`, `.pages`, `.odt`, `.pptx`, `.xlsx`, `.html`, `.eml`, `.epub`, `.numbers`, `.ipynb`, `.key`) and convert into markdown. For a complete list of supported formats and their available modes, see [docs/file_codecs.md](./docs/file_codecs.md).
-- **MCP mode** — run as an MCP (Model Context Protocol) server for advanced file reading, URL context fetching, knowledge base operations (built-in or external), and search capabilities; see [docs/mcp_mode.md](./docs/mcp_mode.md) for complete documentation
+- **MCP support** — go-magnetar works both as an MCP (Model Context Protocol) server and as an MCP client: expose your tools to other MCP-compatible applications, or connect to external MCP servers to extend the agent with third-party capabilities; see [docs/mcp_mode.md](./docs/mcp_mode.md) (server) and [docs/mcp_client.md](./docs/mcp_client.md) (client) for complete documentation
 - **Notifications** — send informational messages via SMTP, Telegram, and Slack
 
 ## Requirements
