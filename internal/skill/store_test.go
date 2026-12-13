@@ -150,3 +150,24 @@ func TestStore(t *testing.T) {
 		}
 	})
 }
+
+// A SKILL.md written on Windows has CRLF endings and may carry a UTF-8 BOM.
+// Both used to make the skill disappear with only a debug line (#728).
+func TestStoreLoadsACRLFSkillWithBOM(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	body := "\xef\xbb\xbf---\r\nname: crlf-skill\r\ndescription: from windows\r\n---\r\nDo the thing.\r\n"
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	store := NewStore(dir)
+	skills, err := store.List(context.Background())
+	if err != nil {
+		t.Fatalf("List() error: %v", err)
+	}
+	if len(skills) != 1 || skills[0].Name != "crlf-skill" {
+		t.Fatalf("expected the CRLF skill to load, got %+v", skills)
+	}
+}
