@@ -171,7 +171,8 @@ Project skills have priority over user skills. If a skill with the same name exi
                 --> rag.RagSave(chunk, prepend)
                       --> prepend + "\n" + chunk (if prepend set)
                       --> contentUUID(chunk) -\-> UUID v5 (deterministic)
-                      --> embed(chunk)        -\-> []float32
+                      --> embed(chunk)        -\-> []float32, promptTokens
+                      --> agent.TotalGeneratedTokens.Add(promptTokens)
                       --> store.Upsert(id, vector, payload{text: chunk})
                             --> chromem: DB.AddDocument()  (built-in)
                             --> qdrant:  client.Upsert()    (external)

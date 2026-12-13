@@ -11,6 +11,7 @@ import (
 	"github.com/philippgille/chromem-go"
 	"github.com/sashabaranov/go-openai"
 
+	"github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/tools/rag"
@@ -97,10 +98,13 @@ func (s *Store) RagSearch(query string) string {
 	}
 
 	// Get query embedding
-	queryVector, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), query)
+	queryVector, tokens, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), query)
 	if err != nil {
 		printer.ToolCall(printer.IconError, "rag_search: embedding failed", "err", err)
 		return ""
+	}
+	if tokens > 0 {
+		agent.TotalGeneratedTokens.Add(int64(tokens))
 	}
 
 	// Limit nResults to number of documents in collection
@@ -158,10 +162,13 @@ func (s *Store) RagSave(content string, prepend string, part int) bool {
 	defer cancel()
 
 	// Get embedding
-	vector, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), content)
+	vector, tokens, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), content)
 	if err != nil {
 		printer.ToolCall(printer.IconError, "rag_save: embedding failed", "err", err)
 		return false
+	}
+	if tokens > 0 {
+		agent.TotalGeneratedTokens.Add(int64(tokens))
 	}
 
 	// Add document to collection
