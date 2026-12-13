@@ -160,6 +160,7 @@ func (s *Storage) Enabled() []plugin.MCP {
 				URL:     cfg.URL,
 				Command: command,
 				Env:     env,
+				Debug:   cfg.Debug,
 			})
 		}
 	}

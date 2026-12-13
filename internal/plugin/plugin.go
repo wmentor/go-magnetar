@@ -63,6 +63,8 @@ type MCP struct {
 	Command []string
 	// Env contains environment variables passed to the stdio subprocess.
 	Env map[string]string
+	// Debug enables stderr passthrough for the stdio subprocess.
+	Debug bool
 }
 
 // MCPStorage abstracts MCP server configuration loading and retrieval.

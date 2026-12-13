@@ -42,6 +42,7 @@ mcp:
     API_KEY: $env:MY_API_KEY
     NODE_ENV: production
   # url: http://localhost:8080/mcp   # required for http
+  # debug: false  # true = pass subprocess stderr to terminal, false = discard (default)
 ```
 
 ### Field reference
@@ -54,6 +55,7 @@ mcp:
 | `command` | `[]string` | for `stdio` | Executable and its arguments. The first element is the binary, the rest are args. The subprocess inherits the parent's environment plus `env`. |
 | `url` | string | for `http` | MCP server endpoint, e.g. `http://localhost:8080/mcp`. Uses the Streamable HTTP transport. |
 | `env` | `map[string]string` | no | Extra environment variables for the stdio subprocess. Values support the standard `$env:VAR` and `$file:path` substitutions (see [configuration.md](./configuration.md)). |
+| `debug` | bool | no | When `true`, the stdio subprocess's stderr is passed through to the terminal (`os.Stderr`). When `false` or absent (default), stderr is discarded (`io.Discard`). Useful for debugging MCP servers that print diagnostics to stderr (e.g. `gopls mcp`). |
 
 Validation rules (enforced by `internal/mcp/storage`):
 
@@ -175,6 +177,8 @@ Disabled servers are silently skipped — no subprocess is spawned, no connectio
 | Tool from a server is not visible | `enable` is `false`, or the file is not in `<config_dir>/mcp/` | Set `enable: true` and confirm the file has a `.yml` extension in the right directory |
 | Tool name collision with a built-in tool | Remote tool happens to share a name | Rename the MCP server (`name:`) so the prefixed name no longer collides |
 | `mcpclient: some connections failed` in the log | One or more servers failed to connect; others may still be up | Look for the per-server `mcp: failed to connect` lines above it to identify the culprit |
+| MCP server prints messages to the terminal (e.g. `Listening for MCP messages on stdin...`) | The stdio subprocess writes to stderr, which is passed through when `debug: true` | Set `debug: false` (or remove the field) to suppress subprocess stderr output |
+| MCP server fails silently, no error details visible | `debug` is `false` (default), so subprocess stderr is discarded | Set `debug: true` to see the subprocess's stderr output for debugging |
 
 ### Where configs are loaded from
 

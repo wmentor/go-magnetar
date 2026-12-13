@@ -9,3 +9,4 @@ mcp:
     ENV2: VAL2
   # For http type:
   # url: http://example.com/mcp
+  debug: false  # true = pass subprocess stderr to terminal, false = discard (default)
