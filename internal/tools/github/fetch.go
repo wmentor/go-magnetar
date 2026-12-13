@@ -1695,6 +1695,9 @@ func (g *GitHubTools) Exec(ctx context.Context, params *RepositoryParams) (any, 
 	if !g.enabled {
 		return nil, errors.New("github tool is disabled")
 	}
+	if params == nil {
+		return nil, errors.New("invalid params for github")
+	}
 	return g.FetchRepository(ctx, params.Repo)
 }
 

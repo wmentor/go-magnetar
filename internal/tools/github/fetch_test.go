@@ -556,3 +556,19 @@ func TestFetchRepositoryReadmeFollowsCallerContext(t *testing.T) {
 	assert.Contains(t, got, "# example/example-lib\n\n")
 	assert.NotContains(t, got, "**README:**")
 }
+
+// #716: the github tool was the one Exec* that dereferenced its params
+// without a nil check, so a call with no arguments panicked instead of
+// returning an error to the model.
+func TestExecWithNilParamsIsAnError(t *testing.T) {
+	tools := &GitHubTools{enabled: true}
+
+	res, err := tools.Exec(context.Background(), nil)
+
+	if err == nil {
+		t.Fatalf("Exec(nil) returned %v, want an error", res)
+	}
+	if res != nil {
+		t.Fatalf("Exec(nil) returned %v with the error, want nil", res)
+	}
+}
