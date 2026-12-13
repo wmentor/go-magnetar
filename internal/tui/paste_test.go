@@ -18,13 +18,13 @@ func TestShouldUsePlaceholder(t *testing.T) {
 			want:  false,
 		},
 		{
-			name:  "exactly 32 chars",
-			input: "12345678901234567890123456789012",
+			name:  "exactly 72 chars",
+			input: "123456789012345678901234567890123456789012345678901234567890123456789012",
 			want:  false,
 		},
 		{
-			name:  "33 chars exceeds threshold",
-			input: "123456789012345678901234567890123",
+			name:  "73 chars exceeds threshold",
+			input: "1234567890123456789012345678901234567890123456789012345678901234567890123",
 			want:  true,
 		},
 		{
