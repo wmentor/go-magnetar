@@ -16,6 +16,9 @@ type Config struct {
 	Command []string `yaml:"command"`
 	// Env contains environment variables passed to the stdio subprocess.
 	Env map[string]string `yaml:"env"`
+	// Debug enables stderr passthrough for the stdio subprocess.
+	// When false (default), stderr is discarded. When true, stderr goes to os.Stderr.
+	Debug bool `yaml:"debug"`
 }
 
 // FileConfig represents the YAML file structure for an MCP server config.

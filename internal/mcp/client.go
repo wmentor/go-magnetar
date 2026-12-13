@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"time"
@@ -99,8 +100,12 @@ func (c *Client) createStdioTransport(_ context.Context) (mcp.Transport, error) 
 		return nil, fmt.Errorf("create stdout pipe: %w", err)
 	}
 
-	// Redirect stderr to os.Stderr for debugging
-	c.cmd.Stderr = os.Stderr
+	// Redirect stderr based on Debug config: os.Stderr for debugging, io.Discard otherwise
+	if c.config.Debug {
+		c.cmd.Stderr = os.Stderr
+	} else {
+		c.cmd.Stderr = io.Discard
+	}
 
 	// Start the process
 	if err := c.cmd.Start(); err != nil {

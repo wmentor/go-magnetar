@@ -3,3 +3,4 @@ mcp:
   enable: false
   type: stdio
   command: ["gopls", "mcp"]
+  debug: false
