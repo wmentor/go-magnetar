@@ -13,7 +13,7 @@ import (
 // pasteThreshold is the maximum number of runes for pasted text to be
 // inserted directly. Longer text or text containing special characters
 // (newlines, tabs) is replaced with a placeholder.
-const pasteThreshold = 32
+const pasteThreshold = 72
 
 // pastePlaceholderRe matches [PASTE-N] placeholders in text.
 var pastePlaceholderRe = regexp.MustCompile(`\[PASTE-(\d+)\]`)
