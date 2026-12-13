@@ -11,41 +11,78 @@ import (
 func TestParseDataDir(t *testing.T) {
 	t.Parallel()
 
-	t.Run("empty data dir", func(t *testing.T) {
-		t.Parallel()
-		_, err := chromem.ParseDataDir("")
-		if err == nil {
-			t.Error("ParseDataDir() should return error for empty data dir")
-		}
-	})
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatalf("Failed to get home dir: %v", err)
+	}
 
-	t.Run("with tilde", func(t *testing.T) {
-		t.Parallel()
-		homeDir, err := os.UserHomeDir()
-		if err != nil {
-			t.Fatalf("Failed to get home dir: %v", err)
-		}
+	absolute := filepath.Join(t.TempDir(), "chromem-data")
 
-		result, err := chromem.ParseDataDir("~/.go-magnetar/store")
-		if err != nil {
-			t.Errorf("ParseDataDir() error = %v", err)
-		}
-		if result != filepath.Join(homeDir, ".go-magnetar/store") {
-			t.Errorf("ParseDataDir() = %q, want %q", result, filepath.Join(homeDir, ".go-magnetar/store"))
-		}
-	})
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{
+			name:    "empty data dir",
+			input:   "",
+			wantErr: true,
+		},
+		{
+			name:  "leading tilde",
+			input: "~/.go-magnetar/store",
+			want:  filepath.Join(homeDir, ".go-magnetar/store"),
+		},
+		{
+			name:  "bare tilde",
+			input: "~",
+			want:  homeDir,
+		},
+		{
+			name:  "absolute path",
+			input: absolute,
+			want:  absolute,
+		},
+		{
+			name:  "tilde in the middle is not expanded",
+			input: "/var/~/data",
+			want:  "/var/~/data",
+		},
+		{
+			name:  "relative path without tilde",
+			input: "data/chromem",
+			want:  "data/chromem",
+		},
+	}
 
-	t.Run("absolute path", func(t *testing.T) {
-		t.Parallel()
-		expected := filepath.Join(t.TempDir(), "chromem-data")
-		result, err := chromem.ParseDataDir(expected)
-		if err != nil {
-			t.Errorf("ParseDataDir() error = %v", err)
-		}
-		if result != expected {
-			t.Errorf("ParseDataDir() = %q, want %q", result, expected)
-		}
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := chromem.ParseDataDir(tt.input)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("ParseDataDir(%q) expected error, got nil", tt.input)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseDataDir(%q) error = %v", tt.input, err)
+			}
+			if got != tt.want {
+				t.Errorf("ParseDataDir(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseDataDirHomeUnset(t *testing.T) {
+	t.Setenv("HOME", "")
+
+	if _, err := chromem.ParseDataDir("~/data"); err == nil {
+		t.Error("ParseDataDir() should return error when the home directory cannot be resolved")
+	}
 }
 
 func TestPreview(t *testing.T) {
