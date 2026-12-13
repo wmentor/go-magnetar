@@ -43,8 +43,8 @@ func (f *mockClientFactory) Put(_ plugin.Client) {
 func TestSearchTool_Search(t *testing.T) {
 	t.Parallel()
 
-	// Create a mock response
-	body := []byte(`{"results":[{"content":{"id":"123","type":"page","status":"current","title":"Test Page","_links":{"webui":"/spaces/TEST/pages/123"}},"title":"Test Page","excerpt":"Test excerpt","url":"/spaces/TEST/pages/123","resultGlobalContainer":{"title":"Test Space"},"entityType":"content","iconCssClass":"aui-icon content-type-page","lastModified":"2024-01-01T00:00:00Z","friendlyLastModified":"01 Jan 2024","timestamp":1704067200000}],"start":0,"limit":25,"size":1}`)
+	// Create a mock response with flat structure (actual API format)
+	body := []byte(`{"results":[{"id":"123","type":"page","status":"current","title":"Test Page","position":0,"_links":{"webui":"/spaces/TEST/pages/123/Test+Page","tinyui":"/x/abc","self":"https://confluence.example.com/rest/api/content/123"},"_expandable":{"space":"/rest/api/space/TEST"}}],"start":0,"limit":25,"size":1,"totalSize":1,"cqlQuery":"text ~ \"test\"","searchDuration":5}`)
 	resp := &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     map[string][]string{"Content-Type": {"application/json"}},
@@ -112,13 +112,17 @@ confluence:
 	assert.Contains(t, respType.Result, "Confluence Search Results")
 	assert.Contains(t, respType.Result, "Total Results")
 	assert.Contains(t, respType.Result, "Test Page")
-	assert.Contains(t, respType.Result, "https://confluence.example.com/spaces/TEST/pages/123")
+	assert.Contains(t, respType.Result, "https://confluence.example.com/x/abc")
+	assert.Contains(t, respType.Result, "123")
+	assert.Contains(t, respType.Result, "/rest/api/space/TEST")
+	assert.Contains(t, respType.Result, "page")
+	assert.Contains(t, respType.Result, "current")
 }
 
 func TestSearchTool_SearchEncodesCQLAndSpecialCharacters(t *testing.T) {
 	t.Parallel()
 
-	body := []byte(`{"results":[],"start":0,"limit":10,"size":0}`)
+	body := []byte(`{"results":[],"start":0,"limit":10,"size":0,"totalSize":0,"cqlQuery":"text ~ \"a&b=c#1\" and type=page order by favorite desc","searchDuration":0}`)
 	resp := &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     map[string][]string{"Content-Type": {"application/json"}},
@@ -142,18 +146,55 @@ confluence:
 	assert.NoError(t, err)
 
 	tool := NewSearchTool(cfg, printer.GetDefault(), clientFactory)
-	query := `text ~ "a&b=c#1" and type=page`
+	query := `text ~ "a&b=c#1"`
 	_, err = tool.Search(context.Background(), &SearchParams{
 		Query: query,
 		Limit: 10,
 	})
 	assert.NoError(t, err)
 	assert.NotNil(t, client.lastReq)
-	assert.Equal(t, "/rest/api/search", client.lastReq.URL.Path)
-	assert.Equal(t, query+" order by favorite desc", client.lastReq.URL.Query().Get("cql"))
+	assert.Equal(t, "/rest/api/content/search", client.lastReq.URL.Path)
+	assert.Equal(t, query+" and type=page order by favorite desc", client.lastReq.URL.Query().Get("cql"))
 	assert.Equal(t, "10", client.lastReq.URL.Query().Get("limit"))
 	assert.NotContains(t, client.lastReq.URL.RawQuery, "a&b")
 	assert.NotContains(t, client.lastReq.URL.RawQuery, "#")
+}
+
+func TestSearchTool_SearchFallsBackToWebUI(t *testing.T) {
+	t.Parallel()
+
+	// Comment-type results have no tinyui link; webui must be used instead.
+	body := []byte(`{"results":[{"id":"456","type":"comment","status":"current","title":"Test Comment","position":0,"_links":{"webui":"/spaces/TEST/pages/123/Test+Page?focusCommentId=456","self":"https://confluence.example.com/rest/api/content/456"},"_expandable":{"space":"/rest/api/space/TEST"}}],"start":0,"limit":25,"size":1,"totalSize":1,"cqlQuery":"text ~ \"test\"","searchDuration":5}`)
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     map[string][]string{"Content-Type": {"application/json"}},
+		Body:       &mockReadCloser{data: body, pos: 0},
+	}
+
+	client := &mockClient{resp: resp}
+	clientFactory := &mockClientFactory{client: client}
+
+	configPath := t.TempDir() + "/config.yml"
+	configContent := `version: "1.0"
+profile: default
+confluence:
+  enable: true
+  base_url: "https://confluence.example.com"
+  api_key: test-token
+`
+	assert.NoError(t, os.WriteFile(configPath, []byte(configContent), 0o600))
+
+	cfg, err := config.Load(configPath)
+	assert.NoError(t, err)
+
+	tool := NewSearchTool(cfg, printer.GetDefault(), clientFactory)
+	result, err := tool.Search(context.Background(), &SearchParams{Query: "test", Limit: 25})
+	assert.NoError(t, err)
+
+	respType, ok := result.(*tools.Response)
+	assert.True(t, ok, "result should be *tools.Response")
+	assert.Contains(t, respType.Result,
+		"https://confluence.example.com/spaces/TEST/pages/123/Test+Page?focusCommentId=456")
 }
 
 func TestSearchTool_NameAndDescription(t *testing.T) {
