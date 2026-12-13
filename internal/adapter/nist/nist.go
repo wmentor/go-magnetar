@@ -102,7 +102,7 @@ func NewAdapter(client plugin.Client) *Adapter {
 // Get retrieves CVE information from NIST API.
 func (a *Adapter) Get(ctx context.Context, cveID string) (*CVE, error) {
 	if cveID == "" {
-		return nil, errors.New("cveID is required")
+		return nil, ErrCveIDRequired
 	}
 
 	if err := limiter.Wait(ctx); err != nil {
