@@ -4,21 +4,28 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
-// ParseDataDir parses the chromem data directory path, expanding ~ to home directory.
+// ParseDataDir parses the chromem data directory path.
+// Only a leading "~/" (or a bare "~") is expanded to the home directory;
+// a "~" anywhere else in the path is left untouched.
 func ParseDataDir(dataDir string) (string, error) {
 	if dataDir == "" {
 		return "", fmt.Errorf("data_dir is required")
 	}
 
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
+	if dataDir != "~" && !strings.HasPrefix(dataDir, "~/") {
+		return dataDir, nil
 	}
 
-	return strings.Replace(dataDir, "~", homeDir, 1), nil
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory for chromem data_dir: %w", err)
+	}
+
+	return filepath.Join(homeDir, strings.TrimPrefix(dataDir, "~")), nil
 }
 
 // Preview returns the first n runes of s followed by "…" if s was truncated.

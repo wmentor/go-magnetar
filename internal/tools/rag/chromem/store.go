@@ -39,8 +39,10 @@ func NewStore(cfg *config.Config) (*Store, error) {
 		db = chromem.NewDB()
 	} else {
 		// Persistent store
-		homeDir, _ := os.UserHomeDir()
-		dataDir = strings.Replace(dataDir, "~", homeDir, 1)
+		dataDir, err = ParseDataDir(dataDir)
+		if err != nil {
+			return nil, fmt.Errorf("resolve chromem data_dir: %w", err)
+		}
 
 		dbPath := filepath.Join(dataDir, "chromem")
 		if err := os.MkdirAll(dbPath, 0o755); err != nil {
