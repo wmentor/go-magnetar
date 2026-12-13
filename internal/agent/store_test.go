@@ -64,3 +64,77 @@ func TestStore_New_WithSubagents(t *testing.T) {
 		t.Fatalf("expected agent3 to exist: %v", err)
 	}
 }
+
+func TestStore_AddAgent_LineEndingsAndBOM(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		spec        string
+		agentName   string
+		description string
+		prompt      string
+		wantErr     bool
+	}{
+		{
+			name:        "windows CRLF",
+			spec:        "---\r\nname: win-agent\r\ndescription: Windows agent\r\n---\r\nPrompt body\r\n",
+			agentName:   "win-agent",
+			description: "Windows agent",
+			prompt:      "Prompt body\n",
+		},
+		{
+			name:        "classic CR",
+			spec:        "---\rname: mac-agent\rdescription: Classic Mac agent\r---\rPrompt body\r",
+			agentName:   "mac-agent",
+			description: "Classic Mac agent",
+			prompt:      "Prompt body\n",
+		},
+		{
+			name:        "UTF-8 BOM with CRLF",
+			spec:        "\xef\xbb\xbf---\r\nname: bom-agent\r\ndescription: BOM agent\r\n---\r\nPrompt body\r\n",
+			agentName:   "bom-agent",
+			description: "BOM agent",
+			prompt:      "Prompt body\n",
+		},
+		{
+			name:    "missing frontmatter",
+			spec:    "name: no-delim\ndescription: Missing delimiters\n",
+			wantErr: true,
+		},
+		{
+			name:    "content before frontmatter",
+			spec:    "unexpected header\n---\nname: bad-agent\n---\nPrompt body\n",
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := NewStore()
+			err := store.AddAgent(tc.spec)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			got, err := store.Get(tc.agentName)
+			if err != nil {
+				t.Fatalf("expected agent %q to exist: %v", tc.agentName, err)
+			}
+			if got.Description != tc.description {
+				t.Errorf("expected description %q, got %q", tc.description, got.Description)
+			}
+			if got.Prompt != tc.prompt {
+				t.Errorf("expected prompt %q, got %q", tc.prompt, got.Prompt)
+			}
+		})
+	}
+}

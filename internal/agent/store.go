@@ -76,9 +76,14 @@ func (st *Store) loadAgent(filename string) {
 }
 
 func (st *Store) AddAgent(spec string) error {
+	// Strip UTF-8 BOM and normalize line endings.
+	spec = strings.TrimPrefix(spec, "\xef\xbb\xbf")
+	spec = strings.ReplaceAll(spec, "\r\n", "\n")
+	spec = strings.ReplaceAll(spec, "\r", "\n")
+
 	texts := strings.SplitN(spec, "---\n", 3)
-	if len(texts) < 3 {
-		return fmt.Errorf("parse agent spec failed: %q", spec)
+	if len(texts) < 3 || strings.TrimSpace(texts[0]) != "" {
+		return fmt.Errorf("parse agent spec failed: invalid frontmatter")
 	}
 
 	var metadata struct {
