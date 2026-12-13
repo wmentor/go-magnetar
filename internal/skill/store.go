@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,7 +12,6 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/exp/maps"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -103,7 +103,7 @@ func (st *Store) Get(ctx context.Context, skillName string) (*plugin.Skill, erro
 }
 
 func (st *Store) List(ctx context.Context) ([]*plugin.Skill, error) {
-	keys := maps.Keys(st.skills)
+	keys := slices.Collect(maps.Keys(st.skills))
 	sort.Strings(keys)
 	ret := make([]*plugin.Skill, 0, len(keys))
 
