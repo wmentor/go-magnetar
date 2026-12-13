@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"bytes"
 	"strings"
 	"time"
 
@@ -175,7 +176,7 @@ func (t *GetTool) FetchIssue(ctx context.Context, params *JiraTaskGetParams) (an
 			return nil, fmt.Errorf("jira_task_get: failed to marshal children request body: %w", err)
 		}
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, childURL, strings.NewReader(string(bodyBytes)))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, childURL, bytes.NewReader(bodyBytes))
 		if err != nil {
 			return nil, fmt.Errorf("jira_task_get: failed to create children request: %w", err)
 		}
