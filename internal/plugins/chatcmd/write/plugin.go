@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sashabaranov/go-openai"
 
@@ -35,6 +36,7 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 // returns the diagnostics as markdown in ChatCommandResponse.Stdout, so the
 // caller decides where they go (and tests can read them).
 func execute(msgs []openai.ChatCompletionMessage, args string) *plugin.ChatCommandResponse {
+	args = strings.TrimSpace(args)
 	if args == "" {
 		return &plugin.ChatCommandResponse{Stdout: "Usage: `/write <filename>`"}
 	}
@@ -45,7 +47,7 @@ func execute(msgs []openai.ChatCompletionMessage, args string) *plugin.ChatComma
 
 	lastMsg := msgs[len(msgs)-1]
 	if lastMsg.Role != "assistant" {
-		lastMsg = msgs[len(msgs)-2]
+		return &plugin.ChatCommandResponse{Stdout: "Nothing to save: last message is not from assistant"}
 	}
 
 	if lastMsg.Content == "" {
@@ -53,6 +55,13 @@ func execute(msgs []openai.ChatCompletionMessage, args string) *plugin.ChatComma
 	}
 
 	filename := filepath.Clean(common.ExpandHome(args))
+	if filename == "." || filename == string(filepath.Separator) {
+		return &plugin.ChatCommandResponse{Stdout: fmt.Sprintf("**Error saving file:** invalid file path `%s`", filename)}
+	}
+	if info, err := os.Stat(filename); err == nil && info.IsDir() {
+		return &plugin.ChatCommandResponse{Stdout: fmt.Sprintf("**Error saving file:** `%s` is a directory", filename)}
+	}
+
 	if err := os.WriteFile(filename, []byte(lastMsg.Content), 0o644); err != nil {
 		return &plugin.ChatCommandResponse{Stdout: fmt.Sprintf("**Error saving file:** %v", err)}
 	}

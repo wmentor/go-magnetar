@@ -29,12 +29,13 @@ func TestExecute(t *testing.T) {
 	big := strings.Repeat("line\nwith `ticks` and \"quotes\"\n", 500)
 
 	tests := []struct {
-		name      string
-		msgs      []openai.ChatCompletionMessage
-		args      string
-		wantIn    string // substrings expected in Stdout
-		wantFile  string // content expected in the file, if any
-		wantNoLog bool
+		name       string
+		msgs       []openai.ChatCompletionMessage
+		args       string
+		wantIn     string // substrings expected in Stdout
+		wantFile   string // content expected in the file, if any
+		wantNoFile bool   // no file must be created at args
+		wantNoLog  bool
 	}{
 		{
 			name:   "no filename prints usage",
@@ -70,15 +71,54 @@ func TestExecute(t *testing.T) {
 			wantFile: "the latest answer",
 		},
 		{
-			name: "last message from user falls back to previous assistant",
+			name: "last message from user has nothing to save",
 			msgs: []openai.ChatCompletionMessage{
 				{Role: "user", Content: "q"},
 				{Role: "assistant", Content: "saved answer"},
 				{Role: "user", Content: "thanks"},
 			},
-			args:     filepath.Join(dir, "fallback.md"),
-			wantIn:   "Answer saved to",
-			wantFile: "saved answer",
+			args:       filepath.Join(dir, "fallback.md"),
+			wantIn:     "Nothing to save: last message is not from assistant",
+			wantNoFile: true,
+		},
+		{
+			name: "no assistant message at all has nothing to save",
+			msgs: []openai.ChatCompletionMessage{
+				{Role: "user", Content: "first question"},
+				{Role: "user", Content: "second question"},
+			},
+			args:       filepath.Join(dir, "no-assistant.md"),
+			wantIn:     "Nothing to save: last message is not from assistant",
+			wantNoFile: true,
+		},
+		{
+			name: "last message from tool has nothing to save",
+			msgs: []openai.ChatCompletionMessage{
+				{Role: "user", Content: "q"},
+				{Role: "assistant", Content: "saved answer"},
+				{Role: "tool", Content: "tool output"},
+			},
+			args:       filepath.Join(dir, "tool-last.md"),
+			wantIn:     "Nothing to save: last message is not from assistant",
+			wantNoFile: true,
+		},
+		{
+			name:   "whitespace-only filename prints usage",
+			msgs:   history,
+			args:   "   ",
+			wantIn: "Usage: `/write <filename>`",
+		},
+		{
+			name:   "dot path is invalid",
+			msgs:   history,
+			args:   ".",
+			wantIn: "invalid file path",
+		},
+		{
+			name:   "root path is invalid",
+			msgs:   history,
+			args:   string(filepath.Separator),
+			wantIn: "invalid file path",
 		},
 		{
 			name:     "special characters survive",
@@ -117,6 +157,11 @@ func TestExecute(t *testing.T) {
 				}
 				if string(got) != tt.wantFile {
 					t.Errorf("file content mismatch: len %d, want len %d", len(got), len(tt.wantFile))
+				}
+			}
+			if tt.wantNoFile {
+				if _, err := os.Stat(tt.args); !os.IsNotExist(err) {
+					t.Errorf("expected no file at %s, stat err = %v", tt.args, err)
 				}
 			}
 		})
