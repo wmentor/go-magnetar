@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,7 +12,6 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/exp/maps"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -119,7 +119,7 @@ func (st *Store) Get(agentName string) (*plugin.Agent, error) {
 }
 
 func (st *Store) List() []*plugin.Agent {
-	keys := maps.Keys(st.agents)
+	keys := slices.Collect(maps.Keys(st.agents))
 	sort.Strings(keys)
 	ret := make([]*plugin.Agent, 0, len(keys))
 
