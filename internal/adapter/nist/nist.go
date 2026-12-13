@@ -109,9 +109,9 @@ func (a *Adapter) Get(ctx context.Context, cveID string) (*CVE, error) {
 		return nil, errors.Wrap(err, "nist.Adapter.Get")
 	}
 
-	url := fmt.Sprintf(nistAPIURL, url.QueryEscape(cveID))
+	apiURL := fmt.Sprintf(nistAPIURL, url.QueryEscape(cveID))
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
 		return nil, errors.Wrapf(err, "create request for cveID=%s", cveID)
 	}

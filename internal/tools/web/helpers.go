@@ -290,9 +290,9 @@ func ExtractGitHubIssuesURL(rawURL string) (string, string, error) {
 	return "", "", errNotGitHubIssuesURL
 }
 
-func ExtractGitHubAdvisoryURL(url string) (string, error) {
-	if strings.Contains(url, "/advisories/") {
-		parts := strings.Split(url, "/advisories/")
+func ExtractGitHubAdvisoryURL(rawURL string) (string, error) {
+	if strings.Contains(rawURL, "/advisories/") {
+		parts := strings.Split(rawURL, "/advisories/")
 		if len(parts) > 1 {
 			idPart := parts[1]
 			if idx := strings.Index(idPart, "/"); idx != -1 {
@@ -367,14 +367,14 @@ func ExtractGitHubReleaseURL(rawURL string) (string, string, string, error) {
 }
 
 // ExtractGitHubRepoURL extracts owner and repo from GitHub repository URL.
-func ExtractGitHubRepoURL(url string) (string, string, error) {
+func ExtractGitHubRepoURL(rawURL string) (string, string, error) {
 	// Remove protocol prefix if present
-	url = strings.TrimPrefix(url, "https://github.com/")
-	url = strings.TrimPrefix(url, "http://github.com/")
-	url = strings.TrimPrefix(url, "github.com/")
+	rawURL = strings.TrimPrefix(rawURL, "https://github.com/")
+	rawURL = strings.TrimPrefix(rawURL, "http://github.com/")
+	rawURL = strings.TrimPrefix(rawURL, "github.com/")
 
 	// Split into owner and repo
-	parts := strings.Split(strings.Trim(url, "/"), "/")
+	parts := strings.Split(strings.Trim(rawURL, "/"), "/")
 	if len(parts) < 2 {
 		return "", "", fmt.Errorf("invalid GitHub repository URL format")
 	}

@@ -88,9 +88,9 @@ func (p *Plugin) webFetchProc(ctx context.Context, urlSrc string) (string, error
 }
 
 // ExtractIssueKeyFromJIRAURL extracts the issue key (e.g., GOARCH-60) from a JIRA URL.
-func ExtractIssueKeyFromJIRAURL(url string) (string, error) {
+func ExtractIssueKeyFromJIRAURL(rawURL string) (string, error) {
 	for _, path := range []string{"/browse/", "/issues/"} {
-		_, idPart, ok := strings.Cut(url, path)
+		_, idPart, ok := strings.Cut(rawURL, path)
 		if !ok {
 			continue
 		}
