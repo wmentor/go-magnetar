@@ -9,7 +9,7 @@ go-magnetar features a modern TUI interface providing a rich terminal experience
 - **Split-pane layout** - Left pane for conversation, right pane showing enabled plugins
 - **Scrollable transcript viewport** - Navigate through conversation history with keyboard or mouse
 - **Status line with activity indicator** - Color-coded dot shows current state (ready/thinking/tool running)
-- **Footer with context** - Displays current directory and active model
+- **Footer with context** - Displays current directory, context window usage, total generated tokens (LLM completion + embedding prompt tokens), and active model
 - **Styled blocks** - Different visual styles for user messages, assistant responses, tool calls, and results
 - **Version indicator** - Version number displayed with color coding: green for stable releases, bright red for development versions
 - **Command visibility** - Shell commands (prefixed with `$`) and slash commands (prefixed with `/`) are displayed in the transcript for better context tracking

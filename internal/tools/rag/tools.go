@@ -20,8 +20,8 @@ func ContentUUID(content string) string {
 	return uuid.NewSHA1(uuid.NameSpaceDNS, []byte(content)).String()
 }
 
-// Embed returns the embedding vector for the given text.
-func Embed(ctx context.Context, embedClient *openai.Client, model string, text string) ([]float32, error) {
+// Embed returns the embedding vector for the given text and the number of prompt tokens used.
+func Embed(ctx context.Context, embedClient *openai.Client, model string, text string) ([]float32, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
@@ -30,14 +30,14 @@ func Embed(ctx context.Context, embedClient *openai.Client, model string, text s
 		Model: openai.EmbeddingModel(model),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("rag: embedding failed: %w", err)
+		return nil, 0, fmt.Errorf("rag: embedding failed: %w", err)
 	}
 
 	if len(resp.Data) == 0 {
-		return nil, fmt.Errorf("rag: empty embedding response")
+		return nil, 0, fmt.Errorf("rag: empty embedding response")
 	}
 
-	return resp.Data[0].Embedding, nil
+	return resp.Data[0].Embedding, resp.Usage.PromptTokens, nil
 }
 
 // NewEmbeddingClient creates a new OpenAI client configured for RAG embeddings.

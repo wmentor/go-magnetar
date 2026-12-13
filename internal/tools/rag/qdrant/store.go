@@ -10,6 +10,7 @@ import (
 	"github.com/qdrant/go-client/qdrant"
 	"github.com/sashabaranov/go-openai"
 
+	"github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -131,10 +132,13 @@ func (s *Store) RagSave(content string, prepend string, part int) bool {
 
 	printer.ToolCall(printer.IconSave, "rag_save", "id", id, "size", len(content), "part", part)
 
-	vector, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), content)
+	vector, tokens, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), content)
 	if err != nil {
 		printer.ToolCall(printer.IconError, "rag_save: embedding failed", "err", err)
 		return false
+	}
+	if tokens > 0 {
+		agent.TotalGeneratedTokens.Add(int64(tokens))
 	}
 
 	waitUpsert := true
@@ -245,9 +249,12 @@ func (s *Store) RagSearch(query string) string {
 
 // searchOne executes a single embedding + Qdrant query and returns raw results.
 func (s *Store) searchOne(ctx context.Context, query string) ([]SearchResult, error) {
-	vector, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), query)
+	vector, tokens, err := rag.Embed(ctx, s.embedClient, s.cfg.String("rag.llm.model"), query)
 	if err != nil {
 		return nil, err
+	}
+	if tokens > 0 {
+		agent.TotalGeneratedTokens.Add(int64(tokens))
 	}
 
 	qCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
@@ -349,10 +356,13 @@ func (s *Store) dedup(results []SearchResult) []SearchResult {
 		wg.Add(1)
 		go func(idx int, text string) {
 			defer wg.Done()
-			vec, err := rag.Embed(context.Background(), s.embedClient, s.cfg.String("rag.llm.model"), text)
+			vec, tokens, err := rag.Embed(context.Background(), s.embedClient, s.cfg.String("rag.llm.model"), text)
 			if err != nil {
 				printer.ToolCall(printer.IconAlert, "rag: dedup embed failed, skipping", "err", err)
 				return
+			}
+			if tokens > 0 {
+				agent.TotalGeneratedTokens.Add(int64(tokens))
 			}
 			mu.Lock()
 			embeddings[idx] = vec
