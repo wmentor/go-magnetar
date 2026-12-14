@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 
 	"github.com/charmbracelet/bubbletea"
 	"github.com/sashabaranov/go-openai"
@@ -34,7 +35,7 @@ func (h *tuiStreamHandler) OnReasoning(ctx context.Context, content string) erro
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if content != "" {
+	if strings.TrimSpace(content) != "" {
 		h.program.Send(streamReasoningMsg{content: content})
 	}
 	return nil
