@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -395,8 +396,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.currentActivity = msg.name
 
 	case streamContentMsg:
-		// Handle streaming content - append to current streaming block or create new one
-		// Finalize reasoning block if exists
+		// Handle streaming content - merge into existing text block or create new one.
+		// First, finalize the last reasoning block if it's still streaming.
 		if len(m.blocks) > 0 {
 			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
 				lastBlock.streaming = false
@@ -407,34 +408,31 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if len(m.blocks) == 0 {
-			// Skip whitespace-only content when there's no existing text block
-			// This prevents creating empty blocks from reasoning newlines
+			// Skip whitespace-only content when there's no existing text block.
+			// This prevents creating empty blocks from reasoning newlines.
 			if strings.TrimSpace(msg.content) == "" {
 				return m, tea.Batch(cmds...)
 			}
 			m.appendBlock(&streamingTextBlock{text: msg.content, streaming: true})
-		} else {
-			// Check if last block is a streaming text block
-			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock); ok {
-				lastBlock.text += msg.content
-				// Mark this block as needing re-render
-				if len(m.rendered) == len(m.blocks) {
-					m.rendered[len(m.blocks)-1] = ""
-				}
-			} else {
-				// Skip whitespace-only content when creating a new text block
-				// This prevents creating empty blocks from reasoning newlines
-				if strings.TrimSpace(msg.content) == "" {
-					return m, tea.Batch(cmds...)
-				}
-				m.appendBlock(&streamingTextBlock{text: msg.content, streaming: true})
+		} else if idx, existing := m.findLastStreamingTextBlock(); existing != nil {
+			// Append to the last streaming text block (merges fragmented blocks).
+			existing.text += msg.content
+			if idx < len(m.rendered) {
+				m.rendered[idx] = ""
 			}
+		} else {
+			// Skip whitespace-only content when creating a new text block.
+			// This prevents creating empty blocks from reasoning newlines.
+			if strings.TrimSpace(msg.content) == "" {
+				return m, tea.Batch(cmds...)
+			}
+			m.appendBlock(&streamingTextBlock{text: msg.content, streaming: true})
 		}
 		m.refreshViewport()
 
 	case streamReasoningMsg:
-		// Handle reasoning content - accumulate in streaming reasoning block
-		// Finalize text block if exists
+		// Handle reasoning content - merge into existing reasoning block or create new one.
+		// First, finalize the last text block if it's still streaming.
 		if len(m.blocks) > 0 {
 			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock); ok {
 				lastBlock.streaming = false
@@ -451,17 +449,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		if len(m.blocks) == 0 {
 			m.appendBlock(&streamingReasoningBlock{text: msg.content, streaming: true})
-		} else {
-			// Check if last block is a streaming reasoning block
-			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
-				lastBlock.text += msg.content
-				// Mark this block as needing re-render
-				if len(m.rendered) == len(m.blocks) {
-					m.rendered[len(m.blocks)-1] = ""
-				}
-			} else {
-				m.appendBlock(&streamingReasoningBlock{text: msg.content, streaming: true})
+		} else if idx, existing := m.findLastStreamingReasoningBlock(); existing != nil {
+			// Append to the last streaming reasoning block (merges fragmented blocks).
+			existing.text += msg.content
+			if idx < len(m.rendered) {
+				m.rendered[idx] = ""
 			}
+		} else {
+			m.appendBlock(&streamingReasoningBlock{text: msg.content, streaming: true})
 		}
 		m.refreshViewport()
 
@@ -789,6 +784,50 @@ func (m *model) hasStreamingBlock() bool {
 		return true
 	}
 	return false
+}
+
+// findLastStreamingTextBlock searches backwards through m.blocks for the last
+// streamingTextBlock with streaming=true. Returns the index and a pointer to the block,
+// or (-1, nil) if no active streaming text block is found. Stops at boundary blocks
+// (userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock)
+// to prevent appending to blocks from previous responses. This enables merging
+// fragmented text chunks into a single block when reasoning and content alternate.
+func (m *model) findLastStreamingTextBlock() (int, *streamingTextBlock) {
+	for i, v := range slices.Backward(m.blocks) {
+		// Stop at boundary blocks (user messages, commands, tool calls, result summaries).
+		switch v.(type) {
+		case userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock:
+			return -1, nil
+		}
+
+		// Only match if streaming flag is true
+		if tb, ok := v.(*streamingTextBlock); ok && tb.streaming {
+			return i, tb
+		}
+	}
+	return -1, nil
+}
+
+// findLastStreamingReasoningBlock searches backwards through m.blocks for the last
+// streamingReasoningBlock with streaming=true. Returns the index and a pointer to the block,
+// or (-1, nil) if no active streaming reasoning block is found. Stops at boundary blocks
+// (userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock)
+// to prevent appending to blocks from previous responses. This enables merging
+// fragmented reasoning chunks into a single block when reasoning and content alternate.
+func (m *model) findLastStreamingReasoningBlock() (int, *streamingReasoningBlock) {
+	for i, v := range slices.Backward(m.blocks) {
+		// Stop at boundary blocks (user messages, commands, tool calls, result summaries).
+		switch v.(type) {
+		case userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock:
+			return -1, nil
+		}
+
+		// Only match if streaming flag is true
+		if rb, ok := v.(*streamingReasoningBlock); ok && rb.streaming {
+			return i, rb
+		}
+	}
+	return -1, nil
 }
 
 // appendAnswerBlock appends the appropriate block based on the message type.
