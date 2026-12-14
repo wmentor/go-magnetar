@@ -172,8 +172,6 @@ func (s *Store) RagSave(content string, prepend string, part int) bool {
 // When cfg.Float64("rag.search.dedup_threshold") > 0 near-duplicate chunks (cosine
 // similarity above the threshold) are suppressed before returning results.
 func (s *Store) RagSearch(query string) string {
-	printer.ToolCall(printer.IconSearch, "rag_search", "query", query)
-
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
 

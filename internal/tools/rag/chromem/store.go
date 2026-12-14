@@ -83,8 +83,6 @@ func (s *Store) Name() string {
 
 // RagSearch searches the knowledge base and returns relevant text fragments.
 func (s *Store) RagSearch(query string) string {
-	printer.ToolCall(printer.IconSearch, "rag_search", "query", query)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
