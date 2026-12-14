@@ -387,6 +387,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case toolCallMsg:
+		// appendBlock finalizes active streaming blocks: a tool execution
+		// starts a new segment, so subsequent streamed chunks (including
+		// ones produced by a subagent) must start fresh blocks.
 		m.appendBlock(&toolCallBlock{
 			message: msg.message,
 			params:  msg.params,
@@ -397,15 +400,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case streamContentMsg:
 		// Handle streaming content - merge into existing text block or create new one.
-		// First, finalize the last reasoning block if it's still streaming.
-		if len(m.blocks) > 0 {
-			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
-				lastBlock.streaming = false
-				if len(m.rendered) == len(m.blocks) {
-					m.rendered[len(m.blocks)-1] = ""
-				}
-			}
-		}
+		// First, finalize any active reasoning blocks (the reasoning phase is over).
+		m.finalizeReasoningBlocks()
 
 		if len(m.blocks) == 0 {
 			// Skip whitespace-only content when there's no existing text block.
@@ -432,15 +428,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case streamReasoningMsg:
 		// Handle reasoning content - merge into existing reasoning block or create new one.
-		// First, finalize the last text block if it's still streaming.
-		if len(m.blocks) > 0 {
-			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock); ok {
-				lastBlock.streaming = false
-				if len(m.rendered) == len(m.blocks) {
-					m.rendered[len(m.blocks)-1] = ""
-				}
-			}
-		}
+		// First, finalize any active text blocks (a new reasoning phase started).
+		m.finalizeTextBlocks()
 
 		// Only process non-empty content
 		if strings.TrimSpace(msg.content) == "" {
@@ -461,36 +450,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshViewport()
 
 	case streamToolCallMsg:
-		// Finalize reasoning block when tool call is received
-		if len(m.blocks) > 0 {
-			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
-				lastBlock.streaming = false
-				if len(m.rendered) == len(m.blocks) {
-					m.rendered[len(m.blocks)-1] = ""
-				}
-				m.refreshViewport()
-			}
-		}
+		// Finalize all active streaming blocks when a tool call is received.
+		// The response segment is over: tool execution (and possibly a subagent
+		// run) follows, so later chunks must never append to these blocks.
+		m.finalizeStreamingBlocks()
 
 	case streamCompleteMsg:
-		// Streaming completed - finalize the streaming block if exists
-		if len(m.blocks) > 0 {
-			if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock); ok {
-				lastBlock.streaming = false
-				// Mark this block as needing re-render to remove cursor
-				if len(m.rendered) == len(m.blocks) {
-					m.rendered[len(m.blocks)-1] = ""
-				}
-				m.refreshViewport()
-			} else if lastBlock, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock); ok {
-				lastBlock.streaming = false
-				// Mark this block as needing re-render to remove cursor
-				if len(m.rendered) == len(m.blocks) {
-					m.rendered[len(m.blocks)-1] = ""
-				}
-				m.refreshViewport()
-			}
-		}
+		// Streaming completed - finalize all active streaming blocks.
+		// This also covers nested agent runs where the last block belongs
+		// to an inner segment while an outer text block is still streaming.
+		m.finalizeStreamingBlocks()
 
 	case streamErrorMsg:
 		// Handle streaming error
@@ -684,7 +653,16 @@ func (m *model) maxPickerRows() int {
 
 // appendBlock adds a block and refreshes the viewport.
 // If the number of blocks exceeds maxBlocks, the oldest blocks are removed.
+// Any non-streaming block acts as a boundary: active streaming text/reasoning
+// blocks are finalized so later chunks cannot mutate stale response segments.
 func (m *model) appendBlock(b block) {
+	switch b.(type) {
+	case *streamingTextBlock, *streamingReasoningBlock:
+		// Streaming blocks extend the current segment; keep them active.
+	default:
+		m.finalizeStreamingBlocks()
+	}
+
 	m.blocks = append(m.blocks, b)
 
 	// Remove oldest blocks if limit is exceeded
@@ -786,6 +764,62 @@ func (m *model) hasStreamingBlock() bool {
 	return false
 }
 
+// finalizeReasoningBlocks marks all active streaming reasoning blocks as finished.
+func (m *model) finalizeReasoningBlocks() {
+	for i, b := range m.blocks {
+		if rb, ok := b.(*streamingReasoningBlock); ok && rb.streaming {
+			rb.streaming = false
+			if i < len(m.rendered) {
+				m.rendered[i] = ""
+			}
+		}
+	}
+}
+
+// finalizeTextBlocks marks all active streaming text blocks as finished.
+func (m *model) finalizeTextBlocks() {
+	for i, b := range m.blocks {
+		if tb, ok := b.(*streamingTextBlock); ok && tb.streaming {
+			tb.streaming = false
+			if i < len(m.rendered) {
+				m.rendered[i] = ""
+			}
+		}
+	}
+}
+
+// finalizeStreamingBlocks marks every active streaming text/reasoning block as
+// finished and schedules it for re-render (to drop the cursor). It is called on
+// streamToolCallMsg and streamCompleteMsg so that later chunks (e.g. from a
+// subagent run or the next LLM iteration) can never append to a stale block
+// that sits below tool output, notices or reasoning in the transcript.
+func (m *model) finalizeStreamingBlocks() {
+	changed := false
+	for i, b := range m.blocks {
+		switch tb := b.(type) {
+		case *streamingTextBlock:
+			if tb.streaming {
+				tb.streaming = false
+				changed = true
+				if i < len(m.rendered) {
+					m.rendered[i] = ""
+				}
+			}
+		case *streamingReasoningBlock:
+			if tb.streaming {
+				tb.streaming = false
+				changed = true
+				if i < len(m.rendered) {
+					m.rendered[i] = ""
+				}
+			}
+		}
+	}
+	if changed {
+		m.refreshViewport()
+	}
+}
+
 // findLastStreamingTextBlock searches backwards through m.blocks for the last
 // streamingTextBlock with streaming=true. Returns the index and a pointer to the block,
 // or (-1, nil) if no active streaming text block is found. Stops at boundary blocks
@@ -794,9 +828,12 @@ func (m *model) hasStreamingBlock() bool {
 // fragmented text chunks into a single block when reasoning and content alternate.
 func (m *model) findLastStreamingTextBlock() (int, *streamingTextBlock) {
 	for i, v := range slices.Backward(m.blocks) {
-		// Stop at boundary blocks (user messages, commands, tool calls, result summaries).
+		// Stop at boundary blocks (user messages, commands, tool calls, result
+		// summaries, notices, errors, raw/stream output). Anything printed after
+		// a text block means that response segment is over.
 		switch v.(type) {
-		case userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock:
+		case userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock,
+			noticeBlock, errorBlock, diffBlock, rawTextBlock, *streamOutputBlock:
 			return -1, nil
 		}
 
@@ -816,9 +853,12 @@ func (m *model) findLastStreamingTextBlock() (int, *streamingTextBlock) {
 // fragmented reasoning chunks into a single block when reasoning and content alternate.
 func (m *model) findLastStreamingReasoningBlock() (int, *streamingReasoningBlock) {
 	for i, v := range slices.Backward(m.blocks) {
-		// Stop at boundary blocks (user messages, commands, tool calls, result summaries).
+		// Stop at boundary blocks (user messages, commands, tool calls, result
+		// summaries, notices, errors, raw/stream output). Anything printed after
+		// a reasoning block means that response segment is over.
 		switch v.(type) {
-		case userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock:
+		case userBlock, shellCommandBlock, slashCommandBlock, toolCallBlock, resultSummaryBlock,
+			noticeBlock, errorBlock, diffBlock, rawTextBlock, *streamOutputBlock:
 			return -1, nil
 		}
 
