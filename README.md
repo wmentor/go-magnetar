@@ -4,7 +4,7 @@
 
 <br/>
 
-<img src="https://img.shields.io/badge/Go-1.27.4-00ADD8?style=flat" alt="Go Version"> <img src="https://img.shields.io/github/v/release/wmentor/go-magnetar?label=Release&color=00ADD8&style=flat" alt="Latest Release"> <img src="https://img.shields.io/badge/License-MIT-00ADD8?style=flat" alt="MIT License"> <img src="https://img.shields.io/badge/AI-Agent-00ADD8?style=flat" alt="AI Agent"> <img src="https://img.shields.io/badge/RAG-ON-00ADD8?style=flat" alt="RAG ON"> <img src="https://img.shields.io/badge/MCP-ON-00ADD8?style=flat" alt="MCP Enabled"> <img src="https://img.shields.io/github/stars/wmentor/go-magnetar?label=Stars&color=00ADD8&style=flat" alt="GitHub Stars"> <img src="https://img.shields.io/github/forks/wmentor/go-magnetar?label=Forks&color=00ADD8&style=flat" alt="GitHub Forks"> <img src="https://img.shields.io/badge/Code%20coverage-60%25-00ADD8?style=flat" alt="Code coverage"> <img src="https://img.shields.io/badge/PRs-welcome-00ADD8?style=flat" alt="PRs Welcome">
+<img src="https://img.shields.io/badge/Go-1.27.4-00ADD8?style=flat" alt="Go Version"> <img src="https://img.shields.io/github/v/release/wmentor/go-magnetar?label=Release&color=00ADD8&style=flat" alt="Latest Release"> <img src="https://img.shields.io/badge/License-MIT-00ADD8?style=flat" alt="MIT License"> <img src="https://img.shields.io/badge/TUI-ON-00ADD8?style=flat" alt="TUI ON"> <img src="https://img.shields.io/badge/RAG-ON-00ADD8?style=flat" alt="RAG ON"> <img src="https://img.shields.io/badge/MCP-ON-00ADD8?style=flat" alt="MCP ON"> <img src="https://img.shields.io/github/stars/wmentor/go-magnetar?label=Stars&color=00ADD8&style=flat" alt="GitHub Stars"> <img src="https://img.shields.io/github/forks/wmentor/go-magnetar?label=Forks&color=00ADD8&style=flat" alt="GitHub Forks"> <img src="https://img.shields.io/badge/Code%20coverage-60%25-00ADD8?style=flat" alt="Code coverage"> <img src="https://img.shields.io/badge/PRs-welcome-00ADD8?style=flat" alt="PRs Welcome">
 
 ---
 
@@ -16,9 +16,18 @@ An AI-powered development environment with an integrated knowledge base, customi
   <img src="./docs/images/demo.gif" style="max-width:800px;"/>
 </p>
 
+## Why go-magnetar?
+
+Most terminal AI agents are either thin API wrappers or require Python, Node.js, and Docker containers just to index local files. **go-magnetar** packs a complete AI engineering environment into a **single standalone Go binary**:
+
+- **Zero-dependency local RAG:** Embedded vector store (`chromem`) and pure-Go parsers for 15+ formats (`.pdf`, `.docx`, `.xlsx`, `.epub`, `.ipynb`, etc.) compiled right into the binary. Pair it with Ollama or LM Studio for **100% air-gapped data residency** — no external DBs or Python runtimes required.
+- **Bidirectional MCP (Client & Server):** Connect to third-party MCP servers as a client, or run `go-magnetar --daemon --mcp` to expose your local knowledge base and document parsers as an MCP server for Claude Code, Cursor, or other tools.
+- **Hybrid TUI + Direct Shell:** Get a rich interactive TUI (inline colored diffs, `Tab` path completion, subagents, `/readonly` guardrails) where regular shell commands (`ls`, `git`, `cat`) execute directly without wasting an LLM round-trip — plus full support for Unix pipes (`cat app.log | go-magnetar "find root cause"`).
+- **Enterprise-ready out of the box:** Built-in Confluence, JIRA, GitHub, GitLab, SSH, and CVE tools alongside automatic secret masking and env stripping (`TOKEN`, `KEY`, `SECRET`).
+
 ## What it does
 
-- **Chat** — interactive REPL with multi-turn conversation and automatic context compaction
+- **Chat** — interactive TUI with multi-turn conversation and automatic context compaction
 - **Shell** — execute shell commands directly without LLM in the same line as your chat message (e.g., `ls -la`, `git status`, `cat file.txt`)
 - **Index** — `/index <file|url>` adds documents to your RAG knowledge base; documents become immediately available to the AI agent for answering questions
 - **Skills** — customize [agent](./docs/agent_system.md) behavior with reusable skill files for specialized tasks
@@ -30,8 +39,11 @@ An AI-powered development environment with an integrated knowledge base, customi
 
 ## Requirements
 
-- Go 1.27.4 (or download a pre-built binary)
-- API key for any OpenAI-compatible provider (OpenAI, Azure OpenAI, Ollama, etc.)
+**For users (pre-built binary):**
+- API key for any OpenAI-compatible provider (OpenAI, Gemini, Azure OpenAI, Ollama, Qwen, DeepSeek, etc.)
+
+**For developers (building from source):**
+- Go 1.27.4 or later
 
 **Note for Windows users:** To run go-magnetar on MS Windows, you need either [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) (Windows Subsystem for Linux) or [Cygwin](https://www.cygwin.com/). go-magnetar is built for Unix-like environments and requires these compatibility layers for native Windows execution.
 
@@ -78,7 +90,7 @@ profiles:
       api_key: $env:OPENAI_API_KEY   # or paste the key directly
       model: gpt-4o
       context: 128000
-      temperature: 0.9
+      temperature: 0.3
 ```
 
 Environment variables with the `MAGNETAR_` prefix override corresponding configuration parameters. For example, `MAGNETAR_CONFLUENCE_READONLY` overrides `confluence.readonly`.
@@ -91,7 +103,7 @@ For a complete list of options see [docs/configuration.md](./docs/configuration.
 go-magnetar
 ```
 
-This opens the interactive chat REPL. Type a question and press Enter:
+This opens the interactive TUI. Type a question and press Enter:
 
 ```
 > What is the capital of France?
@@ -103,7 +115,51 @@ Paris is the capital of France.
 > ^D   ← Ctrl+D or /exit to quit
 ```
 
-### Project Context (AGENTS.md / CLAUDE.md)
+## Common Use Cases
+
+### Code Review Assistant
+```bash
+# Review a pull request
+go-magnetar "Review the changes in this PR: https://github.com/org/repo/pull/123"
+
+# Analyze code quality
+go-magnetar "Analyze the code in src/ for potential issues"
+```
+
+### Documentation Indexing
+```bash
+# Index your project documentation
+go-magnetar
+> /index docs/
+> /index https://your-confluence.atlassian.net/wiki/spaces/PROJ
+
+# Ask questions about your docs
+> How do I configure the authentication module?
+```
+
+### Enterprise Integration
+```bash
+# Fetch and analyze JIRA issues
+go-magnetar "Summarize all open bugs in PROJECT-123"
+
+# Edit Confluence pages
+go-magnetar
+> /confluence.edit https://confluence.company.com/pages/123 page.md
+```
+
+### Data Residency (100% Local)
+```bash
+# Use with Ollama for complete air-gapped operation
+# Configure in ~/.go-magnetar/config.yml:
+# profiles.default.llm.base_url: http://localhost:11434/v1
+# rag.store.type: chromem
+
+go-magnetar "Analyze this sensitive document without sending data externally"
+```
+
+For more examples, see [docs/user_manual.md](./docs/user_manual.md).
+
+## Project Context (AGENTS.md / CLAUDE.md)
 
 If a file named `AGENTS.md` or `CLAUDE.md` exists in the current directory, its content is automatically loaded into the agent's system prompt. This allows you to define project-specific instructions, conventions, and context.
 
@@ -125,21 +181,38 @@ The content is appended to the system prompt as a section titled "Project contex
 
 Beyond answering questions, the agent has access to tools it can call automatically:
 
+### File Operations
 | Tool | Description |
 |---|---|
 | `file_read` | Read local files (`.md`, `.txt`, `.pdf`, `.docx`, `.xlsx`, `.ipynb`, and more) |
 | `file_list` | List files in the current directory by glob pattern |
 | `file_write` | Write content to a file |
 | `edit` | Edit a plain-text file by replacing text (case-sensitive, exact match required) |
-| `exec` | Run shell commands (with a built-in safety guard) |
+
+### Search & Indexing
+| Tool | Description |
+|---|---|
 | `system_grep` | Search file contents with rg (ripgrep) or grep (case-insensitive, recursive, line numbers) |
-| `web_fetch` | Fetch a URL and return its content as Markdown (transparently handles Confluence, JIRA, GitHub, GitLab, RSS feeds when corresponding plugins are enabled). See [docs/tool_web_fetch.md](./docs/tool_web_fetch.md) for complete documentation |
+| `web_fetch` | Fetch a URL and return its content as Markdown (transparently handles Confluence, JIRA, GitHub, GitLab, RSS feeds) |
 | `web_search` | Execute web search and return results in Markdown format |
 | `rag_search` | Search knowledge base for relevant documents |
+
+### Shell & Execution
+| Tool | Description |
+|---|---|
+| `exec` | Run shell commands (with a built-in safety guard) |
 | `ssh` | Execute commands on a remote server via SSH (when enabled) |
+
+### Integrations
+| Tool | Description |
+|---|---|
 | `cve` | Look up vulnerability info from the OSV database |
 | `github_*` | Read GitHub repos, files, issues, milestones |
 | `confluence_page_edit` | Edit a Confluence page by ID with Markdown content |
+
+### Agents
+| Tool | Description |
+|---|---|
 | `agent_<name>` | Spawn a specialized subagent for complex tasks (exploration, research, parallel work) |
 
 For a complete list of tools and their detailed documentation, see [docs/agent_tools.md](./docs/agent_tools.md).
@@ -303,21 +376,19 @@ See [docs/security.md](./docs/security.md) for complete security information.
 - **Sensitive env vars** — variables matching patterns like `TOKEN`, `KEY`, `PASS`, `SECRET` are stripped from the command environment before execution.
 - **Automatic sensitive data masking** — chat inputs and tool responses are automatically masked to prevent leakage of secrets and personal information.
 
-See [docs/security.md](./docs/security.md) for details.
-
 ## CLI flags
 
 | Flag | Description |
 |---|---|
 | `-p <profile>` | Use a specific configuration profile |
 | `-f <file>` | Non-interactive mode: read input from file, print answer, exit |
-| `-a <agent>` | Start chat with a selected agent. |
+| `-a <agent>` | Start chat with a selected agent |
 | `<prompt>` | Direct prompt argument(s) - execute prompt(s) directly without REPL |
 | `--session <file>` | Load a previously saved conversation session |
 | `--read-only` | Run in read-only mode (disable file writes and shell modifications) |
-| `--config-dir <path>` | Set the configuration directory (default: `~/.go-magnetar`). Can also be set via `MAGNETAR_CONFIG_DIR` environment variable. |
-| `-d, --daemon` | Run as a background daemon. Requires `--mcp` with `mcp.mode: http` configuration. Starts go-magnetar in detached mode, suitable for long-running server processes. |
-| `--mcp` | Launch in MCP (Model Context Protocol) server mode. For detailed information about MCP modes (stdio/HTTP), configuration, and client integration, see [docs/mcp_mode.md](./docs/mcp_mode.md). |
+| `--config-dir <path>` | Set the configuration directory (default: `~/.go-magnetar`) |
+| `-d, --daemon` | Run as a background daemon (requires `--mcp` with `mcp.mode: http`) |
+| `--mcp` | Launch in MCP server mode |
 | `-h, --help` | Show help and exit |
 | `-v, --version` | Show version information and exit |
 
@@ -335,7 +406,7 @@ go-magnetar -f questions.txt
 echo "What is go-magnetar?" | go-magnetar
 cat questions.txt | go-magnetar
 
-# Combine stdin with a prompt (stdin comes before prompt)
+# Combine stdin with a prompt
 ls -la | go-magnetar "Analyze this directory listing:"
 
 # Load a saved session
@@ -348,21 +419,13 @@ go-magnetar -p production
 go-magnetar -a gocoder
 
 # Start chat with a selected agent and apply a skill
-go-magnetar -a gocoder --skill dev-docs
-
-# Start chat with a selected agent and use a specific profile
-go-magnetar -a review -p production
+go-magnetar -a explorer --skill bug-hunter
 
 # Run in read-only mode
 go-magnetar --read-only
 
-# Show the execution time of every answer
-
 # Use custom config directory
 go-magnetar --config-dir ~/.custom-config
-# or
-export MAGNETAR_CONFIG_DIR=~/.custom-config
-go-magnetar
 
 # Launch in MCP server mode
 go-magnetar --mcp
@@ -375,17 +438,54 @@ go-magnetar --daemon --mcp
 
 > **Note:** In `--mcp` mode, the agent runs as a console-based MCP server exposing all available tools to compatible MCP clients. Chat REPL functionality is disabled. For detailed information about MCP modes (stdio/HTTP), configuration, and client integration, see [docs/mcp_mode.md](./docs/mcp_mode.md).
 
+## Contributing
+
+Contributions are welcome! To get started:
+
+1. Fork the repository
+2. Install development tools: `make setup/tools`
+3. Make your changes
+4. Run tests: `make test`
+5. Run linter: `make check/lint`
+6. Submit a pull request
+
+See [docs/dev_tools.md](./docs/dev_tools.md) for development setup details.
+
+## FAQ
+
+**Q: Do I need Go installed to use go-magnetar?**  
+A: No, if you download a pre-built binary. Go is only required if you want to build from source.
+
+**Q: Can I use go-magnetar completely offline?**  
+A: Yes! Use Chromem (built-in vector store) with a local LLM like Ollama for 100% air-gapped operation. See [docs/data_residency.md](./docs/data_residency.md).
+
+**Q: How do I index my entire project documentation?**  
+A: Use `/index docs/` to index a directory, or `/idxtab` to index multiple files from a list. See [docs/chat_command.md](./docs/chat_command.md).
+
+**Q: Can I use go-magnetar with Claude or other non-OpenAI models?**  
+A: Yes, go-magnetar works with any OpenAI-compatible API, including Azure OpenAI, Gemini, Qwen, DeepSeek, Ollama, LM Studio, and others.
+
+**Q: How do I connect to Confluence/JIRA/GitHub?**  
+A: Enable the corresponding plugin in `~/.go-magnetar/plugins/` and configure credentials. See [docs/configuration.md](./docs/configuration.md).
+
+For more questions, see [docs/faq.md](./docs/faq.md).
+
 ## Documentation
 
 - [Configuration reference](./docs/configuration.md)
 - [Chat commands](./docs/chat_command.md)
 - [Agent tools](./docs/agent_tools.md)
+- [Agent system](./docs/agent_system.md)
 - [File format support](./docs/file_codecs.md)
 - [Text preprocessor](./docs/preprocessor.md)
 - [Skills](./docs/skill.md)
 - [Security](./docs/security.md)
 - [Data Residency](./docs/data_residency.md)
 - [User manual](./docs/user_manual.md)
+- [MCP server mode](./docs/mcp_mode.md)
+- [MCP client mode](./docs/mcp_client.md)
+- [Development tools](./docs/dev_tools.md)
+- [FAQ](./docs/faq.md)
 
 ## License
 
