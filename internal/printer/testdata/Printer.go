@@ -430,6 +430,52 @@ func (_c *Printer_SetActivity_Call) RunAndReturn(run func(name string)) *Printer
 	return _c
 }
 
+// StreamOutput provides a mock function for the type Printer
+func (_mock *Printer) StreamOutput(label string, data string) {
+	_mock.Called(label, data)
+	return
+}
+
+// Printer_StreamOutput_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StreamOutput'
+type Printer_StreamOutput_Call struct {
+	*mock.Call
+}
+
+// StreamOutput is a helper method to define mock.On call
+//   - label string
+//   - data string
+func (_e *Printer_Expecter) StreamOutput(label any, data any) *Printer_StreamOutput_Call {
+	return &Printer_StreamOutput_Call{Call: _e.mock.On("StreamOutput", label, data)}
+}
+
+func (_c *Printer_StreamOutput_Call) Run(run func(label string, data string)) *Printer_StreamOutput_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Printer_StreamOutput_Call) Return() *Printer_StreamOutput_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Printer_StreamOutput_Call) RunAndReturn(run func(label string, data string)) *Printer_StreamOutput_Call {
+	_c.Run(run)
+	return _c
+}
+
 // ToolCall provides a mock function for the type Printer
 func (_mock *Printer) ToolCall(typeIcon string, message string, params ...any) {
 	var _ca []any

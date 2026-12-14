@@ -69,6 +69,10 @@ func (p *testPrinter) PrintRaw(msg string) {
 	p.output.WriteString(msg)
 }
 
+func (p *testPrinter) StreamOutput(label string, data string) {
+	// Not needed for these tests
+}
+
 func TestOutputDiff_BasicFunctionality(t *testing.T) {
 	t.Parallel()
 

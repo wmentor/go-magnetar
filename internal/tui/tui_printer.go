@@ -31,6 +31,12 @@ type rawOutputMsg struct {
 	data string
 }
 
+// streamOutputMsg is sent for real-time streaming output (e.g., exec tool).
+type streamOutputMsg struct {
+	label string
+	data  string
+}
+
 // askRequestMsg is sent when user input is needed.
 type askRequestMsg struct {
 	question string
@@ -49,6 +55,7 @@ const (
 	bufToolCall
 	bufDebug
 	bufPrintRaw
+	bufStreamOutput
 )
 
 // bufferedMessage holds a message that was produced before the tea.Program was available.
@@ -57,6 +64,7 @@ type bufferedMessage struct {
 	message string
 	params  []any
 	data    string // raw output data, used only for bufPrintRaw (no formatting)
+	label   string // label for stream output
 }
 
 // tuiPrinter implements printer.Printer for TUI mode.
@@ -161,6 +169,19 @@ func (p *tuiPrinter) PrintRaw(data string) {
 	prog.Send(rawOutputMsg{data: data})
 }
 
+func (p *tuiPrinter) StreamOutput(label string, data string) {
+	p.mu.Lock()
+	prog := p.program
+	if prog == nil {
+		p.appendBuffer(bufferedMessage{msgType: bufStreamOutput, label: label, data: data})
+		p.mu.Unlock()
+		return
+	}
+	p.mu.Unlock()
+
+	prog.Send(streamOutputMsg{label: label, data: data})
+}
+
 func (p *tuiPrinter) Ask(question string) string {
 	p.mu.Lock()
 	prog := p.program
@@ -236,6 +257,8 @@ func (p *tuiPrinter) drainBuffer() []tea.Msg {
 			msgs = append(msgs, infoMsg{message: msg.message, params: msg.params})
 		case bufPrintRaw:
 			msgs = append(msgs, rawOutputMsg{data: msg.data})
+		case bufStreamOutput:
+			msgs = append(msgs, streamOutputMsg{label: msg.label, data: msg.data})
 		}
 	}
 
