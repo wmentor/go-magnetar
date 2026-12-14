@@ -47,7 +47,6 @@ guard:
     "yq *": "ro"
     "awk *": "ro"
     "sleep *": "ro"
-    "which *": "ro"
 
     # Safe rw mode command
     "go *": "rw"
