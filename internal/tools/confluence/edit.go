@@ -1,13 +1,13 @@
 package confluence
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
@@ -138,7 +138,7 @@ func (t *EditTool) EditPage(ctx context.Context, params *EditPageParams) (any, e
 
 	apiURL := fmt.Sprintf("%s/rest/api/content/%s", t.cfg.String("confluence.base_url"), params.PageID)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, apiURL, strings.NewReader(string(bodyBytes)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, apiURL, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("confluence_page_edit: failed to create request: %w", err)
 	}
