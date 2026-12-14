@@ -34,7 +34,7 @@ func (a *Archive) List(filename string) ([]archive.FileInfo, error) {
 	}
 	defer func() { _ = closeFn() }()
 
-	var files []archive.FileInfo
+	files := make([]archive.FileInfo, 0)
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {

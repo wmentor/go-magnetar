@@ -94,6 +94,25 @@ func TestArchive_ListAndReadFile(t *testing.T) {
 	}
 }
 
+func TestArchive_EmptyList(t *testing.T) {
+	t.Parallel()
+
+	archivePath := filepath.Join(t.TempDir(), "empty.tar")
+	createTestTar(t, archivePath, nil, false)
+
+	a := &Archive{}
+	files, err := a.List(archivePath)
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if files == nil {
+		t.Fatal("List() returned nil slice, want non-nil empty slice")
+	}
+	if len(files) != 0 {
+		t.Fatalf("List() returned %d files, want 0", len(files))
+	}
+}
+
 func TestArchive_NonExistentFile(t *testing.T) {
 	t.Parallel()
 
