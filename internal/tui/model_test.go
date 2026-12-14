@@ -742,3 +742,144 @@ func TestStreamingBlockMerging_Integration(t *testing.T) {
 		t.Errorf("second text = %q, want %q", text2.text, "answer2")
 	}
 }
+
+// TestStreamContentDoesNotAppendToStaleBlock verifies that streamed chunks
+// arriving after tool output / subagent activity never mutate an older answer
+// block that is no longer the active response segment (agent -> subagent case).
+func TestStreamContentDoesNotAppendToStaleBlock(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		middle []tea.Msg
+	}{
+		{
+			name: "tool call block between chunks",
+			middle: []tea.Msg{
+				toolCallMsg{message: "agent", params: []any{"agent", "explorer"}},
+			},
+		},
+		{
+			name: "raw output (subagent prompt) between chunks",
+			middle: []tea.Msg{
+				rawOutputMsg{data: "subagent prompt"},
+			},
+		},
+		{
+			name: "notice (info) between chunks",
+			middle: []tea.Msg{
+				infoMsg{message: "run subagent explorer"},
+			},
+		},
+		{
+			name: "stream output block between chunks",
+			middle: []tea.Msg{
+				streamOutputMsg{label: "exec", data: "line1"},
+			},
+		},
+		{
+			name: "complete then new chunk (nested agent completion)",
+			middle: []tea.Msg{
+				streamCompleteMsg{},
+			},
+		},
+		{
+			name: "tool call notification finalizes stale block",
+			middle: []tea.Msg{
+				streamToolCallMsg{},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			m := &model{
+				blocks:   []block{},
+				rendered: []string{},
+				width:    80,
+			}
+
+			// Old answer block still marked as streaming.
+			updated, _ := m.Update(streamContentMsg{content: "old answer"})
+			m = updated.(*model)
+
+			for _, msg := range tt.middle {
+				updated, _ := m.Update(msg)
+				m = updated.(*model)
+			}
+
+			// New chunk (e.g. from subagent or next iteration).
+			updated, _ = m.Update(streamContentMsg{content: "new answer"})
+			m = updated.(*model)
+
+			// The old block must remain untouched.
+			old, ok := m.blocks[0].(*streamingTextBlock)
+			if !ok {
+				t.Fatal("expected first block to be streamingTextBlock")
+			}
+			if old.text != "old answer" {
+				t.Errorf("old block text = %q, want %q (stale block was mutated)", old.text, "old answer")
+			}
+			if old.streaming {
+				t.Error("old block should be finalized")
+			}
+
+			// The new chunk must land in a fresh streaming block at the end.
+			last, ok := m.blocks[len(m.blocks)-1].(*streamingTextBlock)
+			if !ok {
+				t.Fatalf("expected last block to be streamingTextBlock, got %T", m.blocks[len(m.blocks)-1])
+			}
+			if last == old {
+				t.Fatal("new chunk was appended to the stale block")
+			}
+			if last.text != "new answer" {
+				t.Errorf("new block text = %q, want %q", last.text, "new answer")
+			}
+			if !last.streaming {
+				t.Error("new block should be streaming")
+			}
+		})
+	}
+}
+
+// TestStreamReasoningDoesNotAppendToStaleBlock verifies the same protection
+// for reasoning blocks.
+func TestStreamReasoningDoesNotAppendToStaleBlock(t *testing.T) {
+	t.Parallel()
+
+	m := &model{
+		blocks:   []block{},
+		rendered: []string{},
+		width:    80,
+	}
+
+	updated, _ := m.Update(streamReasoningMsg{content: "old thinking"})
+	m = updated.(*model)
+
+	updated, _ = m.Update(toolCallMsg{message: "exec"})
+	m = updated.(*model)
+
+	updated, _ = m.Update(streamReasoningMsg{content: "new thinking"})
+	m = updated.(*model)
+
+	old, ok := m.blocks[0].(*streamingReasoningBlock)
+	if !ok {
+		t.Fatal("expected first block to be streamingReasoningBlock")
+	}
+	if old.text != "old thinking" {
+		t.Errorf("old reasoning text = %q, want %q", old.text, "old thinking")
+	}
+	if old.streaming {
+		t.Error("old reasoning block should be finalized")
+	}
+
+	last, ok := m.blocks[len(m.blocks)-1].(*streamingReasoningBlock)
+	if !ok {
+		t.Fatalf("expected last block to be streamingReasoningBlock, got %T", m.blocks[len(m.blocks)-1])
+	}
+	if last == old || last.text != "new thinking" {
+		t.Errorf("new reasoning chunk landed in wrong block: %q", last.text)
+	}
+}
