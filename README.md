@@ -200,7 +200,7 @@ Beyond answering questions, the agent has access to tools it can call automatica
 ### Shell & Execution
 | Tool | Description |
 |---|---|
-| `exec` | Run shell commands (with a built-in safety guard) |
+| `exec` | Run shell commands (with a built-in safety guard); output streams in real-time to the terminal |
 | `ssh` | Execute commands on a remote server via SSH (when enabled) |
 
 ### Integrations

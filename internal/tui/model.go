@@ -509,6 +509,44 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshViewport()
 		}
 
+	case streamOutputMsg:
+		// Handle streaming output - update existing block or create new one
+		if msg.data == "" {
+			return m, tea.Batch(cmds...)
+		}
+
+		// Split data into lines
+		newLines := strings.Split(msg.data, "\n")
+
+		// Check if last block is a streamOutputBlock with same label
+		if len(m.blocks) > 0 {
+			if last, ok := m.blocks[len(m.blocks)-1].(*streamOutputBlock); ok && last.label == msg.label {
+				last.lines = append(last.lines, newLines...)
+				// Keep only last maxLines
+				if len(last.lines) > last.maxLines {
+					last.lines = last.lines[len(last.lines)-last.maxLines:]
+				}
+				// Mark for re-render
+				if len(m.rendered) == len(m.blocks) {
+					m.rendered[len(m.blocks)-1] = ""
+				}
+				m.refreshViewport()
+				return m, tea.Batch(cmds...)
+			}
+		}
+
+		// Create new block
+		block := &streamOutputBlock{
+			label:    msg.label,
+			lines:    newLines,
+			maxLines: 10,
+		}
+		if len(block.lines) > block.maxLines {
+			block.lines = block.lines[len(block.lines)-block.maxLines:]
+		}
+		m.appendBlock(block)
+		m.viewport.GotoBottom()
+
 	case infoMsg:
 		m.appendBlock(noticeBlock{text: formatInfoMessage(msg.message, msg.params)})
 

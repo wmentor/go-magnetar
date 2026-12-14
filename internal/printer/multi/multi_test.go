@@ -35,11 +35,12 @@ func (m *mockPrinter) Print(icon string, message string, params ...any) {
 	m.record("Print")
 	m.printCalls = append(m.printCalls, printCall{icon: icon, message: message, params: params})
 }
-func (m *mockPrinter) PrintRaw(string)    { m.record("PrintRaw") }
-func (m *mockPrinter) Ask(string) string  { m.record("Ask"); return "mock-answer" }
-func (m *mockPrinter) ToolEmptyLine()     { m.record("ToolEmptyLine") }
-func (m *mockPrinter) EmptyLine()         { m.record("EmptyLine") }
-func (m *mockPrinter) SetActivity(string) { m.record("SetActivity") }
+func (m *mockPrinter) PrintRaw(string)             { m.record("PrintRaw") }
+func (m *mockPrinter) StreamOutput(string, string) { m.record("StreamOutput") }
+func (m *mockPrinter) Ask(string) string           { m.record("Ask"); return "mock-answer" }
+func (m *mockPrinter) ToolEmptyLine()              { m.record("ToolEmptyLine") }
+func (m *mockPrinter) EmptyLine()                  { m.record("EmptyLine") }
+func (m *mockPrinter) SetActivity(string)          { m.record("SetActivity") }
 
 // assertCalls verifies that each expected call appears in the mock's recorded calls.
 func assertCalls(t *testing.T, m *mockPrinter, expected []string) {

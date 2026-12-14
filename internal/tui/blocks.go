@@ -337,6 +337,80 @@ func formatInfoMessage(message string, params []any) string {
 // tabWidth is the number of spaces used to represent a tab character.
 const tabWidth = 4
 
+// streamOutputBlock renders real-time streaming output in a compact frame.
+// It displays up to maxLines lines of output, with a labeled border.
+type streamOutputBlock struct {
+	label    string
+	lines    []string
+	maxLines int
+}
+
+func (b *streamOutputBlock) render(width int, _ *glamour.TermRenderer) string {
+	if width <= 4 {
+		// Too narrow to render a frame
+		return strings.Join(b.lines, "\n")
+	}
+
+	innerWidth := width - 4 // Account for "│ " and " │" borders
+
+	// Truncate label to 48 characters max
+	label := b.label
+	if len(label) > 48 {
+		label = label[:45] + "..." // 45 chars + "..." = 48 total
+	}
+
+	// Build header line
+	header := label
+	if lipgloss.Width(header) > innerWidth-2 {
+		// Truncate label if too long for the viewport
+		header = truncate(header, innerWidth-2)
+	}
+
+	var sb strings.Builder
+
+	// Top border with label
+	topBorder := "┌─ " + header + " "
+	remaining := innerWidth + 3 - lipgloss.Width(topBorder)
+	if remaining > 0 {
+		topBorder += strings.Repeat("─", remaining)
+	}
+	topBorder += "┐"
+	sb.WriteString(styMuted.Render(topBorder))
+	sb.WriteString("\n")
+
+	// Content lines
+	displayLines := b.lines
+	if len(displayLines) > b.maxLines {
+		displayLines = displayLines[len(displayLines)-b.maxLines:]
+	}
+
+	for _, line := range displayLines {
+		// Replace tabs with spaces for accurate width calculation
+		// Tabs expand to multiple spaces in terminal but count as 1 character
+		line = expandTabs(line)
+
+		// Truncate line if too long
+		if lipgloss.Width(line) > innerWidth {
+			line = truncate(line, innerWidth)
+		}
+		sb.WriteString(styMuted.Render("│ "))
+		sb.WriteString(line)
+		// Pad to innerWidth
+		padding := innerWidth - lipgloss.Width(line)
+		if padding > 0 {
+			sb.WriteString(strings.Repeat(" ", padding))
+		}
+		sb.WriteString(styMuted.Render(" │"))
+		sb.WriteString("\n")
+	}
+
+	// Bottom border
+	bottomBorder := "└" + strings.Repeat("─", innerWidth+2) + "┘"
+	sb.WriteString(styMuted.Render(bottomBorder))
+
+	return sb.String()
+}
+
 // expandTabs replaces tab characters with spaces, using tab stops at every tabWidth columns.
 // This ensures consistent visual width for text selection and display.
 // ANSI escape sequences (starting with ESC and ending with a letter) are written to the

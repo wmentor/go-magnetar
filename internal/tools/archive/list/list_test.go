@@ -29,6 +29,7 @@ func (m *mockPrinter) Ask(question string) string                              {
 func (m *mockPrinter) ToolEmptyLine()                                          {}
 func (m *mockPrinter) EmptyLine()                                              {}
 func (m *mockPrinter) SetActivity(name string)                                 {}
+func (m *mockPrinter) StreamOutput(label string, data string)                  {}
 
 func TestTool_Exec(t *testing.T) {
 	t.Parallel()

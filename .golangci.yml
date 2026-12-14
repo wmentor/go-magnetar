@@ -74,7 +74,7 @@ linters:
 #    - wrapcheck
   settings:
     interfacebloat:
-      max: 12
+      max: 13
     nestif:
       min-complexity: 10
     cyclop:

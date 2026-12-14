@@ -42,6 +42,7 @@ type Printer interface {
 	ToolCall(typeIcon string, message string, params ...any)
 	Print(typeIcon string, message string, params ...any)
 	PrintRaw(data string)
+	StreamOutput(label string, data string)
 	Ask(question string) string
 	ToolEmptyLine()
 	EmptyLine()
@@ -225,8 +226,21 @@ func (p *printer) PrintRaw(data string) {
 	}
 }
 
+func (p *printer) StreamOutput(label string, data string) {
+	// For non-TUI printer, just print the data directly
+	if p.verbose.Load() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		fmt.Fprint(p.out, data)
+	}
+}
+
 func PrintRaw(data string) {
 	GetDefault().PrintRaw(data)
+}
+
+func StreamOutput(label string, data string) {
+	GetDefault().StreamOutput(label, data)
 }
 
 // SetActivity sets the current activity name for status display.

@@ -80,6 +80,13 @@ func (m *Multi) PrintRaw(data string) {
 	}
 }
 
+// StreamOutput delegates to all printers.
+func (m *Multi) StreamOutput(label string, data string) {
+	for _, p := range m.printers {
+		p.StreamOutput(label, data)
+	}
+}
+
 // Ask delegates to the first printer only, since only one printer can provide
 // interactive input. After getting the answer, it logs the Q&A pair to all
 // remaining printers via their Print method. Returns an empty string when no
