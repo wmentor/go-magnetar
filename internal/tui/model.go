@@ -445,7 +445,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		// Only process non-empty content
-		if msg.content == "" {
+		if strings.TrimSpace(msg.content) == "" {
 			return m, tea.Batch(cmds...)
 		}
 
@@ -463,7 +463,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.appendBlock(&streamingReasoningBlock{text: msg.content, streaming: true})
 			}
 		}
-		m.refreshViewport()
 		m.refreshViewport()
 
 	case streamToolCallMsg:

@@ -770,7 +770,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 			}
 
 			// Handle reasoning content
-			if delta.ReasoningContent != "" {
+			if strings.TrimSpace(delta.ReasoningContent) != "" {
 				if err := loopCfg.StreamHandler.OnReasoning(ctx, delta.ReasoningContent); err != nil {
 					stream.Close()
 					if ctx.Err() != nil {
