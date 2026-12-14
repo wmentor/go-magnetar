@@ -46,6 +46,8 @@ guard:
     "jq *": "ro"
     "yq *": "ro"
     "awk *": "ro"
+    "sleep *": "ro"
+    "which *": "ro"
 
     # Safe rw mode command
     "go *": "rw"
@@ -56,6 +58,7 @@ guard:
     "touch *": "rw"
     "mkdir *": "rw"
     "sed *": "rw"
+    "mockery *": "rw"
     
     # Dangerous commands - always deny
     "su *": "deny"
@@ -99,4 +102,3 @@ guard:
     "~": "ro"
     "~/.ssh": "deny"
     ".": "rw"
-
