@@ -236,8 +236,10 @@ func Execute() error {
 
 	// Initialize flow storage
 	flowStore := flow.NewStore(currentPrinter, newAgentStoreAdapter(agentStore, state))
-	flowDir := filepath.Join(root.ConfigDir, "flow")
-	if err := flowStore.Load(flowDir, ""); err != nil {
+	if err := flowStore.Load(
+		filepath.Join(root.ConfigDir, "flows"),
+		filepath.Join(workDir, ".go-magnetar", "flows"),
+	); err != nil {
 		return fmt.Errorf("flow: failed to load flows: %w", err)
 	}
 	state.FlowStore = flowStore
