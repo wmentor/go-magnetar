@@ -143,7 +143,13 @@ func (b shellOutputBlock) render(width int, _ *glamour.TermRenderer) string {
 	// Render as plain text, preserving all newlines
 	// Don't use lipgloss Width rendering as it may affect newlines
 	// Replace tabs with spaces for consistent visual width
-	return expandTabs(b.text)
+	text := expandTabs(b.text)
+	// Remove single trailing newline only for multi-line output to avoid
+	// an extra empty line at the bottom of the TUI block.
+	if strings.HasSuffix(text, "\n") && strings.Count(text, "\n") > 1 {
+		text = text[:len(text)-1]
+	}
+	return text
 }
 
 // noticeBlock is a quiet one-line status note.
