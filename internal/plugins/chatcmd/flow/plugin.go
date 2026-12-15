@@ -21,7 +21,6 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 
 	hub.RegisterChatCommand(plugin.ChatCommand{
 		Name:    "flow",
-		Aliases: []string{"fl"},
 		Help:    "List available flows or execute a flow: /flow [name] [input]",
 		Execute: p.execute,
 	})
