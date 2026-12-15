@@ -1,0 +1,561 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"io"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wmentor/go-magnetar/internal/printer"
+)
+
+// mockAgent implements Agent for testing
+type mockAgent struct {
+	askFunc func(ctx context.Context, input string) (string, error)
+}
+
+func (m *mockAgent) Ask(ctx context.Context, input string) (string, error) {
+	if m.askFunc != nil {
+		return m.askFunc(ctx, input)
+	}
+	return "mock response", nil
+}
+
+// mockAgentStore implements AgentStore for testing
+type mockAgentStore struct {
+	agents map[string]*mockAgent
+}
+
+func (m *mockAgentStore) Get(name string) (Agent, error) {
+	if agent, ok := m.agents[name]; ok {
+		return agent, nil
+	}
+	return nil, errors.New("agent not found: " + name)
+}
+
+func TestEngine_NewEngine(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test prompt",
+			},
+		},
+	}
+
+	p := printer.New(io.Discard, false)
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+
+	engine := NewEngine(f, store, p)
+
+	assert.NotNil(t, engine)
+	assert.Equal(t, f, engine.flow)
+	assert.Equal(t, store, engine.agentStore)
+	assert.Equal(t, p, engine.printer)
+	assert.Equal(t, 10, engine.maxTransitions) // default value
+}
+
+func TestEngine_NewEngine_WithMaxTransitions(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name:                  "test-flow",
+		MaxTransitionsPerRule: 5,
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test prompt",
+			},
+		},
+	}
+
+	p := printer.New(io.Discard, false)
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+
+	engine := NewEngine(f, store, p)
+
+	assert.Equal(t, 5, engine.maxTransitions)
+}
+
+func TestEngine_Run_SimpleFlow(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "Process: {{task.description}}",
+			},
+			{
+				TaskType: "test-flow",
+				State:    "done",
+				Agent:    "agent2",
+				Prompt:   "Finalize",
+			},
+		},
+	}
+
+	agent1Called := false
+	agent2Called := false
+
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					agent1Called = true
+					assert.Contains(t, input, "Process: test input")
+					// Change state to done
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "done", "")
+					require.NoError(t, err)
+					return "processed", nil
+				},
+			},
+			"agent2": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					agent2Called = true
+					assert.Equal(t, "Finalize", input)
+					// Change state to completed to terminate the flow
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "completed", "")
+					require.NoError(t, err)
+					return "finalized", nil
+				},
+			},
+		},
+	}
+
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	assert.True(t, agent1Called, "agent1 should have been called")
+	assert.True(t, agent2Called, "agent2 should have been called")
+}
+
+func TestEngine_Run_NoTransition(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					// Change state to something that has no transition
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "unknown-state", "")
+					require.NoError(t, err)
+					return "response", nil
+				},
+			},
+		},
+	}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	// Task should be marked as completed when no transition is found
+	task := engine.tasks["task-1"]
+	assert.Equal(t, "completed", task.State)
+}
+
+func TestEngine_Run_StuckDetection(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name:                  "test-flow",
+		MaxTransitionsPerRule: 2,
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	callCount := 0
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					callCount++
+					// Never change state, causing stuck detection
+					return "response", nil
+				},
+			},
+		},
+	}
+
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stuck task")
+
+	// Should have called agent twice before getting stuck
+	assert.Equal(t, 2, callCount)
+
+	// Task should be marked as stuck
+	task := engine.tasks["task-1"]
+	assert.Equal(t, "stuck", task.State)
+}
+
+func TestEngine_ChangeState(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	// Create a task
+	task := &Task{
+		ID:               "task-1",
+		Type:             "test-flow",
+		State:            "new",
+		Description:      "test",
+		TransitionCounts: make(map[string]int),
+	}
+	engine.tasks["task-1"] = task
+
+	// Change state
+	err := engine.ChangeState("task-1", "processing", "some context")
+	require.NoError(t, err)
+
+	assert.Equal(t, "processing", task.State)
+	assert.Len(t, task.Context, 1)
+	assert.Equal(t, "task_state", task.Context[0].Source)
+	assert.Equal(t, "some context", task.Context[0].Data)
+}
+
+func TestEngine_ChangeState_TaskNotFound(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	err := engine.ChangeState("non-existent", "done", "")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "task not found")
+}
+
+func TestEngine_FindTransition(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "type1",
+				State:    "state1",
+				Agent:    "agent1",
+				Prompt:   "prompt1",
+			},
+			{
+				TaskType: "type2",
+				State:    "state2",
+				Agent:    "agent2",
+				Prompt:   "prompt2",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	tests := []struct {
+		name     string
+		task     *Task
+		expected *Transition
+	}{
+		{
+			name: "match first transition",
+			task: &Task{Type: "type1", State: "state1"},
+			expected: &Transition{
+				TaskType: "type1",
+				State:    "state1",
+				Agent:    "agent1",
+				Prompt:   "prompt1",
+			},
+		},
+		{
+			name: "match second transition",
+			task: &Task{Type: "type2", State: "state2"},
+			expected: &Transition{
+				TaskType: "type2",
+				State:    "state2",
+				Agent:    "agent2",
+				Prompt:   "prompt2",
+			},
+		},
+		{
+			name:     "no match",
+			task:     &Task{Type: "type3", State: "state3"},
+			expected: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			result := engine.findTransition(tt.task)
+			if tt.expected == nil {
+				assert.Nil(t, result)
+			} else {
+				assert.Equal(t, tt.expected, result)
+			}
+		})
+	}
+}
+
+func TestEngine_BuildPrompt(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	tests := []struct {
+		name     string
+		task     *Task
+		template string
+		expected string
+	}{
+		{
+			name: "replace description",
+			task: &Task{
+				Description: "my task",
+				State:       "new",
+				Type:        "test",
+			},
+			template: "Process: {{task.description}}",
+			expected: "Process: my task",
+		},
+		{
+			name: "replace state",
+			task: &Task{
+				Description: "my task",
+				State:       "processing",
+				Type:        "test",
+			},
+			template: "State: {{task.state}}",
+			expected: "State: processing",
+		},
+		{
+			name: "replace type",
+			task: &Task{
+				Description: "my task",
+				State:       "new",
+				Type:        "analysis",
+			},
+			template: "Type: {{task.type}}",
+			expected: "Type: analysis",
+		},
+		{
+			name: "replace multiple placeholders",
+			task: &Task{
+				Description: "my task",
+				State:       "new",
+				Type:        "test",
+			},
+			template: "{{task.type}} - {{task.description}} ({{task.state}})",
+			expected: "test - my task (new)",
+		},
+		{
+			name: "replace context with entries",
+			task: &Task{
+				Description: "my task",
+				State:       "new",
+				Type:        "test",
+				Context: []ContextEntry{
+					{Source: "agent1", Data: "result1"},
+					{Source: "agent2", Data: "result2"},
+				},
+			},
+			template: "Context: {{task.context}}",
+			expected: "Context: Task context:\n\n1. **agent1**: result1\n2. **agent2**: result2\n",
+		},
+		{
+			name: "replace context with no entries",
+			task: &Task{
+				Description: "my task",
+				State:       "new",
+				Type:        "test",
+				Context:     []ContextEntry{},
+			},
+			template: "Context: {{task.context}}",
+			expected: "Context: ",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			result := engine.buildPrompt(tt.task, tt.template)
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
+func TestEngine_CheckTransitionLimit(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name:                  "test-flow",
+		MaxTransitionsPerRule: 3,
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	task := &Task{
+		ID:               "task-1",
+		Type:             "test-flow",
+		State:            "new",
+		TransitionCounts: make(map[string]int),
+	}
+
+	transition := &f.Transitions[0]
+
+	// First two calls should succeed
+	err := engine.checkTransitionLimit(task, transition)
+	require.NoError(t, err)
+	assert.Equal(t, 1, task.TransitionCounts["test-flow:new:agent1"])
+
+	err = engine.checkTransitionLimit(task, transition)
+	require.NoError(t, err)
+	assert.Equal(t, 2, task.TransitionCounts["test-flow:new:agent1"])
+
+	err = engine.checkTransitionLimit(task, transition)
+	require.NoError(t, err)
+	assert.Equal(t, 3, task.TransitionCounts["test-flow:new:agent1"])
+
+	// Fourth call should trigger stuck detection
+	err = engine.checkTransitionLimit(task, transition)
+	assert.ErrorIs(t, err, ErrTaskStuck)
+	assert.Equal(t, "stuck", task.State)
+	assert.Equal(t, 4, task.TransitionCounts["test-flow:new:agent1"])
+}
+
+func TestEngine_CheckTransitionLimit_WithTransitionMax(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name:                  "test-flow",
+		MaxTransitionsPerRule: 10, // Global default
+		Transitions: []Transition{
+			{
+				TaskType:       "test-flow",
+				State:          "new",
+				Agent:          "agent1",
+				Prompt:         "test",
+				MaxTransitions: 2, // Override for this transition
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	task := &Task{
+		ID:               "task-1",
+		Type:             "test-flow",
+		State:            "new",
+		TransitionCounts: make(map[string]int),
+	}
+
+	transition := &f.Transitions[0]
+
+	// First call should succeed
+	err := engine.checkTransitionLimit(task, transition)
+	require.NoError(t, err)
+
+	// Second call should succeed
+	err = engine.checkTransitionLimit(task, transition)
+	require.NoError(t, err)
+
+	// Third call should trigger stuck (transition-specific limit is 2)
+	err = engine.checkTransitionLimit(task, transition)
+	assert.ErrorIs(t, err, ErrTaskStuck)
+}

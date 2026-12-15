@@ -16,6 +16,7 @@ import (
 
 	chat "github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/config"
+	"github.com/wmentor/go-magnetar/internal/flow"
 	"github.com/wmentor/go-magnetar/internal/fork"
 	"github.com/wmentor/go-magnetar/internal/http/processor"
 	"github.com/wmentor/go-magnetar/internal/http/requester"
@@ -232,6 +233,14 @@ func Execute() error {
 		return fmt.Errorf("mcp: failed to load configs: %w", err)
 	}
 	state.MCPStorage = mcpStore
+
+	// Initialize flow storage
+	flowStore := flow.NewStore(currentPrinter, newAgentStoreAdapter(agentStore, state))
+	flowDir := filepath.Join(root.ConfigDir, "flow")
+	if err := flowStore.Load(flowDir, ""); err != nil {
+		return fmt.Errorf("flow: failed to load flows: %w", err)
+	}
+	state.FlowStore = flowStore
 
 	if err := plugin.InitAll(state); err != nil {
 		return err

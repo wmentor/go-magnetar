@@ -1,0 +1,37 @@
+package flow
+
+// Flow represents a flow definition loaded from YAML.
+// The initial task created when executing a flow has its Type set to the flow's Name.
+// Therefore, the first transition should have task_type matching the flow name and state "new".
+type Flow struct {
+	Name                  string       `yaml:"name"`
+	Description           string       `yaml:"description"`
+	Disable               bool         `yaml:"disable"`
+	MaxTransitionsPerRule int          `yaml:"max_transitions_per_rule"`
+	Transitions           []Transition `yaml:"transitions"`
+}
+
+// Transition represents a single transition rule within a flow.
+type Transition struct {
+	TaskType       string `yaml:"task_type"`
+	State          string `yaml:"state"`
+	Agent          string `yaml:"agent"`
+	Prompt         string `yaml:"prompt"`
+	MaxTransitions int    `yaml:"max_transitions"`
+}
+
+// Task represents a running task within a flow execution.
+type Task struct {
+	ID               string
+	Type             string
+	State            string
+	Description      string
+	Context          []ContextEntry
+	TransitionCounts map[string]int // key: "task_type:state:agent"
+}
+
+// ContextEntry represents a single context entry in a task.
+type ContextEntry struct {
+	Source string
+	Data   string
+}

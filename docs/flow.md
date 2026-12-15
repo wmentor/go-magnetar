@@ -1,48 +1,32 @@
 # Flow Table: Declarative Task Orchestration
 
-Status: PROPOSAL
+Status: IMPLEMENTED
 
-## Problem Statement
+## Overview
 
-Current architecture uses `agent_manager` as an orchestrator that passes context through itself on every step:
-
-```
-User → manager → explorer → manager → gocoder → manager → review → user
-```
-
-**Problems:**
-- Manager consumes tokens on context passing between subagents
-- Each subagent receives only what manager decides to pass (information loss)
-- Manager must fit entire context in its window
-- Double work: manager decomposes task, then each subagent does its part
-
-## Solution: Declarative Flow Table
-
-Instead of LLM-based orchestration, use a **state-driven flow** where transitions are defined as a routing table. The engine (not LLM) routes tasks based on `task_type` + `state`.
+The flow system provides **declarative, state-driven task orchestration** as an alternative to LLM-based orchestration (like `agent_manager`). Instead of the LLM deciding what to do next, transitions are predefined in YAML configuration files. The engine (not LLM) routes tasks based on `task_type` + `state`.
 
 ### Key Principles
 
 1. **Task = state + context** — a living object, not a pipeline step
-2. **Agents change state via tools** — not through return values, but through explicit state management
+2. **Agents change state via tools** — through the `task_state` tool, not through return values
 3. **Transitions = rules** — "if task is of this type in this state, route to this agent with this prompt"
-4. **Dynamic decomposition** — tasks can spawn subtasks with their own state
-5. **Parallel execution** — subtasks created by an agent execute in parallel
+4. **Sequential execution** — tasks are processed one at a time in deterministic order
 
 ## Task Model
 
 ```go
 type ContextEntry struct {
-    Source string // "user", "explorer", "gocoder", "reviewer", etc.
+    Source string // "task_state" for tool calls, or agent name for agent responses
     Data   string // message/result from this source
 }
 
 type Task struct {
     ID               string
-    Type             string         // "feature", "subtask", etc.
-    State            string         // "new", "explored", "implemented", etc.
+    Type             string         // set to the flow name for the initial task
+    State            string         // "new", "explored", "implemented", "completed", etc.
     Description      string
-    Context          []ContextEntry // ordered list of context entries
-    ParentID         string         // empty for root tasks
+    Context          []ContextEntry // ordered list of context entries (max 50)
     
     // Transition counter: key = "task_type:state:agent", value = count
     TransitionCounts map[string]int
@@ -53,12 +37,12 @@ type Task struct {
 - Context is an ordered list of entries, not a map
 - Each entry has `source` (who created it) and `data` (message/result)
 - Preserves history of who did what
-- Agents can see context from previous agents
+- Agents can see context from previous agents via `{{task.context}}` placeholder
+- Maximum 50 entries; oldest entries are trimmed when capacity is reached
 
 **Context isolation:**
 - Each task has its own context
-- Subtasks do NOT inherit parent context
-- Context is passed explicitly via `create_task` tool
+- Context is accumulated as agents respond and `task_state` is called
 
 ## Flow Definition (YAML)
 
@@ -67,11 +51,12 @@ name: dev-workflow
 description: "Full development cycle: research → implementation → review"
 disable: false  # set to true to disable this flow
 
-# Global limit of transitions per rule
+# Global limit of transitions per rule (default: 10 if not specified)
 max_transitions_per_rule: 3
 
 transitions:
-  - task_type: "feature"
+  # Initial transition: task_type MUST match the flow name, state MUST be "new"
+  - task_type: "dev-workflow"
     state: "new"
     agent: explorer
     prompt: |
@@ -84,30 +69,18 @@ transitions:
       Use task_state tool to update state.
     max_transitions: 1  # override global limit for this rule
 
-  - task_type: "feature"
+  - task_type: "dev-workflow"
     state: "explored"
-    agent: planner
-    prompt: |
-      Plan implementation based on research:
-      
-      Context history:
-      {{task.context}}
-      
-      If task is large, decompose it into subtasks via create_task tool.
-      Use task_state to update state.
-
-  - task_type: "feature"
-    state: "planned"
     agent: gocoder
     prompt: |
-      Implement task according to plan:
+      Implement task based on research:
       
       Context history:
       {{task.context}}
       
       Use task_state to update state.
 
-  - task_type: "feature"
+  - task_type: "dev-workflow"
     state: "implemented"
     agent: reviewer
     prompt: |
@@ -118,7 +91,7 @@ transitions:
       
       Use task_state to set state to "approved" or "needs_fix".
 
-  - task_type: "feature"
+  - task_type: "dev-workflow"
     state: "needs_fix"
     agent: gocoder
     prompt: |
@@ -130,30 +103,59 @@ transitions:
       Use task_state to update state.
     max_transitions: 5  # more cycles for fixing
 
-  - task_type: "subtask"
-    state: "new"
+  - task_type: "dev-workflow"
+    state: "approved"
     agent: gocoder
     prompt: |
-      Implement subtask:
+      Finalize the implementation:
       
-      Description: {{task.description}}
-      Parent task: {{task.parent_id}}
+      Context history:
+      {{task.context}}
       
-      Use task_state to update state.
+      Use task_state to set state to "done".
+
+  - task_type: "dev-workflow"
+    state: "done"
+    agent: explorer
+    prompt: |
+      Verify the final result:
+      
+      Context history:
+      {{task.context}}
+      
+      Task is complete.
+```
+
+**Important:** The initial task created when executing a flow has its `Type` set to the flow's `name`. Therefore, the first transition **must** have `task_type` matching the flow name and `state: "new"`.
+
+### Prompt Placeholders
+
+The following placeholders are available in transition prompts:
+
+| Placeholder | Description |
+|---|---|
+| `{{task.description}}` | The task's initial description (user input) |
+| `{{task.state}}` | Current task state |
+| `{{task.type}}` | Task type (equals flow name for initial task) |
+| `{{task.context}}` | Formatted context history (numbered list with sources) |
+
+**Context format example:**
+```
+Task context:
+
+1. **explorer**: Found 3 files to change: config.go, config_test.go, main.go
+2. **gocoder**: Implemented YAML parser with validation support
+3. **task_state**: State changed to "implemented"
 ```
 
 ## Flow Loading
 
-Flows are automatically loaded from two locations:
+Flows are loaded from the global configuration directory:
 
 1. **Global flows**: `<config_dir>/flow/*.yml` (typically `~/.go-magnetar/flow/`)
-2. **Project flows**: `.go-magnetar/flow/*.yml` (in current directory)
-
-**Priority:** Project flows override global flows with the same name.
 
 **Loading behavior:**
-- All `.yml` files in both directories are loaded at startup
-- If a flow with the same `name` exists in both locations, the project flow takes precedence
+- All `.yml` files in the directory are loaded at startup
 - Flows with `disable: true` are loaded but not available for execution
 - Invalid flows are logged and skipped (other flows continue to load)
 
@@ -162,187 +164,153 @@ Flows are automatically loaded from two locations:
 ~/.go-magnetar/flow/
   dev-workflow.yml      # global flow
   code-review.yml       # global flow
-
-.go-magnetar/flow/
-  dev-workflow.yml      # project-specific override (takes priority)
-  custom-flow.yml       # project-specific flow
 ```
 
 ## Agent Tools
 
-### 1. `task_state` — change current task state
+### `task_state` — change current task state
+
+The `task_state` tool allows agents to change the task state during flow execution.
+
+**Parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `state` | string | New task state (required) |
+| `context` | string | Optional context data to add to the task history |
+
+**Usage examples:**
 
 ```go
 // Set state with context message
-task_state.set("explored", "Found 3 files to change: config.go, config_test.go, main.go. Using plugin pattern for tool registration.")
+task_state({
+    "state": "explored",
+    "context": "Found 3 files to change: config.go, config_test.go, main.go. Using plugin pattern for tool registration."
+})
 
-task_state.set("planned", "Plan: 1. Add YAML parser in config package\n2. Add validation\n3. Write tests")
+// Set state without context
+task_state({
+    "state": "implemented"
+})
 
-task_state.set("implemented", "Modified config.go to add YAML support, added config_test.go with 5 test cases")
-
-task_state.set("needs_fix", "Issues found: 1. Missing test for edge case\n2. No error handling for invalid YAML")
-
-task_state.set("approved", "All checks passed, implementation is correct")
+// Set state with error context
+task_state({
+    "state": "needs_fix",
+    "context": "Issues found: 1. Missing test for edge case 2. No error handling for invalid YAML"
+})
 ```
 
 **Context accumulation:**
-- Each `task_state.set()` call adds a new `ContextEntry` to the task's context list
-- Source is automatically set to the current agent name
-- Agents can read previous context entries to understand what was done before
-
-### 2. `create_task` — create subtask (will execute in parallel)
-
-```go
-create_task({
-    "type": "subtask",
-    "description": "Implement YAML parser",
-    "initial_context": [
-        {"source": "planner", "data": "Parent task requires YAML parser with validation support"}
-    ]
-})
-
-create_task({
-    "type": "subtask",
-    "description": "Add validation",
-    "initial_context": [
-        {"source": "planner", "data": "Validation should check for required fields and data types"}
-    ]
-})
-```
+- Each `task_state` call with a non-empty `context` adds a new `ContextEntry` to the task's context list
+- The source is automatically set to `"task_state"` for tool-originated entries
+- Agent responses are also added to context with the agent name as source
+- Agents can read previous context entries via `{{task.context}}` in prompts
 
 ## Engine
 
 ### Core Loop
 
 ```go
-func (e *Engine) Run() error {
+func (e *Engine) Run(ctx context.Context, initialInput string) error {
+    // Create initial task with Type = flow.Name, State = "new"
+    initialTask := &Task{
+        ID:          "task-1",
+        Type:        e.flow.Name,
+        State:       "new",
+        Description: initialInput,
+    }
+
     for {
-        // Find active task (not done, not aborted, not stuck)
+        // Check for context cancellation
+        select {
+        case <-ctx.Done():
+            return ctx.Err()
+        default:
+        }
+
+        // Find active task (not aborted/stuck/completed)
         task := e.findActiveTask()
         if task == nil {
-            e.log("All tasks completed")
+            // All tasks done
+            if len(e.stuckTasks) > 0 {
+                return error("flow completed with stuck tasks")
+            }
             return nil
         }
 
         // Find transition by task_type + state
-        transition := e.flow.FindTransition(task.Type, task.State)
+        transition := e.findTransition(task)
         if transition == nil {
-            return fmt.Errorf("no transition for %s:%s", task.Type, task.State)
+            // No transition found → terminal state
+            task.State = "completed"
+            continue
         }
 
-        // Check transition limit
-        if e.isStuck(task, transition) {
-            if err := e.handleStuck(task, transition); err != nil {
-                return err
-            }
-            continue // move to next task
+        // Check transition limit (stuck detection)
+        if err := e.checkTransitionLimit(task, transition); err != nil {
+            // Mark as stuck and continue to next task
+            e.stuckTasks = append(e.stuckTasks, task.ID)
+            continue
         }
 
-        // Launch agent
-        agent := e.getAgent(transition.Agent)
-        if err := agent.Execute(task, transition.Prompt); err != nil {
+        // Launch agent with prompt
+        if err := e.executeTask(ctx, task, transition); err != nil {
             return err
         }
-
-        // If agent created subtasks — execute in parallel
-        if subtasks := e.getSubtasks(task.ID); len(subtasks) > 0 {
-            e.runParallel(subtasks)
-            // Parent can be done while subtasks continue
-        }
     }
 }
 ```
 
-### Parallel Execution
+### Task Execution
 
-```go
-func (e *Engine) runParallel(tasks []*Task) {
-    var wg sync.WaitGroup
-    for _, t := range tasks {
-        wg.Add(1)
-        go func(task *Task) {
-            defer wg.Done()
-            e.processTask(task)
-        }(t)
-    }
-    wg.Wait()
-}
-```
+When executing a task:
+1. The engine retrieves the agent by name from the agent store
+2. The prompt template is rendered with task data (placeholders replaced)
+3. The engine and task ID are injected into the context (for `task_state` tool access)
+4. The agent's `Ask` method is called with the rendered prompt
+5. The agent's response is added to the task's context with the agent name as source
 
-### Stuck Handling
+### Stuck Detection
 
-When a task exceeds transition limit for a rule:
+When a task exceeds the transition limit for a rule:
+- The task state is set to `"stuck"`
+- The task ID is added to the `stuckTasks` list
+- An error is logged via the printer
+- The engine continues to the next active task
+- When all tasks are processed, if any are stuck, the flow returns an error listing stuck tasks
 
-```go
-func (e *Engine) handleStuck(task *Task, transition *Transition) error {
-    question := fmt.Sprintf(
-        "Task %s (%s) exceeded transition limit for rule %s:%s → %s.\n\n"+
-        "Current state: %s\n"+
-        "Transition count: %d\n\n"+
-        "What to do?",
-        task.ID, task.Type, task.Type, task.State, transition.Agent,
-        task.State, task.TransitionCounts[transitionKey(task.Type, task.State, transition.Agent)],
-    )
-
-    options := []string{
-        "retry",        // reset counter and try again
-        "skip",         // mark as done and continue
-        "change_agent", // choose different agent
-        "abort",        // cancel task
-    }
-
-    choice := e.askUser(question, options) // use existing ask mechanism
-
-    switch choice {
-    case "retry":
-        task.TransitionCounts[transitionKey(task.Type, task.State, transition.Agent)] = 0
-        return nil
-    case "skip":
-        task.State = "done"
-        return nil
-    case "change_agent":
-        newAgent := e.askUser("Choose agent:", e.listAgents())
-        transition.Agent = newAgent
-        task.TransitionCounts[transitionKey(task.Type, task.State, newAgent)] = 0
-        return nil
-    case "abort":
-        task.State = "aborted"
-        return nil
-    }
-}
-```
+**No interactive user intervention** — stuck tasks are simply reported.
 
 ## Execution Example
 
 ```
-1. Task "feature-1" in state "new"
-   → transition: feature + new → explorer
-   → explorer researches, calls task_state.set("explored", {...})
-   
-2. Task "feature-1" in state "explored"
-   → transition: feature + explored → planner
-   → planner decomposes:
-     - create_task("subtask-1", "Implement parser")
-     - create_task("subtask-2", "Add validation")
-     - task_state.set("planned", {...})
-   
-3. Task "subtask-1" in state "new" (parallel)
-   → transition: subtask + new → gocoder
-   → gocoder implements, task_state.set("done")
-   
-4. Task "subtask-2" in state "new" (parallel)
-   → transition: subtask + new → gocoder
-   → gocoder implements, task_state.set("done")
-   
-5. Task "feature-1" in state "planned"
-   → transition: feature + planned → gocoder
-   → gocoder aggregates subtask results, task_state.set("implemented")
-   
-6. Task "feature-1" in state "implemented"
-   → transition: feature + implemented → reviewer
-   → reviewer checks, task_state.set("approved")
-   
-7. All tasks in state "done" → completion
+1. User runs: /flow dev-workflow Implement YAML config support
+
+2. Engine creates task-1: type="dev-workflow", state="new"
+   → transition: dev-workflow + new → explorer
+   → explorer researches, calls task_state("explored", "Found files...")
+   → explorer response added to context
+
+3. task-1 in state "explored"
+   → transition: dev-workflow + explored → gocoder
+   → gocoder implements, calls task_state("implemented", "Modified files...")
+   → gocoder response added to context
+
+4. task-1 in state "implemented"
+   → transition: dev-workflow + implemented → reviewer
+   → reviewer checks, calls task_state("approved", "All checks passed")
+
+5. task-1 in state "approved"
+   → transition: dev-workflow + approved → gocoder
+   → gocoder finalizes, calls task_state("done")
+
+6. task-1 in state "done"
+   → transition: dev-workflow + done → explorer
+   → explorer verifies
+
+7. No transition for state "done" (or agent marks it terminal)
+   → task-1 state = "completed"
+   → No active tasks → flow complete
 ```
 
 ## Transition Limits
@@ -350,91 +318,153 @@ func (e *Engine) handleStuck(task *Task, transition *Transition) error {
 **Purpose:** prevent infinite loops like `gocoder → reviewer → gocoder → reviewer → ...`
 
 **Configuration:**
-- Global limit: `max_transitions_per_rule: 3` (in flow YAML)
+- Global limit: `max_transitions_per_rule: 3` (in flow YAML, default: 10)
 - Per-rule override: `max_transitions: 5` (in specific transition)
 
 **Counter key:** `task_type:state:agent`
 
 **Example:**
 ```
-feature-1: implemented → reviewer (count: 1/3) → needs_fix
-feature-1: needs_fix → gocoder (count: 2/3) → implemented
-feature-1: implemented → reviewer (count: 2/3) → needs_fix
-feature-1: needs_fix → gocoder (count: 3/3) → implemented
-feature-1: implemented → reviewer (count: 3/3) → needs_fix
-feature-1: needs_fix → gocoder → EXCEEDED LIMIT (4 > 3) → stuck → ask user
+task-1: implemented → reviewer (count: 1/3) → needs_fix
+task-1: needs_fix → gocoder (count: 1/5) → implemented
+task-1: implemented → reviewer (count: 2/3) → needs_fix
+task-1: needs_fix → gocoder (count: 2/5) → implemented
+task-1: implemented → reviewer (count: 3/3) → needs_fix
+task-1: needs_fix → gocoder (count: 3/5) → implemented
+task-1: implemented → reviewer (count: 4 > 3) → STUCK → logged, skipped
 ```
 
 ## Task Lifecycle
 
-**States:**
-- `new` — just created
-- `explored`, `planned`, `implemented`, etc. — intermediate states (defined by flow)
-- `done` — completed successfully
-- `aborted` — cancelled by user
-- `stuck` — exceeded transition limit, waiting for user decision
+**Terminal states (no further processing):**
+- `completed` — no transition found for current state (natural completion)
+- `aborted` — cancelled
+- `stuck` — exceeded transition limit
+
+**Intermediate states** are defined by the flow (e.g., `new`, `explored`, `planned`, `implemented`, `approved`, `done`).
 
 **Completion:**
-- Engine runs until ALL tasks are in `done`/`aborted`/`stuck` state
-- Parent task can be `done` while subtasks continue processing
-- Subtasks can create their own subtasks (recursion)
+- Engine runs until ALL tasks are in a terminal state
+- If any tasks are stuck, the flow returns an error listing them
+- Context cancellation (e.g., Ctrl+C) stops the engine immediately
 
-## Implementation Plan
+## Chat Command
 
-### Stage 1 — Core (current)
+### `/flow` — list or execute flows
 
-1. **Package `internal/flow/`**
-   - `flow.go` — YAML parser, Flow/Transition structures
-   - `task.go` — Task structure, state management
-   - `engine.go` — execution engine, limit checks, parallelism, ask on stuck
+```bash
+# List all available (enabled) flows
+> /flow
+Available flows:
 
-2. **Agent tools**
-   - `task_state` — change task state and context
-   - `create_task` — create subtasks
+- **dev-workflow**: Full development cycle: research → implementation → review
+- **code-review**: Automated code review process
 
-3. **Command `/flow`**
-   - `/flow` — list all available (enabled) flows in a table
-   - `/flow <flowName> <initialTaskDescription>` — launch flow with initial task
-   
-   **Example:**
-   ```bash
-   > /flow
-   Available flows:
-   ┌───────────────┬──────────────────────────────────────────┬─────────┐
-   │ Name          │ Description                              │ Status  │
-   ├───────────────┼──────────────────────────────────────────┼─────────┤
-   │ dev-workflow  │ Full development cycle                   │ enabled │
-   │ code-review   │ Automated code review process            │ enabled │
-   └───────────────┴──────────────────────────────────────────┴─────────┘
-   
-   > /flow dev-workflow Implement YAML config support
-   Starting flow: dev-workflow
-   Task: Implement YAML config support
-   ...
-   ```
+# Execute a flow with initial input
+> /flow dev-workflow Implement YAML config support
+Starting flow: dev-workflow
+...
+Flow 'dev-workflow' completed successfully
+```
 
-4. **Logging**
-   - Log task transitions, state changes, parallel execution
-   - No UI visualization yet
+**Aliases:** `/fl`
 
-### Stage 2 — Persistence (future)
+**Behavior:**
+- `/flow` (no args) — lists all enabled flows with name and description
+- `/flow <name> <input>` — executes the named flow with the given initial task description
+- If the flow is not found, disabled, or fails, an error message is displayed
 
-- Save flow state to file
-- Restore after crash
-- Pause/resume capability
+## Architecture
+
+### Package Structure
+
+| Package | Responsibility |
+|---|---|
+| `internal/flow/` | Core types, store, engine, validation, context management |
+| `internal/tools/flow/` | `task_state` tool implementation |
+| `internal/plugins/flow/` | Plugin that registers the `task_state` tool |
+| `internal/plugins/chatcmd/flow/` | Plugin that registers the `/flow` chat command |
+| `internal/cmd/flow_adapter.go` | Adapter bridging flow engine with the agent system |
+| `internal/plugin/flow.go` | `FlowStore` interface and `FlowInfo` type |
+
+### Flow Package Files
+
+| File | Responsibility |
+|---|---|
+| `types.go` | `Flow`, `Transition`, `Task`, `ContextEntry` types |
+| `errors.go` | Error definitions (`ErrFlowNotFound`, `ErrTaskStuck`, etc.) |
+| `store.go` | Flow loading from YAML, listing, execution |
+| `engine.go` | Execution engine, transition matching, stuck detection |
+| `validate.go` | Flow validation (required fields, initial transition) |
+| `context.go` | Context injection for `task_state` tool access |
+| `agent_adapter.go` | `AgentAdapter` and `Agent` interfaces |
+
+### Initialization
+
+Flow storage is initialized in `internal/cmd/cmd.go`:
+
+```go
+flowStore := flow.NewStore(currentPrinter, newAgentStoreAdapter(agentStore, state))
+flowDir := filepath.Join(root.ConfigDir, "flow")
+flowStore.Load(flowDir, "")
+state.FlowStore = flowStore
+```
+
+### Agent Adapter
+
+The `agentStoreAdapter` (in `internal/cmd/flow_adapter.go`) bridges the flow engine with the chat agent system:
+- Implements `flow.AgentAdapter` interface
+- Retrieves agent definitions from `chat.Store`
+- Creates new agent instances via `chat.New()`
+- Wraps agents to implement `flow.Agent` interface
+
+### Plugin Interface
+
+The `plugin.FlowStore` interface (in `internal/plugin/flow.go`) provides:
+
+```go
+type FlowStore interface {
+    List() []FlowInfo                    // Returns enabled flows
+    Exec(ctx context.Context, flowName string, input string) error  // Executes a flow
+}
+```
+
+The `FlowStore` is accessible via `plugin.State.FlowStore`.
+
+## Validation
+
+Flow validation (`validate.go`) checks:
+
+1. Flow name is not empty
+2. At least one transition exists
+3. Each transition has non-empty `task_type`, `state`, `agent`, and `prompt`
+4. At least one transition matches the initial state: `task_type = flow.Name` and `state = "new"`
+
+Invalid flows are logged and skipped during loading.
+
+## Error Handling
+
+| Error | Description |
+|---|---|
+| `ErrFlowNotFound` | Flow with the given name does not exist |
+| `ErrFlowDisabled` | The requested flow is disabled |
+| `ErrFlowEmptyName` | Flow definition has no name |
+| `ErrFlowNoTransitions` | Flow has no transitions defined |
+| `ErrTaskStuck` | Task exceeded its transition limit |
+| `ErrNoActiveFlow` | `task_state` called outside a flow execution |
+| `ErrNoInitialTransition` | No transition found for initial state |
 
 ## Comparison: Manager vs Flow Table
 
-| Aspect | Manager (current) | Flow Table (proposed) |
+| Aspect | Manager | Flow Table |
 |---|---|---|
 | Orchestration | LLM decides what to do next | Flow predefined in YAML |
-| Context passing | Through manager (token cost) | Direct (no overhead) |
+| Context passing | Through manager (token cost) | Direct via task context |
 | Tokens on orchestration | High | Zero |
 | Predictability | Unpredictable | Repeatable |
 | Version control | Not possible | YAML in git |
-| Dynamic decomposition | Yes (via LLM) | Yes (via create_task) |
-| Parallel execution | No | Yes (subtasks) |
 | Infinite loop protection | Weak (LLM can loop) | Strong (transition limits) |
+| Execution model | Sequential with LLM routing | Sequential with engine routing |
 
 ## Manager Role
 
@@ -442,4 +472,4 @@ Manager is NOT removed — it remains for **ad-hoc tasks** where flow is unknown
 - "Do something with this code" — manager decides dynamically
 - Non-standard tasks requiring dynamic decomposition
 
-But for 80% of tasks (refactoring, features, fixes) — use declarative flow table.
+But for repeatable workflows (refactoring, features, fixes) — use declarative flow table.

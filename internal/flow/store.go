@@ -1,0 +1,214 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/printer"
+)
+
+var _ plugin.FlowStore = (*Store)(nil)
+
+// Store manages flow definitions loaded from YAML files.
+type Store struct {
+	printer    printer.Printer
+	flows      map[string]*Flow
+	agentStore AgentAdapter
+}
+
+// NewStore creates a new empty Store.
+func NewStore(p printer.Printer, agentStore AgentAdapter) *Store {
+	return &Store{
+		printer:    p,
+		flows:      make(map[string]*Flow),
+		agentStore: agentStore,
+	}
+}
+
+// Load scans the global and project directories for flow YAML files.
+// Project flows override global flows by name.
+// Invalid flows are logged and skipped.
+func (s *Store) Load(globalDir, projectDir string) error {
+	// Load global flows first
+	if err := s.loadDir(globalDir); err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("flow: failed to load global directory %q: %w", globalDir, err)
+		}
+		// Directory doesn't exist - not an error
+	}
+
+	// Load project flows (override global by name)
+	if err := s.loadDir(projectDir); err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("flow: failed to load project directory %q: %w", projectDir, err)
+		}
+		// Directory doesn't exist - not an error
+	}
+
+	return nil
+}
+
+// loadDir scans a single directory for flow YAML files.
+func (s *Store) loadDir(dir string) error {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("path %q is not a directory", dir)
+	}
+
+	// Find all .yml files
+	pattern := filepath.Join(dir, "*.yml")
+	files, err := filepath.Glob(pattern)
+	if err != nil {
+		return fmt.Errorf("failed to glob pattern %q: %w", pattern, err)
+	}
+
+	// Load each file
+	for _, file := range files {
+		if err := s.loadFile(file); err != nil {
+			if s.printer != nil {
+				s.printer.Error("flow: failed to load", "file", file, "err", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+// loadFile parses and validates a single flow YAML file.
+func (s *Store) loadFile(file string) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("read file: %w", err)
+	}
+
+	var f Flow
+	if err := yaml.Unmarshal(data, &f); err != nil {
+		return fmt.Errorf("parse yaml: %w", err)
+	}
+
+	// Validate the flow
+	if err := validateFlow(&f); err != nil {
+		return fmt.Errorf("validate flow: %w", err)
+	}
+
+	// Store the flow (project flows override global flows by name)
+	s.flows[f.Name] = &f
+
+	return nil
+}
+
+// List returns all enabled (non-disabled) flows as FlowInfo.
+func (s *Store) List() []plugin.FlowInfo {
+	var result []plugin.FlowInfo
+
+	// Collect names and sort for deterministic output
+	names := make([]string, 0, len(s.flows))
+	for name := range s.flows {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		f := s.flows[name]
+		if f != nil && !f.Disable {
+			result = append(result, plugin.FlowInfo{
+				Name:        f.Name,
+				Description: f.Description,
+			})
+		}
+	}
+
+	return result
+}
+
+// Exec executes a flow by name with the given input.
+func (s *Store) Exec(ctx context.Context, flowName string, input string) error {
+	f, ok := s.flows[flowName]
+	if !ok {
+		return ErrFlowNotFound
+	}
+
+	if f.Disable {
+		return ErrFlowDisabled
+	}
+
+	engine := NewEngine(f, s.agentStore, s.printer)
+	return engine.Run(ctx, input)
+}
+
+// Get returns a flow by name.
+// Returns ErrFlowNotFound if the flow doesn't exist.
+func (s *Store) Get(flowName string) (*Flow, error) {
+	f, ok := s.flows[flowName]
+	if !ok {
+		return nil, ErrFlowNotFound
+	}
+	return f, nil
+}
+
+// All returns all loaded flows (including disabled ones).
+func (s *Store) All() []*Flow {
+	if len(s.flows) == 0 {
+		return nil
+	}
+
+	// Collect names and sort for deterministic output
+	names := make([]string, 0, len(s.flows))
+	for name := range s.flows {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	result := make([]*Flow, 0, len(s.flows))
+	for _, name := range names {
+		if f := s.flows[name]; f != nil {
+			result = append(result, f)
+		}
+	}
+
+	return result
+}
+
+// Enabled returns only enabled flows.
+func (s *Store) Enabled() []*Flow {
+	var result []*Flow
+
+	// Collect names and sort for deterministic output
+	names := make([]string, 0, len(s.flows))
+	for name := range s.flows {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		f := s.flows[name]
+		if f != nil && !f.Disable {
+			result = append(result, f)
+		}
+	}
+
+	return result
+}
+
+// Names returns sorted list of all flow names.
+func (s *Store) Names() []string {
+	names := make([]string, 0, len(s.flows))
+	for name := range s.flows {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
