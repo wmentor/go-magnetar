@@ -367,8 +367,6 @@ Starting flow: dev-workflow
 Flow 'dev-workflow' completed successfully
 ```
 
-**Aliases:** `/fl`
-
 **Behavior:**
 - `/flow` (no args) — lists all enabled flows with name and description
 - `/flow <name> <input>` — executes the named flow with the given initial task description
