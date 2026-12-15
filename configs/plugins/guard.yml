@@ -20,7 +20,9 @@ guard:
     "tail *": "ro"
     "grep *": "ro"
     "rg *": "ro"
+    "file *": "ro"
     "find *": "ro"
+    "hexdump *": "ro"
     "wc *": "ro"
     "echo *": "ro"
     "which *": "ro"
@@ -58,6 +60,8 @@ guard:
     "mkdir *": "rw"
     "sed *": "rw"
     "mockery *": "rw"
+    "uniq *": "rw"
+    "xxd *": "rw"
     
     # Dangerous commands - always deny
     "su *": "deny"
