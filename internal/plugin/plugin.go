@@ -102,6 +102,7 @@ type State struct {
 	WebProcStore     WebProcessorStore // Web processor storage.
 	MCPStorage       MCPStorage        // MCP server configuration storage; nil if not initialized.
 	MCPStatus        MCPStatusTracker  // MCP connection status tracker; nil if not initialized.
+	FlowStore        FlowStore         // flow storage and execution; nil if not initialized.
 }
 
 // ConcreteConfig returns the underlying *config.Config if s.Config is of that type.
@@ -138,6 +139,7 @@ func (s *State) Clone() *State {
 		WebProcStore:     s.WebProcStore,
 		MCPStorage:       s.MCPStorage,
 		MCPStatus:        s.MCPStatus,
+		FlowStore:        s.FlowStore,
 	}
 }
 

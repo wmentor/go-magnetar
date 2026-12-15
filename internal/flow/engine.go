@@ -1,0 +1,235 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/wmentor/go-magnetar/internal/printer"
+)
+
+const (
+	defaultMaxTransitions = 10
+	maxContextEntries     = 50
+)
+
+// Engine executes a flow by managing tasks and transitions.
+type Engine struct {
+	flow           *Flow
+	tasks          map[string]*Task
+	agentStore     AgentAdapter
+	printer        printer.Printer
+	maxTransitions int
+	stuckTasks     []string
+}
+
+// NewEngine creates a new flow engine.
+func NewEngine(flow *Flow, agentStore AgentAdapter, p printer.Printer) *Engine {
+	maxTrans := flow.MaxTransitionsPerRule
+	if maxTrans == 0 {
+		maxTrans = defaultMaxTransitions
+	}
+
+	return &Engine{
+		flow:           flow,
+		tasks:          make(map[string]*Task),
+		agentStore:     agentStore,
+		printer:        p,
+		maxTransitions: maxTrans,
+	}
+}
+
+// Run executes the flow starting with an initial task.
+func (e *Engine) Run(ctx context.Context, initialInput string) error {
+	// Create initial task
+	initialTask := &Task{
+		ID:               "task-1",
+		Type:             e.flow.Name, // Use flow name as initial task type
+		State:            "new",
+		Description:      initialInput,
+		Context:          []ContextEntry{},
+		TransitionCounts: make(map[string]int),
+	}
+
+	e.tasks[initialTask.ID] = initialTask
+
+	// Execution loop
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+
+		// Find active task (not done/aborted/stuck)
+		activeTask := e.findActiveTask()
+		if activeTask == nil {
+			// No active tasks, flow complete
+			if len(e.stuckTasks) > 0 {
+				return fmt.Errorf("flow completed with %d stuck task(s): %s", len(e.stuckTasks), strings.Join(e.stuckTasks, ", "))
+			}
+			return nil
+		}
+
+		// Find transition for task
+		transition := e.findTransition(activeTask)
+		if transition == nil {
+			// No transition found, mark task as completed (terminal state)
+			activeTask.State = "completed"
+			continue
+		}
+
+		// Check transition limit (stuck detection)
+		if err := e.checkTransitionLimit(activeTask, transition); err != nil {
+			if errors.Is(err, ErrTaskStuck) {
+				e.stuckTasks = append(e.stuckTasks, activeTask.ID)
+				e.printer.Error("task stuck in transition loop", "task_id", activeTask.ID, "type", activeTask.Type, "state", activeTask.State)
+				continue
+			}
+			return err
+		}
+
+		// Execute task
+		if err := e.executeTask(ctx, activeTask, transition); err != nil {
+			return fmt.Errorf("execute task %s: %w", activeTask.ID, err)
+		}
+	}
+}
+
+// ChangeState is called by task_state tool to update task state.
+func (e *Engine) ChangeState(taskID, newState string, contextData string) error {
+	task, ok := e.tasks[taskID]
+	if !ok {
+		return fmt.Errorf("task not found: %s", taskID)
+	}
+
+	task.State = newState
+
+	// Add context data if provided
+	if contextData != "" {
+		// Trim old entries if context is at capacity
+		if len(task.Context) >= maxContextEntries {
+			task.Context = task.Context[len(task.Context)-maxContextEntries+1:]
+		}
+		task.Context = append(task.Context, ContextEntry{
+			Source: "task_state",
+			Data:   contextData,
+		})
+	}
+
+	return nil
+}
+
+// findActiveTask finds a task that is not aborted, stuck, or completed.
+// Note: "done" is not a terminal state - it can have transitions.
+// A task only becomes truly terminal when no transition is found for its current state.
+func (e *Engine) findActiveTask() *Task {
+	// Collect and sort task IDs for deterministic ordering
+	ids := make([]string, 0, len(e.tasks))
+	for id := range e.tasks {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	for _, id := range ids {
+		task := e.tasks[id]
+		if task.State != "aborted" && task.State != "stuck" && task.State != "completed" {
+			return task
+		}
+	}
+	return nil
+}
+
+// findTransition finds a matching transition for a task based on task_type and state.
+func (e *Engine) findTransition(task *Task) *Transition {
+	for i := range e.flow.Transitions {
+		t := &e.flow.Transitions[i]
+		if t.TaskType == task.Type && t.State == task.State {
+			return t
+		}
+	}
+	return nil
+}
+
+// checkTransitionLimit checks if a task has exceeded its transition limit.
+func (e *Engine) checkTransitionLimit(task *Task, transition *Transition) error {
+	key := fmt.Sprintf("%s:%s:%s", task.Type, task.State, transition.Agent)
+	task.TransitionCounts[key]++
+
+	limit := transition.MaxTransitions
+	if limit == 0 {
+		limit = e.maxTransitions
+	}
+
+	if task.TransitionCounts[key] > limit {
+		task.State = "stuck"
+		return ErrTaskStuck
+	}
+
+	return nil
+}
+
+// executeTask runs a single task by launching the appropriate agent.
+func (e *Engine) executeTask(ctx context.Context, task *Task, transition *Transition) error {
+	// Get agent from store
+	agent, err := e.agentStore.Get(transition.Agent)
+	if err != nil {
+		return fmt.Errorf("get agent %s: %w", transition.Agent, err)
+	}
+
+	// Build prompt from transition.prompt with placeholders replaced
+	prompt := e.buildPrompt(task, transition.Prompt)
+
+	e.printer.Info("executing task", "task_id", task.ID, "agent", transition.Agent, "state", task.State)
+
+	// Create context with engine and taskID for task_state tool
+	ctx = ContextWithEngine(ctx, e, task.ID)
+
+	// Call agent
+	response, err := agent.Ask(ctx, prompt)
+	if err != nil {
+		return fmt.Errorf("agent ask: %w", err)
+	}
+
+	// Add agent response to task context
+	// Trim old entries if context is at capacity
+	if len(task.Context) >= maxContextEntries {
+		task.Context = task.Context[len(task.Context)-maxContextEntries+1:]
+	}
+	task.Context = append(task.Context, ContextEntry{
+		Source: transition.Agent,
+		Data:   response,
+	})
+
+	return nil
+}
+
+// buildPrompt replaces placeholders in the transition prompt with task data.
+func (e *Engine) buildPrompt(task *Task, template string) string {
+	result := template
+
+	// Replace {{task.description}}
+	result = strings.ReplaceAll(result, "{{task.description}}", task.Description)
+
+	// Replace {{task.state}}
+	result = strings.ReplaceAll(result, "{{task.state}}", task.State)
+
+	// Replace {{task.type}}
+	result = strings.ReplaceAll(result, "{{task.type}}", task.Type)
+
+	// Replace {{task.context}} with formatted context
+	if len(task.Context) > 0 {
+		var sb strings.Builder
+		sb.WriteString("Task context:\n\n")
+		for i, entry := range task.Context {
+			fmt.Fprintf(&sb, "%d. **%s**: %s\n", i+1, entry.Source, entry.Data)
+		}
+		result = strings.ReplaceAll(result, "{{task.context}}", sb.String())
+	} else {
+		result = strings.ReplaceAll(result, "{{task.context}}", "")
+	}
+
+	return result
+}
