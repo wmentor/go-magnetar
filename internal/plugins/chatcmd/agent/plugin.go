@@ -99,7 +99,7 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 
 func (p *Plugin) execAgent(ctx context.Context, agentName string, request string) (*plugin.ChatCommandResponse, error) {
 	// Create subagent
-	sa, err := agent.New(agentName, p.state)
+	sa, err := agent.New(agentName, p.state, nil)
 	if err != nil {
 		return &plugin.ChatCommandResponse{
 			Stdout: fmt.Sprintf("Error creating subagent %q: %v\n", agentName, err),

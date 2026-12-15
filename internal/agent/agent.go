@@ -64,6 +64,13 @@ type MaskServiceAdapter interface {
 	Process(ctx context.Context, input string) string
 }
 
+// AgentOpts contains optional configuration for agent creation.
+type AgentOpts struct {
+	// FromFlow indicates the agent is being created for flow execution.
+	// When true, the task_state tool is automatically added to available tools.
+	FromFlow bool
+}
+
 // AgentConfig holds common configuration for agents.
 type AgentConfig struct {
 	Config      *config.Config
@@ -98,13 +105,21 @@ type Agent struct {
 }
 
 // New creates a new Agent instance.
-func New(agentName string, state *plugin.State) (*Agent, error) {
+func New(agentName string, state *plugin.State, opts *AgentOpts) (*Agent, error) {
 	a, err := state.AgentStore.Get(agentName)
 	if err != nil {
 		return nil, fmt.Errorf("get agent %q error: %w", agentName, err)
 	}
 
-	toolStore, err := state.ToolStore.CloneWith(a.AvailableTools...)
+	// If agent is created for flow execution, ensure task_state tool is available
+	availableTools := a.AvailableTools
+	if opts != nil && opts.FromFlow {
+		if !slices.Contains(availableTools, "task_state") {
+			availableTools = append(availableTools, "task_state")
+		}
+	}
+
+	toolStore, err := state.ToolStore.CloneWith(availableTools...)
 	if err != nil {
 		return nil, errors.Wrap(err, "init tool store")
 	}

@@ -63,7 +63,7 @@ func (t *Tool) Exec(ctx context.Context, params *AgentParams) (any, error) {
 	}
 
 	// Create subagent
-	sa, err := agent.New(t.agentName, t.state)
+	sa, err := agent.New(t.agentName, t.state, nil)
 	if err != nil {
 		t.state.Printer.Error("agent: failed to create subagent", "agent", t.agentName, "err", err)
 		return nil, fmt.Errorf("failed to create subagent %q: %w", t.agentName, err)
