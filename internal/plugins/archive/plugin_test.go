@@ -3,6 +3,7 @@ package archiveplugin
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -100,4 +101,33 @@ func TestPluginToolsExecuteOnZip(t *testing.T) {
 	require.NoError(t, err)
 	readRes := readTool.Execute(context.Background(), []byte(`{"archive_path":"`+filepath.ToSlash(zipPath)+`","file_path":"hello.txt"}`))
 	assert.Contains(t, readRes, "hello archive")
+}
+
+func TestPluginToolsExecuteOnSevenzip(t *testing.T) {
+	t.Parallel()
+
+	state := newTestPluginState(t)
+	p := &Plugin{}
+	require.NoError(t, p.Init(state, nil))
+
+	archivePath := filepath.Join("..", "..", "archive", "sevenzip", "testdata", "sample.7z")
+	tests := []struct {
+		name string
+		args map[string]string
+		want string
+	}{
+		{name: "archive_list", args: map[string]string{"filename": archivePath}, want: "TestFile.txt"},
+		{name: "archive_read", args: map[string]string{"archive_path": archivePath, "file_path": "TestFile.txt"}, want: "Hello, 7zip!"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			tool, err := state.ToolStore.GetTool(tt.name)
+			require.NoError(t, err)
+			args, err := json.Marshal(tt.args)
+			require.NoError(t, err)
+			assert.Contains(t, tool.Execute(context.Background(), args), tt.want)
+		})
+	}
 }

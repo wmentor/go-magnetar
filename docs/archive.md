@@ -110,6 +110,7 @@ The contents of the file as a string.
 
 Currently supported archive formats:
 - **ZIP** (`.zip`, MIME: `application/zip`)
+- **7zip** (`.7z`, MIME: `application/x-7z-compressed`)
 - **TAR** (`.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tbz2`, MIME: `application/x-tar`, `application/gzip`, `application/x-gzip`, `application/x-bzip2`)
 
 ## Features
@@ -135,7 +136,7 @@ The archive system follows the same pattern as the codec system:
    - `FileInfo` struct for file metadata
    - Registry for archive handlers
 
-2. **`internal/archive/zip`** and **`internal/archive/tar`**: Format implementations
+2. **`internal/archive/zip`**, **`internal/archive/sevenzip`**, and **`internal/archive/tar`**: Format implementations
    - Implement the `Archive` interface
    - Register themselves via `init()` functions
 
