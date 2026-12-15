@@ -8,6 +8,8 @@ import (
 )
 
 func TestShellOutputBlockPreservesNewlines(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		input    string
@@ -32,12 +34,83 @@ func TestShellOutputBlockPreservesNewlines(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			t.Parallel()
 			block := shellOutputBlock{text: tt.input}
 			md, _ := glamour.NewTermRenderer(glamour.WithStandardStyle("dark"))
 			result := block.render(80, md)
 
 			if !strings.Contains(result, tt.contains) {
 				t.Errorf("shellOutputBlock.render() = %q, want to contain %q", result, tt.contains)
+			}
+		})
+	}
+}
+
+func TestShellOutputBlockTrailingNewline(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "multiline with trailing newline removes last newline",
+			input: "line1\nline2\n",
+			want:  "line1\nline2",
+		},
+		{
+			name:  "single line with trailing newline keeps as-is",
+			input: "single_line\n",
+			want:  "single_line\n",
+		},
+		{
+			name:  "multiline with double trailing newline removes only one",
+			input: "line1\nline2\n\n",
+			want:  "line1\nline2\n",
+		},
+		{
+			name:  "single line without trailing newline keeps as-is",
+			input: "single_line",
+			want:  "single_line",
+		},
+		{
+			name:  "empty string",
+			input: "",
+			want:  "",
+		},
+		{
+			name:  "only newline",
+			input: "\n",
+			want:  "\n",
+		},
+		{
+			name:  "two newlines",
+			input: "\n\n",
+			want:  "\n",
+		},
+		{
+			name:  "three lines with trailing newline",
+			input: "a\nb\nc\n",
+			want:  "a\nb\nc",
+		},
+		{
+			name:  "multiline with tabs and trailing newline",
+			input: "col1\tcol2\nval1\tval2\n",
+			want:  "col1    col2\nval1    val2",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			t.Parallel()
+			block := shellOutputBlock{text: tt.input}
+			got := block.render(80, nil)
+
+			if got != tt.want {
+				t.Errorf("shellOutputBlock.render() = %q, want %q", got, tt.want)
 			}
 		})
 	}
