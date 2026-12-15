@@ -517,6 +517,226 @@ func TestEngine_CheckTransitionLimit(t *testing.T) {
 	assert.Equal(t, 4, task.TransitionCounts["test-flow:new:agent1"])
 }
 
+func TestEngine_CreateTask(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	// Create first task
+	taskID1, err := engine.CreateTask("type-a", "First task", "new")
+	require.NoError(t, err)
+	assert.NotEmpty(t, taskID1)
+
+	// Verify task exists in engine's task map
+	task1, ok := engine.tasks[taskID1]
+	require.True(t, ok)
+	assert.Equal(t, "type-a", task1.Type)
+	assert.Equal(t, "First task", task1.Description)
+	assert.Equal(t, "new", task1.State)
+	assert.NotNil(t, task1.Context)
+	assert.NotNil(t, task1.TransitionCounts)
+
+	// Create second task
+	taskID2, err := engine.CreateTask("type-b", "Second task", "custom")
+	require.NoError(t, err)
+	assert.NotEmpty(t, taskID2)
+	assert.NotEqual(t, taskID1, taskID2)
+
+	// Verify second task
+	task2, ok := engine.tasks[taskID2]
+	require.True(t, ok)
+	assert.Equal(t, "type-b", task2.Type)
+	assert.Equal(t, "Second task", task2.Description)
+	assert.Equal(t, "custom", task2.State)
+}
+
+func TestEngine_CreateTask_EmptyState_DefaultsToNew(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	taskID, err := engine.CreateTask("type-a", "Task with empty state", "")
+	require.NoError(t, err)
+
+	task := engine.tasks[taskID]
+	require.NotNil(t, task)
+	assert.Equal(t, "new", task.State)
+}
+
+func TestEngine_CreateTask_Validation(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	tests := []struct {
+		name        string
+		taskType    string
+		description string
+		state       string
+		wantErr     string
+	}{
+		{
+			name:        "empty task type",
+			taskType:    "",
+			description: "some description",
+			state:       "new",
+			wantErr:     "task_type is required",
+		},
+		{
+			name:        "empty description",
+			taskType:    "some-type",
+			description: "",
+			state:       "new",
+			wantErr:     "description is required",
+		},
+		{
+			name:        "both empty",
+			taskType:    "",
+			description: "",
+			state:       "new",
+			wantErr:     "task_type is required",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			_, err := engine.CreateTask(tt.taskType, tt.description, tt.state)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestEngine_CreateTask_UniqueIDs(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	ids := make(map[string]bool)
+	for range 10 {
+		taskID, err := engine.CreateTask("type", "desc", "new")
+		require.NoError(t, err)
+		assert.False(t, ids[taskID], "duplicate task ID: %s", taskID)
+		ids[taskID] = true
+	}
+
+	assert.Len(t, ids, 10)
+}
+
+func TestEngine_CreateTask_IDsDontConflictWithRunTask(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	createdTaskID := ""
+
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					// Create a new task from within the flow
+					engine := EngineFromContext(ctx)
+					taskID, err := engine.CreateTask("new-type", "dynamic task", "new")
+					if err != nil {
+						return "", err
+					}
+					createdTaskID = taskID
+
+					// Complete the initial task
+					initialTaskID := TaskIDFromContext(ctx)
+					err = engine.ChangeState(initialTaskID, "completed", "")
+					if err != nil {
+						return "", err
+					}
+
+					return "done", nil
+				},
+			},
+		},
+	}
+
+	p := printer.New(io.Discard, false)
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	// Verify the created task has a different ID than the initial task
+	assert.NotEqual(t, "task-1", createdTaskID)
+	assert.Equal(t, "task-2", createdTaskID)
+
+	// Verify both tasks exist
+	assert.NotNil(t, engine.tasks["task-1"])
+	assert.NotNil(t, engine.tasks["task-2"])
+}
+
 func TestEngine_CheckTransitionLimit_WithTransitionMax(t *testing.T) {
 	t.Parallel()
 

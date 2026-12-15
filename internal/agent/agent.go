@@ -111,12 +111,20 @@ func New(agentName string, state *plugin.State, opts *AgentOpts) (*Agent, error)
 		return nil, fmt.Errorf("get agent %q error: %w", agentName, err)
 	}
 
-	// If agent is created for flow execution, ensure task_state tool is available
+	// If agent is created for flow execution, ensure task_state and task_create tools are available.
+	// Otherwise, remove them — these tools must only exist in flow context.
 	availableTools := a.AvailableTools
 	if opts != nil && opts.FromFlow {
 		if !slices.Contains(availableTools, "task_state") {
 			availableTools = append(availableTools, "task_state")
 		}
+		if !slices.Contains(availableTools, "task_create") {
+			availableTools = append(availableTools, "task_create")
+		}
+	} else {
+		availableTools = slices.DeleteFunc(availableTools, func(name string) bool {
+			return name == "task_state" || name == "task_create"
+		})
 	}
 
 	toolStore, err := state.ToolStore.CloneWith(availableTools...)

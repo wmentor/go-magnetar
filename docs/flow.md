@@ -206,6 +206,54 @@ task_state({
 - Agent responses are also added to context with the agent name as source
 - Agents can read previous context entries via `{{task.context}}` in prompts
 
+### `task_create` — create a new task dynamically
+
+The `task_create` tool allows agents to create new tasks within the flow during execution. This enables dynamic task generation based on runtime conditions.
+
+**Parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `task_type` | string | Type of the task (must match a `task_type` in flow transitions) (required) |
+| `description` | string | Task description explaining what needs to be done (required) |
+| `state` | string | Initial state of the task (defaults to `"new"` if empty) |
+
+**Usage examples:**
+
+```go
+// Create a task with default state "new"
+task_create({
+    "task_type": "code_review",
+    "description": "Review the authentication module for security issues"
+})
+
+// Create a task with custom initial state
+task_create({
+    "task_type": "testing",
+    "description": "Write unit tests for the new API endpoints",
+    "state": "pending"
+})
+
+// Create a sub-task from within an agent
+task_create({
+    "task_type": "documentation",
+    "description": "Update API documentation to reflect the new endpoints"
+})
+```
+
+**Behavior:**
+- The new task is added to the engine's task map and will be picked up by the main execution loop
+- Task IDs are automatically generated and guaranteed to be unique (e.g., `task-2`, `task-3`, etc.)
+- The task must have a matching transition in the flow definition (based on `task_type` and `state`)
+- Created tasks are processed in deterministic order (sorted by task ID)
+- If no transition matches the task's type and state, the task is marked as `completed` (terminal state)
+
+**Use cases:**
+- Dynamic task generation based on analysis results
+- Creating sub-tasks for complex workflows
+- Parallel task creation for independent work items
+- Conditional task creation based on runtime conditions
+
 ## Engine
 
 ### Core Loop
