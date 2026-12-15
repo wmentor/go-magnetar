@@ -257,7 +257,7 @@ func Execute() error {
 		return nil
 	}
 
-	agent, err := chat.New(root.Agent, state)
+	agent, err := chat.New(root.Agent, state, nil)
 	if err != nil {
 		return err
 	}

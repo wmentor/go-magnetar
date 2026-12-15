@@ -31,7 +31,7 @@ func (a *agentStoreAdapter) Get(agentName string) (flow.Agent, error) {
 	}
 
 	// Create a new agent instance using the agent package
-	agent, err := chat.New(agentName, a.state)
+	agent, err := chat.New(agentName, a.state, &chat.AgentOpts{FromFlow: true})
 	if err != nil {
 		return nil, err
 	}
