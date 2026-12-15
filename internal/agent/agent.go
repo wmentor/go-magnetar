@@ -24,7 +24,7 @@ import (
 
 const (
 	NoProgressCountMax  = 4
-	MaxAskLoopIteration = 75
+	MaxAskLoopIteration = 100
 
 	// CharsPerToken is a rough approximation used for context-window budget estimation.
 	// OpenAI models average ~4 UTF-8 characters per token.
