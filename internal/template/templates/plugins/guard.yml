@@ -51,6 +51,8 @@ guard:
     "sleep *": "ro"
 
     # Safe rw mode command
+    "command -v *": "rw"
+    "command -V *": "rw"
     "go *": "rw"
     "make": "rw"
     "make *": "rw"
