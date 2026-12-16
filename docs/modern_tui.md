@@ -31,7 +31,7 @@ go-magnetar features a modern TUI interface providing a rich terminal experience
 - **Tab completion** - Complete commands and file paths
 
 ### Visual Feedback
-- **Spinner animation** - Shows when agent is processing
+- **Spinner animation** - Shows when agent is processing; displays the name of the currently running agent (e.g., during `/flow` execution) next to the spinner
 - **Elapsed time display** - Shows how long each request took
 - **Tool call receipts** - Concise summary of completed tool operations
 - **Error highlighting** - Clear visual indication of errors
