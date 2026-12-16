@@ -30,6 +30,7 @@ guard:
     "date": "ro"
     "golangci-lint *": "ro"
     "govulncheck *": "ro"
+    "gosec *": "ro"
     "cd *": "ro"
     "uuidgen *": "ro"
     "cut *": "ro"
