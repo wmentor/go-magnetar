@@ -3,6 +3,7 @@ package sevenzip
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/pkg/errors"
@@ -130,6 +131,54 @@ func TestArchiveReadFile(t *testing.T) {
 			}
 			if !tt.wantErr && string(data) != tt.want {
 				t.Errorf("ReadFile() = %q, want %q", data, tt.want)
+			}
+		})
+	}
+}
+
+// testdata/limits.7z holds empty.txt (0 bytes), at-limit.txt (maxFileSize bytes of "a"),
+// over-limit.txt (maxFileSize+1 bytes of "b") and zeros-1mb.bin (1MB of zeros). The whole
+// archive is 482 bytes, so the limit has to apply to the decompressed size.
+func TestArchive_ReadFileSizeLimit(t *testing.T) {
+	t.Parallel()
+
+	archivePath := filepath.Join("testdata", "limits.7z")
+
+	tests := []struct {
+		name     string
+		filePath string
+		want     string
+		tooLarge bool
+	}{
+		{name: "empty file", filePath: "empty.txt", want: ""},
+		{name: "exactly the limit", filePath: "at-limit.txt", want: strings.Repeat("a", maxFileSize)},
+		{name: "one byte over the limit", filePath: "over-limit.txt", tooLarge: true},
+		{name: "1MB of zeros", filePath: "zeros-1mb.bin", tooLarge: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := (&Archive{}).ReadFile(archivePath, tt.filePath)
+			if tt.tooLarge {
+				if !errors.Is(err, ErrFileContentExceedsSizeLimit) {
+					t.Fatalf("ReadFile() returned %d bytes, error = %v, want %v", len(data), err, ErrFileContentExceedsSizeLimit)
+				}
+
+				if data != nil {
+					t.Errorf("ReadFile() returned %d bytes with the error, want nil", len(data))
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ReadFile() error = %v", err)
+			}
+
+			if string(data) != tt.want {
+				t.Errorf("ReadFile() returned %d bytes, want %d", len(data), len(tt.want))
 			}
 		})
 	}
