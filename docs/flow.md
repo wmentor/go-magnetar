@@ -267,8 +267,9 @@ When executing a task:
 1. The engine retrieves the agent by name from the agent store
 2. The prompt template is rendered with task data (placeholders replaced)
 3. The engine and task ID are injected into the context (for `task_state` tool access)
-4. The agent's `Ask` method is called with the rendered prompt
-5. The agent's response is added to the task's context with the agent name as source
+4. The running agent's name is shown in the TUI spinner via `printer.SetActivity(transition.Agent)` (cleared with `SetActivity("")` when the step finishes, including on error)
+5. The agent's `Ask` method is called with the rendered prompt
+6. The agent's response is added to the task's context with the agent name as source
 
 ### Stuck Detection
 

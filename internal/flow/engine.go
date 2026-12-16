@@ -187,6 +187,10 @@ func (e *Engine) executeTask(ctx context.Context, task *Task, transition *Transi
 	// Create context with engine and taskID for task_state tool
 	ctx = ContextWithEngine(ctx, e, task.ID)
 
+	// Show the running agent name in the TUI spinner while the agent works
+	e.printer.SetActivity(transition.Agent)
+	defer e.printer.SetActivity("")
+
 	// Call agent
 	response, err := agent.Ask(ctx, prompt)
 	if err != nil {
