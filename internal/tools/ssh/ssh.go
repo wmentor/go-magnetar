@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/user"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/melbahja/goph/v2"
@@ -21,6 +22,60 @@ const (
 	execTimeout       = 1 * time.Minute
 	execOutputMaxSize = 64 * 1024
 )
+
+// fixedSizeWriter is a bounded buffer that tracks whether it's full.
+type fixedSizeWriter struct {
+	data    []byte
+	written int
+	limit   int
+	full    bool
+}
+
+func newFixedSizeWriter(limit int) *fixedSizeWriter {
+	return &fixedSizeWriter{limit: limit, data: make([]byte, limit)}
+}
+
+func (w *fixedSizeWriter) Write(p []byte) (int, error) {
+	remain := w.limit - w.written
+	if len(p) > remain {
+		p = p[:remain]
+		w.full = true
+	}
+
+	n := copy(w.data[w.written:], p)
+	w.written += n
+	return n, nil
+}
+
+func (w *fixedSizeWriter) String() string {
+	return string(w.data[:w.written])
+}
+
+func (w *fixedSizeWriter) Truncated() bool {
+	return w.full
+}
+
+// streamingWriter tees output to both a capture buffer and the printer for real-time display.
+type streamingWriter struct {
+	capture *fixedSizeWriter
+	printer printer.Printer
+	label   string
+	mu      sync.Mutex // Protects concurrent writes from stdout and stderr
+}
+
+func (w *streamingWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	n, err := w.capture.Write(p)
+
+	// Send to printer for real-time display
+	if n > 0 {
+		w.printer.StreamOutput(w.label, string(p[:n]))
+	}
+
+	return n, err
+}
 
 type Tool struct {
 	cfg       *config.Config
@@ -135,23 +190,37 @@ func (t *Tool) Exec(ctx context.Context, params *SSHParams) (any, error) {
 		return nil, fmt.Errorf("failed to create SSH command: %w", err)
 	}
 
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.printer.Error("ssh: command execution failed", "command", params.Command, "err", err)
-		return nil, fmt.Errorf("command execution failed: %w", err)
+	// Create streaming writer that tees output to both capture buffer and printer
+	capture := newFixedSizeWriter(execOutputMaxSize)
+	label := fmt.Sprintf("ssh: %s@%s: %s", sshUser, params.Addr, params.Command)
+	writer := &streamingWriter{
+		capture: capture,
+		printer: t.printer,
+		label:   label,
 	}
-	outputStr := string(output)
-	if len(output) > execOutputMaxSize {
+	cmd.Stdout = writer
+	cmd.Stderr = writer
+
+	cmdErr := cmd.Run()
+	if cmdErr != nil {
+		t.printer.Error("ssh: command execution failed", "command", params.Command, "err", cmdErr)
+		if capture.Truncated() {
+			return nil, fmt.Errorf("command execution failed: %w (output truncated to %d bytes)", cmdErr, execOutputMaxSize)
+		}
+		return nil, fmt.Errorf("command execution failed: %w\n%s", cmdErr, capture.String())
+	}
+
+	if capture.Truncated() {
 		t.printer.Print(printer.IconAlert, "ssh truncated output", "command", params.Command)
 		return &tools.Response{
 			Status: tools.StatusOK,
-			Result: outputStr[:execOutputMaxSize] + fmt.Sprintf("\n(output truncated to %d bytes)", execOutputMaxSize),
+			Result: capture.String() + fmt.Sprintf("\n(output truncated to %d bytes)", execOutputMaxSize),
 		}, nil
 	}
 
 	return &tools.Response{
 		Status: tools.StatusOK,
-		Result: outputStr,
+		Result: capture.String(),
 	}, nil
 }
 
