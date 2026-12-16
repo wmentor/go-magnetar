@@ -50,7 +50,7 @@ func TestFormatHelp(t *testing.T) {
 		"- `/alpha`: First command. (aliases: `/a`, `/first`)\n" +
 		"- `/empty`: \n" +
 		"- `/zeta`: Last command.\n" +
-		"\n## Keyboard shortcuts\n\n- ↑/↓: navigate command history\n"
+		"\n## Keyboard shortcuts\n\n- ↑/↓: navigate command history\n- Ctrl+^: move cursor to start of input line\n- Ctrl+E: move cursor to end of input line\n"
 	if got != want {
 		t.Fatalf("unexpected markdown:\ngot: %q\nwant: %q", got, want)
 	}

@@ -83,6 +83,8 @@ All existing features work seamlessly:
 | `Page Up` / `Page Down` | Scroll transcript |
 | `Shift+Up` / `Shift+Down` | Scroll transcript line by line |
 | `Shift+Home` / `Shift+End` | Jump to top/bottom of transcript |
+| `Ctrl+^` | Move cursor to start of input line |
+| `Ctrl+E` | Move cursor to end of input line |
 | `Ctrl+L` | Clear transcript |
 | `Ctrl+C` / `Ctrl+D` | Quit |
 

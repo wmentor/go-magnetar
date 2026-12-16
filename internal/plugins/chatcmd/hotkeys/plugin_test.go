@@ -45,6 +45,8 @@ func TestFormatHotkeys(t *testing.T) {
 					"| **Ctrl+L** | Clear the screen |",
 					"| **Esc** | Interrupt execution |",
 					"| **↑/↓** | Navigate command history |",
+					"| **Ctrl+^** | Move cursor to start of input line |",
+					"| **Ctrl+E** | Move cursor to end of input line |",
 					"| **Ctrl+C** | Interrupt execution (if applicable) |",
 					"| **Ctrl+D** | Exit (EOF) |",
 				}
@@ -128,6 +130,8 @@ func TestFormatHotkeys(t *testing.T) {
 					"- **Ctrl+L**:",
 					"- **Esc**:",
 					"- **↑/↓**:",
+					"- **Ctrl+^**:",
+					"- **Ctrl+E**:",
 					"- **Ctrl+C**:",
 					"- **Ctrl+D**:",
 				}
@@ -169,12 +173,16 @@ func TestFormatHotkeys_Comprehensive(t *testing.T) {
 		{"ctrl_l_row", "| **Ctrl+L** | Clear the screen |"},
 		{"esc_row", "| **Esc** | Interrupt execution |"},
 		{"arrow_row", "| **↑/↓** | Navigate command history |"},
+		{"ctrl_caret_row", "| **Ctrl+^** | Move cursor to start of input line |"},
+		{"ctrl_e_row", "| **Ctrl+E** | Move cursor to end of input line |"},
 		{"ctrl_c_row", "| **Ctrl+C** | Interrupt execution (if applicable) |"},
 		{"ctrl_d_row", "| **Ctrl+D** | Exit (EOF) |"},
 		{"details_header", "### Details"},
 		{"ctrl_l_detail", "- **Ctrl+L**: Clears the terminal screen, removing all previous output while preserving the current input line."},
 		{"esc_detail", "- **Esc**: Immediately interrupts any ongoing execution or LLM response, returning control to the prompt."},
 		{"arrow_detail", "- **↑/↓**: Navigate through your command history. Press **↑** to cycle through previous commands and **↓** to move forward."},
+		{"ctrl_caret_detail", "- **Ctrl+^**: Moves the cursor to the beginning of the input line (Ctrl+6 or Ctrl+Shift+6)."},
+		{"ctrl_e_detail", "- **Ctrl+E**: Moves the cursor to the end of the input line."},
 		{"ctrl_c_detail", "- **Ctrl+C**: Sends an interrupt signal to terminate the current process. Use this to stop long-running operations."},
 		{"ctrl_d_detail", "- **Ctrl+D**: Sends an EOF (End of File) signal to exit the REPL session. This is equivalent to typing `/exit`."},
 	}
@@ -185,7 +193,7 @@ func TestFormatHotkeys_Comprehensive(t *testing.T) {
 		}
 	}
 
-	// Verify the output contains exactly 5 hotkey rows in the table
+	// Verify the output contains exactly 7 hotkey rows in the table
 	tableSection, _, _ := strings.Cut(output, "### Details")
 	tableLines := strings.Split(tableSection, "\n")
 	hotkeyRows := 0
@@ -194,11 +202,11 @@ func TestFormatHotkeys_Comprehensive(t *testing.T) {
 			hotkeyRows++
 		}
 	}
-	if hotkeyRows != 5 {
-		t.Errorf("expected 5 hotkey rows in table, got %d", hotkeyRows)
+	if hotkeyRows != 7 {
+		t.Errorf("expected 7 hotkey rows in table, got %d", hotkeyRows)
 	}
 
-	// Verify the output contains exactly 5 detail items
+	// Verify the output contains exactly 7 detail items
 	detailsSection := strings.Split(output, "### Details")[1]
 	detailLines := strings.Split(detailsSection, "\n")
 	detailItems := 0
@@ -207,8 +215,8 @@ func TestFormatHotkeys_Comprehensive(t *testing.T) {
 			detailItems++
 		}
 	}
-	if detailItems != 5 {
-		t.Errorf("expected 5 detail items, got %d", detailItems)
+	if detailItems != 7 {
+		t.Errorf("expected 7 detail items, got %d", detailItems)
 	}
 }
 
@@ -275,6 +283,8 @@ func TestHotkeysPlugin_Execute(t *testing.T) {
 		"- **Ctrl+L**:",
 		"- **Esc**:",
 		"- **↑/↓**:",
+		"- **Ctrl+^**:",
+		"- **Ctrl+E**:",
 		"- **Ctrl+C**:",
 		"- **Ctrl+D**:",
 	}
