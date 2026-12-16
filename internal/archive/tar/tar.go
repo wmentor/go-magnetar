@@ -14,6 +14,8 @@ import (
 	"github.com/wmentor/go-magnetar/internal/archive"
 )
 
+const maxFileSize = 128 * 1024
+
 func init() {
 	// Register the TAR archive handler
 	archive.Register(
@@ -95,9 +97,12 @@ func readTarEntry(archivePath, target string, caseInsensitive bool) ([]byte, err
 			continue
 		}
 
-		data, err := io.ReadAll(tr)
+		data, err := io.ReadAll(io.LimitReader(tr, maxFileSize+1))
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to read file from archive")
+		}
+		if int64(len(data)) > maxFileSize {
+			return nil, ErrFileContentExceedsSizeLimit
 		}
 		return data, nil
 	}

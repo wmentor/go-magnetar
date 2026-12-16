@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,6 +92,33 @@ func TestArchive_ListAndReadFile(t *testing.T) {
 				t.Errorf("ReadFile(missing) error = %v, want %v", err, archive.ErrFileNotFound)
 			}
 		})
+	}
+}
+
+func TestArchive_ReadFileSizeLimit(t *testing.T) {
+	t.Parallel()
+
+	archivePath := filepath.Join(t.TempDir(), "limits.tar")
+	createTestTar(t, archivePath, map[string]string{
+		"at-limit.txt":   strings.Repeat("a", maxFileSize),
+		"over-limit.txt": strings.Repeat("b", maxFileSize+1),
+	}, false)
+
+	a := &Archive{}
+	data, err := a.ReadFile(archivePath, "at-limit.txt")
+	if err != nil {
+		t.Fatalf("ReadFile(at-limit) error = %v", err)
+	}
+	if len(data) != maxFileSize {
+		t.Fatalf("ReadFile(at-limit) returned %d bytes, want %d", len(data), maxFileSize)
+	}
+
+	data, err = a.ReadFile(archivePath, "over-limit.txt")
+	if !errors.Is(err, ErrFileContentExceedsSizeLimit) {
+		t.Fatalf("ReadFile(over-limit) error = %v, want %v", err, ErrFileContentExceedsSizeLimit)
+	}
+	if data != nil {
+		t.Fatalf("ReadFile(over-limit) returned %d bytes, want nil", len(data))
 	}
 }
 
