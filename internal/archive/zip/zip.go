@@ -11,6 +11,10 @@ import (
 	"github.com/wmentor/go-magnetar/internal/archive"
 )
 
+// maxFileSize is the largest file ReadFile returns from a ZIP archive (128KB),
+// so a single file cannot overwhelm the agent's context window.
+const maxFileSize = 128 * 1024
+
 func init() {
 	// Register the ZIP archive handler
 	archive.Register(&Archive{}, []string{".zip"}, []string{"application/zip"})
@@ -41,6 +45,7 @@ func (a *Archive) List(filename string) ([]archive.FileInfo, error) {
 }
 
 // ReadFile reads the entire contents of a file within the ZIP archive.
+// Files larger than maxFileSize once decompressed are refused with an error.
 func (a *Archive) ReadFile(archivePath, filePath string) ([]byte, error) {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
@@ -60,9 +65,14 @@ func (a *Archive) ReadFile(archivePath, filePath string) ([]byte, error) {
 	}
 	defer rc.Close()
 
-	data, err := io.ReadAll(rc)
+	limitedReader := io.LimitReader(rc, maxFileSize+1)
+	data, err := io.ReadAll(limitedReader)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to read file from archive")
+	}
+
+	if int64(len(data)) > maxFileSize {
+		return nil, ErrFileContentExceedsSizeLimit
 	}
 
 	return data, nil

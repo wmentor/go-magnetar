@@ -4,7 +4,10 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/pkg/errors"
 
 	"github.com/wmentor/go-magnetar/internal/archive"
 )
@@ -213,4 +216,59 @@ func TestArchive_ImplementsInterface(t *testing.T) {
 
 	// Verify that Archive implements archive.Archive interface
 	var _ archive.Archive = &Archive{}
+}
+
+func TestArchive_ReadFile_SizeLimit(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		size     int
+		tooLarge bool
+	}{
+		{name: "empty file", size: 0},
+		{name: "exactly the limit", size: maxFileSize},
+		{name: "one byte over the limit", size: maxFileSize + 1, tooLarge: true},
+		// 1MB of zeros compresses to about 1KB, so the limit has to apply to the decompressed size.
+		{name: "1MB of zeros", size: 1024 * 1024, tooLarge: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			zipPath := filepath.Join(t.TempDir(), "test.zip")
+			content := strings.Repeat("\x00", tt.size)
+			createTestZip(t, zipPath, map[string]string{
+				"file.bin": content,
+			})
+
+			a := &Archive{}
+
+			data, err := a.ReadFile(zipPath, "file.bin")
+			if tt.tooLarge {
+				if err == nil {
+					t.Fatalf("ReadFile() returned %d bytes, want an error", len(data))
+				}
+
+				if !errors.Is(err, ErrFileContentExceedsSizeLimit) {
+					t.Errorf("ReadFile() error = %v, want %v", err, ErrFileContentExceedsSizeLimit)
+				}
+
+				if data != nil {
+					t.Errorf("ReadFile() returned %d bytes with the error, want nil", len(data))
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ReadFile() error = %v", err)
+			}
+
+			if string(data) != content {
+				t.Errorf("ReadFile() returned %d bytes, want %d", len(data), tt.size)
+			}
+		})
+	}
 }
