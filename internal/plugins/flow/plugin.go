@@ -7,7 +7,7 @@ import (
 )
 
 func init() {
-	plugin.Register("task_state", &Plugin{})
+	plugin.Register("flow", &Plugin{})
 }
 
 type Plugin struct {
@@ -20,6 +20,10 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	// Register task_state tool
 	tool := flowtool.NewTaskStateTool(s.Printer)
 	s.ToolStore.Register(tool.Name(), tool.Description(), tool.Exec, tools.OptionSequential())
+
+	// Register task_create tool
+	taskCreateTool := flowtool.NewTaskCreateTool(s.Printer)
+	s.ToolStore.Register(taskCreateTool.Name(), taskCreateTool.Description(), taskCreateTool.Exec, tools.OptionSequential())
 
 	return nil
 }

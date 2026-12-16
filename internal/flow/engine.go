@@ -23,6 +23,9 @@ type Engine struct {
 	printer        printer.Printer
 	maxTransitions int
 	stuckTasks     []string
+	// taskCounter is safe for single-goroutine use only.
+	// The engine assumes sequential execution.
+	taskCounter int
 }
 
 // NewEngine creates a new flow engine.
@@ -43,9 +46,10 @@ func NewEngine(flow *Flow, agentStore AgentAdapter, p printer.Printer) *Engine {
 
 // Run executes the flow starting with an initial task.
 func (e *Engine) Run(ctx context.Context, initialInput string) error {
-	// Create initial task
+	// Create initial task using the counter for unique ID generation
+	e.taskCounter++
 	initialTask := &Task{
-		ID:               "task-1",
+		ID:               fmt.Sprintf("task-%d", e.taskCounter),
 		Type:             e.flow.Name, // Use flow name as initial task type
 		State:            "new",
 		Description:      initialInput,
@@ -96,6 +100,39 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 			return fmt.Errorf("execute task %s: %w", activeTask.ID, err)
 		}
 	}
+}
+
+// CreateTask creates a new task within the flow.
+// Called by task_create tool to dynamically add tasks during flow execution.
+func (e *Engine) CreateTask(taskType, description, state string) (string, error) {
+	if taskType == "" {
+		return "", errors.New("task_type is required")
+	}
+	if description == "" {
+		return "", errors.New("description is required")
+	}
+
+	// Default state to "new" if empty
+	if state == "" {
+		state = "new"
+	}
+
+	// Generate unique task ID
+	e.taskCounter++
+	taskID := fmt.Sprintf("task-%d", e.taskCounter)
+
+	task := &Task{
+		ID:               taskID,
+		Type:             taskType,
+		State:            state,
+		Description:      description,
+		Context:          []ContextEntry{},
+		TransitionCounts: make(map[string]int),
+	}
+
+	e.tasks[taskID] = task
+
+	return taskID, nil
 }
 
 // ChangeState is called by task_state tool to update task state.
