@@ -47,6 +47,8 @@ The following keyboard shortcuts and special keys are supported in the chat REPL
 | **Ctrl+L** | Clear the screen |
 | **Esc** | Interrupt execution |
 | **↑/↓** | Navigate command history |
+| **Ctrl+^** | Move cursor to start of input line |
+| **Ctrl+E** | Move cursor to end of input line |
 | **Ctrl+C** | Interrupt execution (if applicable) |
 | **Ctrl+D** | Exit (EOF) |
 
@@ -55,6 +57,8 @@ The following keyboard shortcuts and special keys are supported in the chat REPL
 - **Ctrl+L**: Clears the terminal screen, removing all previous output while preserving the current input line.
 - **Esc**: Immediately interrupts any ongoing execution or LLM response, returning control to the prompt.
 - **↑/↓**: Navigate through your command history. Press **↑** to cycle through previous commands and **↓** to move forward.
+- **Ctrl+^**: Moves the cursor to the beginning of the input line (Ctrl+6 or Ctrl+Shift+6).
+- **Ctrl+E**: Moves the cursor to the end of the input line.
 - **Ctrl+C**: Sends an interrupt signal to terminate the current process. Use this to stop long-running operations.
 - **Ctrl+D**: Sends an EOF (End of File) signal to exit the REPL session. This is equivalent to typing `/exit`.
 ```
@@ -74,6 +78,8 @@ This command displays all available keyboard shortcuts for interacting with the 
 | **Ctrl+L** | Clear the screen (same as `/clear` command) |
 | **Esc** | Interrupt execution (stops long-running operations) |
 | **↑/↓** | Navigate command history (scroll through previously entered commands) |
+| **Ctrl+^** | Move cursor to start of input line |
+| **Ctrl+E** | Move cursor to end of input line |
 | **Ctrl+C** | Interrupt execution (stops long-running operations) |
 | **Ctrl+D** | Exit the program (EOF signal) |
 
@@ -91,6 +97,8 @@ The following keyboard shortcuts and special keys are supported in the chat REPL
 | **Ctrl+L** | Clear the screen |
 | **Esc** | Interrupt execution |
 | **↑/↓** | Navigate command history |
+| **Ctrl+^** | Move cursor to start of input line |
+| **Ctrl+E** | Move cursor to end of input line |
 | **Ctrl+C** | Interrupt execution (if applicable) |
 | **Ctrl+D** | Exit (EOF) |
 
@@ -99,6 +107,8 @@ The following keyboard shortcuts and special keys are supported in the chat REPL
 - **Ctrl+L**: Clears the terminal screen, removing all previous output while preserving the current input line.
 - **Esc**: Immediately interrupts any ongoing execution or LLM response, returning control to the prompt.
 - **↑/↓**: Navigate through your command history. Press **↑** to cycle through previous commands and **↓** to move forward.
+- **Ctrl+^**: Moves the cursor to the beginning of the input line (Ctrl+6 or Ctrl+Shift+6).
+- **Ctrl+E**: Moves the cursor to the end of the input line.
 - **Ctrl+C**: Sends an interrupt signal to terminate the current process. Use this to stop long-running operations.
 - **Ctrl+D**: Sends an EOF (End of File) signal to exit the REPL session. This is equivalent to typing `/exit`.
 ```
@@ -109,6 +119,7 @@ The following keyboard shortcuts and special keys are supported in the chat REPL
 - `Esc` and `Ctrl+C` both interrupt execution; use whichever is more convenient
 - Command history navigation works with all previously entered commands (chat and chat commands)
 - `Ctrl+D` sends an EOF signal to terminate the session gracefully
+- `Ctrl+^` and `Ctrl+E` provide quick cursor navigation within the input field
 
 ## Shell Command Direct Execution
 
