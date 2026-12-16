@@ -15,7 +15,7 @@ Note that some tools have different names in MCP mode vs. regular mode. For exam
 | `file_write` | `(filename: string, content: string) -> bool` | Writes content to a file in the filesystem (blocked in read-only mode); transparently converts Markdown to DOCX when writing `.docx` files |
 | `edit` | `(filename: string, old_text: string, new_text: string) -> string` | Edits a **plain-text** file by replacing text. **CRITICAL**: `old_text` must appear EXACTLY ONCE in the file. Returns error if `old_text` appears multiple times. Case-sensitive search. Not supported for `.docx`, `.pdf`, `.odt`, `.xlsx`, `.pptx`, `.csv`, `.tsv`, `.html`, `.htm`, `.epub` — use `file_write` for those. |
 | `exec` | `(command: string, stdin: string) -> string` | Executes a shell command via `sh -c` with clean environment, current working directory, and built-in safety guard. Command output (stdout+stderr) is displayed in real-time in a 10-line frame; the LLM receives full output (up to 64 KB) |
-| `ssh` | `(command: string, stdin: string, addr: string, user: string, dir: string) -> string` | Execute a shell command on a remote server via SSH. Connection parameters loaded from config. `user` and `dir` are optional; if not provided, uses `ssh.user` and `ssh.remote_dir` from config |
+| `ssh` | `(command: string, stdin: string, addr: string, user: string, dir: string) -> string` | Execute a shell command on a remote server via SSH. Connection parameters loaded from config. `user` and `dir` are optional; if not provided, uses `ssh.user` and `ssh.remote_dir` from config. Command output (stdout+stderr) is displayed in real-time in a 10-line frame; the LLM receives full output (up to 64 KB) |
 | `date` | `() -> string` | Returns the current date in the "Mon Jan _2 15:04:05 MST 2006" format |
 | `system_uuid` | `() -> string` | Generates a cryptographically secure UUID v4 identifier |
 | `system_grep` | `(filename: string, pattern: string) -> string` | Executes system grep or rg (ripgrep) command with safe parameters: -n (always), -i (case-insensitive for both), -r (recursive for grep, implicit for rg), -E (extended regex for grep, implicit for rg). Uses rg if available, otherwise falls back to grep. |
@@ -105,6 +105,35 @@ The terminal frame uses box-drawing characters to create a visual boundary aroun
 │ -rw-r--r--  1 user user  220 Jan 15 10 │
 │ -rw-r--r--  1 user user  450 Jan 15 10 │
 └────────────────────────────────────────┘
+```
+
+The output streams into the frame as the command runs, and the LLM receives the complete output to continue the conversation.
+
+## SSH Tool
+
+The `ssh` tool executes shell commands on remote servers via SSH and displays output in real-time, matching the behavior of the `exec` tool.
+
+### Real-Time Output Display
+
+Command output (stdout and stderr combined) is streamed to the terminal **as the command executes**:
+
+- **Terminal display**: Output appears in a compact framed box (max 10 lines) that updates in real-time. The frame shows the command label (e.g., "ssh: user@host: ls -la") and displays the most recent output lines as they arrive.
+- **LLM response**: The LLM receives the full output (up to 64 KB). If the output exceeds 64 KB, it's truncated and the LLM is notified.
+- **Empty output**: If the command produces no output, nothing is displayed.
+
+The terminal frame uses box-drawing characters to create a visual boundary around the output, making it easy to distinguish command output from other content. As new output arrives, the frame updates to show the latest 10 lines, providing a rolling preview of long-running commands.
+
+### Example
+
+```bash
+> ssh ls -la on server.example.com
+┌─ ssh: user@server.example.com: ls -la ─────────────────────────┐
+│ total 24                                                       │
+│ drwxr-xr-x  5 user user 4096 Jan 15 10                         │
+│ drwxr-xr-x  3 user user 4096 Jan 15 10                         │
+│ -rw-r--r--  1 user user  220 Jan 15 10                         │
+│ -rw-r--r--  1 user user  450 Jan 15 10                         │
+└────────────────────────────────────────────────────────────────┘
 ```
 
 The output streams into the frame as the command runs, and the LLM receives the complete output to continue the conversation.

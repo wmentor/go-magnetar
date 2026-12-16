@@ -65,7 +65,7 @@ internal/
       date/date.go               — date tool (returns current date)
       grep/grep.go               — system_grep tool (system grep/ripgrep wrapper)
     exec/exec.go                 — exec tool (shell command execution with security guard)
-    ssh/ssh.go                   — ssh tool (secure shell command execution)
+    ssh/ssh.go                   — ssh tool (secure shell command execution with real-time streaming output)
     confluence/
       fetch.go                   — confluence_page_fetch tool
       edit.go                    — confluence edit tool
