@@ -124,6 +124,15 @@ func TestExecGuard_Check(t *testing.T) {
 			wantErr:    nil,
 		},
 		{
+			name: "gosec allowed as read-only",
+			rules: map[string]string{
+				"gosec *": "ro",
+			},
+			command:    "gosec ./...",
+			isReadonly: true,
+			wantErr:    nil,
+		},
+		{
 			name: "rw mode - forbidden when readonly",
 			rules: map[string]string{
 				"ls *": "rw",
