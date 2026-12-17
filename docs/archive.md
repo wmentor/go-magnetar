@@ -126,7 +126,7 @@ The tools return appropriate error messages for:
 - Unsupported archive formats
 - Files not found within the archive
 - Corrupted or invalid archive files
-- Files in ZIP and TAR archives larger than 128KB once decompressed (`file content exceeds size limit`)
+- Files in ZIP, TAR and 7zip archives larger than 128KB once decompressed (`file content exceeds size limit`)
 
 ## Architecture
 
