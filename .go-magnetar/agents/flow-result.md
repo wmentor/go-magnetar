@@ -2,6 +2,7 @@
 name: flow-result
 description: "Summarize and aggregate results from completed flow tasks"
 tools:
+  - file_write
   - task_results
   - task_state
 temperature: 0.2
