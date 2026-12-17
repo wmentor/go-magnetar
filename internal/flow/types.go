@@ -8,6 +8,7 @@ type Flow struct {
 	Description           string       `yaml:"description"`
 	Disable               bool         `yaml:"disable"`
 	MaxTransitionsPerRule int          `yaml:"max_transitions_per_rule"`
+	TaskTypes             []string     `yaml:"task_types"`
 	Transitions           []Transition `yaml:"transitions"`
 }
 

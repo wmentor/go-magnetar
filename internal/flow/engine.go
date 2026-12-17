@@ -160,9 +160,36 @@ func (e *Engine) ChangeState(taskID, newState string, contextData string) error 
 }
 
 // findActiveTask finds a task that is not aborted, stuck, or completed.
-// Note: "done" is not a terminal state - it can have transitions.
-// A task only becomes truly terminal when no transition is found for its current state.
+// If task_types is defined, tasks are prioritized by their type's position in the list.
+// Otherwise, tasks are selected in alphabetical order by ID.
 func (e *Engine) findActiveTask() *Task {
+	if len(e.flow.TaskTypes) == 0 {
+		// Legacy logic: alphabetical order by ID
+		return e.findActiveTaskLegacy()
+	}
+
+	// New logic: prioritize by task type
+	var bestTask *Task
+	bestPriority := -1
+
+	for _, task := range e.tasks {
+		if task.State == "aborted" || task.State == "stuck" || task.State == "completed" {
+			continue
+		}
+
+		priority := e.getTaskPriority(task.Type)
+
+		if bestTask == nil || priority < bestPriority || (priority == bestPriority && task.ID < bestTask.ID) {
+			bestTask = task
+			bestPriority = priority
+		}
+	}
+
+	return bestTask
+}
+
+// findActiveTaskLegacy finds an active task using the legacy alphabetical ordering.
+func (e *Engine) findActiveTaskLegacy() *Task {
 	// Collect and sort task IDs for deterministic ordering
 	ids := make([]string, 0, len(e.tasks))
 	for id := range e.tasks {
@@ -177,6 +204,32 @@ func (e *Engine) findActiveTask() *Task {
 		}
 	}
 	return nil
+}
+
+// getTaskPriority returns the priority of a task type based on its position in task_types.
+// Returns 0 if the type is not in task_types (highest priority).
+func (e *Engine) getTaskPriority(taskType string) int {
+	for i, t := range e.flow.TaskTypes {
+		if t == taskType {
+			return i
+		}
+	}
+	return 0
+}
+
+// GetTasksByType returns all completed tasks of the specified type, sorted by ID.
+func (e *Engine) GetTasksByType(taskType string) []*Task {
+	var result []*Task
+	for _, task := range e.tasks {
+		if task.Type == taskType && task.State == "completed" {
+			result = append(result, task)
+		}
+	}
+	// Sort by ID for deterministic output
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].ID < result[j].ID
+	})
+	return result
 }
 
 // findTransition finds a matching transition for a task based on task_type and state.

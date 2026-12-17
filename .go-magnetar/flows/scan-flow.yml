@@ -1,0 +1,76 @@
+name: scan-flow
+description: "Repository scan: decompose → scan groups → aggregate results"
+disable: false
+
+task_types:
+  - scan-flow
+  - scan-group
+  - scan-aggregate
+
+max_transitions_per_rule: 3
+
+transitions:
+  # Stage 1: Decomposition
+  - task_type: "scan-flow"
+    state: "new"
+    agent: explorer
+    prompt: |
+      Decompose the repository into scan groups.
+      
+      Task: {{task.description}}
+      
+      Analyze the repository structure:
+      1. List all Go packages (directories with .go files)
+      2. Estimate size of each package (number of files, approximate lines)
+      3. Group packages into scan groups of ~50-80KB each
+      4. For each group, create a sub-task via task_create with:
+         - task_type: "scan-group"
+         - description: list of files in the group
+      
+      When all sub-tasks are created, set state to "completed" using task_state tool.
+
+  # Stage 2: Analysis
+  - task_type: "scan-group"
+    state: "new"
+    agent: review
+    prompt: |
+      Scan this group of files for bugs and issues.
+      
+      Files to scan: {{task.description}}
+      
+      Focus on:
+      - Security issues (injection, secrets leak, unsafe operations)
+      - Concurrency bugs (race conditions, deadlocks, goroutine leaks)
+      - Error handling (unchecked errors, swallowed errors)
+      - Resource leaks (unclosed files, connections, goroutines)
+      - Logic bugs (nil pointer dereference, off-by-one, incorrect conditions)
+      - API misuse (wrong contract, incorrect parameters)
+      
+      For each issue found, report:
+      - Severity: HIGH/MEDIUM/LOW
+      - File and line number
+      - Description of the issue
+      - Suggested fix
+      
+      When done, report all findings via task_state tool with context parameter.
+      Set state to "completed".
+
+  # Stage 3: Aggregation
+  - task_type: "scan-aggregate"
+    state: "new"
+    agent: flow-result
+    prompt: |
+      Aggregate scan results from all scan-group tasks.
+      
+      Use task_results tool to collect findings from all completed "scan-group" tasks.
+      
+      Your task:
+      1. Deduplicate findings (same issue reported in multiple groups)
+      2. Prioritize by severity (HIGH → MEDIUM → LOW)
+      3. Group by category (security, concurrency, error handling, etc.)
+      4. Create a final report with:
+         - Executive summary (total issues by severity)
+         - Detailed findings grouped by category
+         - Top recommendations for fixes
+      
+      When done, set state to "completed" using task_state tool.

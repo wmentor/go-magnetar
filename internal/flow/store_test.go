@@ -615,3 +615,67 @@ transitions:
 	assert.Len(t, enabled, 1)
 	assert.Equal(t, "enabled-flow", enabled[0].Name)
 }
+
+func TestStore_Load_TaskTypes(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	// Write a flow with task_types
+	flowWithTaskTypes := `
+name: test-flow
+description: Flow with task types
+task_types:
+  - type-a
+  - type-b
+  - type-c
+transitions:
+  - task_type: test-flow
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`
+	err := os.WriteFile(filepath.Join(dir, "flow.yml"), []byte(flowWithTaskTypes), 0o644)
+	require.NoError(t, err)
+
+	// Create store and load
+	p := printer.New(os.Stdout, false)
+	store := NewStore(p, nil)
+	err = store.Load(dir, "")
+	require.NoError(t, err)
+
+	// Verify task_types were parsed correctly
+	flow, err := store.Get("test-flow")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"type-a", "type-b", "type-c"}, flow.TaskTypes)
+}
+
+func TestStore_Load_MissingTaskTypes(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	// Write a flow without task_types (backward compatibility)
+	flowWithoutTaskTypes := `
+name: test-flow
+description: Flow without task types
+transitions:
+  - task_type: test-flow
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`
+	err := os.WriteFile(filepath.Join(dir, "flow.yml"), []byte(flowWithoutTaskTypes), 0o644)
+	require.NoError(t, err)
+
+	// Create store and load
+	p := printer.New(os.Stdout, false)
+	store := NewStore(p, nil)
+	err = store.Load(dir, "")
+	require.NoError(t, err)
+
+	// Verify task_types is empty (backward compatibility)
+	flow, err := store.Get("test-flow")
+	require.NoError(t, err)
+	assert.Empty(t, flow.TaskTypes)
+}

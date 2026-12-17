@@ -12,6 +12,13 @@ func validateFlow(f *Flow) error {
 		return ErrFlowNoTransitions
 	}
 
+	// Validate task_types if specified
+	for i, tt := range f.TaskTypes {
+		if tt == "" {
+			return fmt.Errorf("flow %q, task_types[%d]: empty task type", f.Name, i)
+		}
+	}
+
 	for i, t := range f.Transitions {
 		if t.TaskType == "" {
 			return fmt.Errorf("flow %q, transition %d: task_type is empty", f.Name, i)

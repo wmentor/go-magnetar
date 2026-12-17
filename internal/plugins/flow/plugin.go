@@ -25,5 +25,9 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	taskCreateTool := flowtool.NewTaskCreateTool(s.Printer)
 	s.ToolStore.Register(taskCreateTool.Name(), taskCreateTool.Description(), taskCreateTool.Exec, tools.OptionSequential())
 
+	// Register task_results tool
+	taskResultsTool := flowtool.NewTaskResultsTool(s.Printer)
+	s.ToolStore.Register(taskResultsTool.Name(), taskResultsTool.Description(), taskResultsTool.Exec, tools.OptionSequential())
+
 	return nil
 }
