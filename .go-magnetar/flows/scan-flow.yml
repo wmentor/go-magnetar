@@ -26,6 +26,9 @@ transitions:
       4. For each group, create a sub-task via task_create with:
          - task_type: "scan-group"
          - description: list of files in the group
+      5. After ALL scan-group tasks are created, create one final sub-task via task_create with:
+         - task_type: "scan-aggregate"
+         - description: "Aggregate scan results from all scan-group tasks"
       
       When all sub-tasks are created, set state to "completed" using task_state tool.
 
