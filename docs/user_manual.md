@@ -76,7 +76,7 @@ See [docs/skill.md](./skill.md) for complete skill documentation.
 
 ## Requirements
 
-- Go 1.27.4
+- Go 1.27.5
 - API key for any OpenAI-compatible provider (for LLM, embedding model, and optionally for web content cleaning)
 
 **Note for Windows users:** To run go-magnetar on MS Windows, you need either [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) (Windows Subsystem for Linux) or [Cygwin](https://www.cygwin.com/). go-magnetar is built for Unix-like environments and requires these compatibility layers for native Windows execution.

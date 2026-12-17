@@ -4,7 +4,7 @@ Multi-agent TUI: agents, knowledge base, MCP server, codecs and security
 
 ## Requirements
 
-- Go 1.27.4
+- Go 1.27.5
 - API key for OpenAI-compatible LLM and embedding model
 - Development tools: run `make setup/tools` to install all development tools (see [docs/dev_tools.md](./docs/dev_tools.md))
 

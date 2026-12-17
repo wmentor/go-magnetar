@@ -13,7 +13,7 @@ The plugin provides seamless integration with Telegram by:
 
 ## Requirements
 
-- Go 1.27.4 or higher
+- Go 1.27.5 or higher
 - Telegram bot token from @BotFather
 - Valid Telegram chat ID (user, group, or channel)
 
