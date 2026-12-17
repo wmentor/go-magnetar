@@ -128,6 +128,73 @@ transitions:
 
 **Important:** The initial task created when executing a flow has its `Type` set to the flow's `name`. Therefore, the first transition **must** have `task_type` matching the flow name and `state: "new"`.
 
+### Stage-Based Execution
+
+The `task_types` field defines execution stages by ordering task types. Tasks are executed in the order their types appear in the list, enabling deterministic multi-stage workflows.
+
+```yaml
+name: scan-workflow
+description: "Security scan: discover targets → scan → analyze results"
+
+# Define execution stages (lower index = higher priority)
+task_types:
+  - scan-workflow    # Stage 1: Initial discovery (priority 0)
+  - scanning         # Stage 2: Active scanning (priority 1)
+  - analysis         # Stage 3: Result analysis (priority 2)
+
+transitions:
+  - task_type: scan-workflow
+    state: new
+    agent: discoverer
+    prompt: |
+      Discover targets to scan:
+      {{task.description}}
+      
+      Create scanning tasks for each target using task_create.
+      Use task_state to mark this task complete.
+
+  - task_type: scanning
+    state: new
+    agent: scanner
+    prompt: |
+      Scan the target:
+      {{task.description}}
+      
+      Use task_state to mark scan complete with findings.
+
+  - task_type: analysis
+    state: new
+    agent: analyzer
+    prompt: |
+      Analyze scan results:
+      {{task.description}}
+      
+      Collect results from all completed scanning tasks using task_results.
+      Provide comprehensive analysis.
+      Use task_state to mark analysis complete.
+```
+
+**How priority works:**
+- Each task type's position in `task_types` determines its priority (index = priority)
+- Priority 0 is highest, priority 1 is next, etc.
+- Task types not listed in `task_types` get priority 0 (highest)
+- The engine always selects the active task with the lowest priority number
+- Within the same priority, tasks are processed in alphabetical order by ID
+
+**Execution order example:**
+```
+task_types: [scan-workflow, scanning, analysis]
+
+1. task-1 (type: scan-workflow, priority: 0) → executed first
+2. task-2, task-3 (type: scanning, priority: 1) → executed next (alphabetically)
+3. task-4 (type: analysis, priority: 2) → executed last
+```
+
+**Backward compatibility:**
+- Flows without `task_types` work exactly as before
+- Tasks are processed in alphabetical order by ID (legacy behavior)
+- Existing flows continue to work without modification
+
 ### Prompt Placeholders
 
 The following placeholders are available in transition prompts:
@@ -253,6 +320,90 @@ task_create({
 - Creating sub-tasks for complex workflows
 - Parallel task creation for independent work items
 - Conditional task creation based on runtime conditions
+
+### `task_results` — collect results from completed tasks
+
+The `task_results` tool collects results from all completed tasks of a specified type. This is useful in stage-based workflows where later stages need to aggregate results from earlier stages.
+
+**Parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `type` | string | Task type to collect results from (required) |
+
+**Usage examples:**
+
+```go
+// Collect results from all completed scanning tasks
+task_results({
+    "type": "scanning"
+})
+
+// Collect results from completed analysis tasks
+task_results({
+    "type": "analysis"
+})
+```
+
+**Output format:**
+
+The tool returns formatted output with the last `ContextEntry` from each completed task:
+
+```
+Results from 3 completed "scanning" tasks:
+
+--- task-2 ---
+Found 5 vulnerabilities in auth module:
+1. SQL injection in login handler
+2. XSS in user profile page
+...
+
+--- task-3 ---
+Found 2 vulnerabilities in API module:
+1. Missing rate limiting
+2. Insecure direct object reference
+
+--- task-4 ---
+No vulnerabilities found in public module
+```
+
+**Behavior:**
+- Returns results only from tasks with `state: "completed"`
+- Extracts the last `ContextEntry.Data` from each task (typically the agent's final response)
+- Tasks are sorted by ID for deterministic output
+- Returns an empty list message if no completed tasks of the specified type exist
+- Requires active flow context (cannot be called outside flow execution)
+
+**Use cases:**
+- Aggregating results from multiple parallel tasks
+- Collecting scan results before analysis
+- Summarizing outputs from distributed work items
+- Building comprehensive reports from stage outputs
+
+**Example in stage-based workflow:**
+
+```yaml
+name: scan-workflow
+task_types:
+  - scan-workflow
+  - scanning
+  - analysis
+
+transitions:
+  - task_type: analysis
+    state: new
+    agent: analyzer
+    prompt: |
+      Analyze all scan results:
+      
+      {{task.description}}
+      
+      First, collect results from all completed scanning tasks:
+      task_results({"type": "scanning"})
+      
+      Then provide comprehensive analysis of all findings.
+      Use task_state to mark analysis complete.
+```
 
 ## Engine
 
