@@ -321,6 +321,86 @@ To prevent infinite loops, each user request is limited to a maximum number of s
 
 See [docs/agent_tools.md](./docs/agent_tools.md) for a complete list of available tools, search strategy, and search tool call limits.
 
+## Flow Engine
+
+Flow engine enables multi-step agent workflows defined in YAML files (`.go-magnetar/flows/*.yml`). Each flow consists of tasks that transition through states, with agents processing each step.
+
+### Data Passing Between Steps
+
+**CRITICAL**: Understanding how data flows between steps is essential for writing correct flow prompts.
+
+The flow engine automatically saves the **agent's text response** to `task.Context`:
+
+```go
+// In internal/flow/engine.go, executeTask():
+response, err := agent.Ask(ctx, prompt)
+task.Context = append(task.Context, ContextEntry{
+    Source: transition.Agent,
+    Data:   response,  // Agent's text response is saved here
+})
+```
+
+The `task_results` tool reads the **last** `ContextEntry` from each completed task:
+
+```go
+// In internal/tools/flow/task_results.go:
+lastEntry := task.Context[len(task.Context)-1]
+sb.WriteString(lastEntry.Data)
+```
+
+**Therefore: the agent's text response is the ONLY channel for passing data to subsequent steps.**
+
+### Writing Flow Step Prompts
+
+When writing prompts for flow steps that produce output for aggregation:
+
+**CORRECT pattern:**
+```yaml
+prompt: |
+  Analyze the code and find bugs.
+  
+  Steps:
+  1. Read files and analyze for issues.
+  2. Return ALL findings as your text response in structured format.
+  3. Call task_state with state="completed" (no context parameter needed).
+  
+  IMPORTANT: Your text response is automatically saved and will be read
+  by the aggregation step. Include ALL findings in your response.
+```
+
+**INCORRECT pattern (DO NOT USE):**
+```yaml
+prompt: |
+  Analyze the code and find bugs.
+  
+  Steps:
+  1. Read files and analyze for issues.
+  2. Call task_state with state="completed" and context="bug reports here".
+  3. Return EMPTY response.
+  
+  # WRONG: task_state context is NOT read by task_results!
+  # The agent's text response is what gets passed to the next step.
+```
+
+### task_state vs task_results
+
+| Tool | Purpose | Data Flow |
+|---|---|---|
+| `task_state` | Change task state (e.g., "new" → "completed") | The `context` parameter is saved to `task.Context`, but `task_results` reads the **last** entry, which is the agent's text response |
+| `task_results` | Collect results from completed tasks | Reads the **last** `ContextEntry` from each task, which is the agent's text response |
+
+**Key insight**: Even though `task_state` can save data via the `context` parameter, this data is **NOT** what `task_results` reads. The agent's text response is always the last entry and is what gets aggregated.
+
+### Example: Scan Flow
+
+See `.go-magnetar/flows/scan-flow.yml` for a working example:
+
+1. **Stage 1 (Decomposition)**: Explorer agent creates sub-tasks for each package
+2. **Stage 2 (Analysis)**: Flow-code-scan agent analyzes each package and returns findings as text response
+3. **Stage 3 (Aggregation)**: Flow-code-scan-result agent uses `task_results` to collect all findings and generate a report
+
+The scan-flow demonstrates the correct pattern: agents return findings in their text response, which is automatically saved and collected by `task_results`.
+
 ## Tool Architecture
 
 **IMPORTANT**: Tools must be added using the plugin registration pattern described below. Direct modifications to core agent code are not acceptable.

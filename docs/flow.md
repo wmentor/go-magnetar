@@ -273,6 +273,59 @@ task_state({
 - Agent responses are also added to context with the agent name as source
 - Agents can read previous context entries via `{{task.context}}` in prompts
 
+**CRITICAL: Data Passing Between Steps**
+
+The flow engine automatically saves the **agent's text response** to `task.Context` after each step:
+
+```go
+// In internal/flow/engine.go, executeTask():
+response, err := agent.Ask(ctx, prompt)
+task.Context = append(task.Context, ContextEntry{
+    Source: transition.Agent,
+    Data:   response,  // Agent's text response is saved here
+})
+```
+
+The `task_results` tool reads the **last** `ContextEntry` from each completed task:
+
+```go
+// In internal/tools/flow/task_results.go:
+lastEntry := task.Context[len(task.Context)-1]
+sb.WriteString(lastEntry.Data)
+```
+
+**Therefore: the agent's text response is the ONLY channel for passing data to subsequent steps.**
+
+When writing flow step prompts that produce output for aggregation:
+
+**CORRECT pattern:**
+```yaml
+prompt: |
+  Analyze the code and find bugs.
+  
+  Steps:
+  1. Read files and analyze for issues.
+  2. Return ALL findings as your text response in structured format.
+  3. Call task_state with state="completed" (no context parameter needed).
+  
+  IMPORTANT: Your text response is automatically saved and will be read
+  by the aggregation step. Include ALL findings in your response.
+```
+
+**INCORRECT pattern (DO NOT USE):**
+```yaml
+prompt: |
+  Analyze the code and find bugs.
+  
+  Steps:
+  1. Read files and analyze for issues.
+  2. Call task_state with state="completed" and context="bug reports here".
+  3. Return EMPTY response.
+  
+  # WRONG: task_state context is NOT read by task_results!
+  # The agent's text response is what gets passed to the next step.
+```
+
 ### `task_create` — create a new task dynamically
 
 The `task_create` tool allows agents to create new tasks within the flow during execution. This enables dynamic task generation based on runtime conditions.
