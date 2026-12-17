@@ -20,13 +20,14 @@ transitions:
       Task: {{task.description}}
       
       Analyze the repository structure:
-      1. List all Go packages (directories with .go files)
-      2. Estimate size of each package (number of files, approximate lines)
-      3. Group packages into scan groups of ~50-80KB each
-      4. For each group, create a sub-task via task_create with:
+      1. Collect all Go packages under internal/... (directories with .go files).
+      2. Exclude all packages named "testdata" (skip any package whose directory is testdata).
+      3. For each remaining package, create a separate sub-task via task_create with:
          - task_type: "scan-group"
-         - description: list of files in the group
-      5. After ALL scan-group tasks are created, create one final sub-task via task_create with:
+         - description: the package directory path (one task per package)
+         IMPORTANT: within a scan-group task, scanning is limited to the package directory only —
+         do not go up to parent directories and do not descend into subdirectories below the package.
+      4. After ALL scan-group tasks are created, create one final sub-task via task_create with:
          - task_type: "scan-aggregate"
          - description: "Aggregate scan results from all scan-group tasks"
       
@@ -37,9 +38,13 @@ transitions:
     state: "new"
     agent: review
     prompt: |
-      Scan this group of files for bugs and issues.
+      Scan this package for bugs and issues.
       
-      Files to scan: {{task.description}}
+      Package directory to scan: {{task.description}}
+      
+      IMPORTANT: scan only the specified package directory. Do not go up to parent
+      directories and do not descend into subdirectories below the package directory.
+      Ignore all test files (*_test.go) — do not scan or report issues in them.
       
       Focus on:
       - Security issues (injection, secrets leak, unsafe operations)
@@ -63,17 +68,24 @@ transitions:
     state: "new"
     agent: flow-result
     prompt: |
-      Aggregate scan results from all scan-group tasks.
+      Aggregate scan results from all scan-group tasks and produce a final report.
       
       Use task_results tool to collect findings from all completed "scan-group" tasks.
       
       Your task:
-      1. Deduplicate findings (same issue reported in multiple groups)
-      2. Prioritize by severity (HIGH → MEDIUM → LOW)
-      3. Group by category (security, concurrency, error handling, etc.)
-      4. Create a final report with:
-         - Executive summary (total issues by severity)
-         - Detailed findings grouped by category
-         - Top recommendations for fixes
+      1. Deduplicate findings (same issue reported in multiple groups).
+      2. Build the report in the following structure:
+         a. **Summary** — executive summary at the top:
+            - Total number of issues found
+            - Breakdown by severity (HIGH / MEDIUM / LOW)
+            - Brief overall assessment of the codebase health
+         b. **All issues by severity** — list every found issue grouped by severity
+            (HIGH first, then MEDIUM, then LOW). For each issue include:
+            - Severity level
+            - File path and line number
+            - Description of the issue
+            - Suggested fix
+      3. Save the complete report to the file `SCAN_REPORT.md` in the repository root
+         using the file_write tool.
       
       When done, set state to "completed" using task_state tool.
