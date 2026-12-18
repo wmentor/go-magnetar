@@ -80,6 +80,13 @@ context: true
 You are a security expert. Always use search tools first, then delegate to subagents.
 ```
 
+The frontmatter block must start at the very beginning of the file (no content before the opening `---`). Line endings and encoding are normalized before parsing (`internal/agent/store.go`, `AddAgent`):
+
+- CRLF (`\r\n`) and lone CR (`\r`) line endings are converted to LF (`\n`)
+- A leading UTF-8 BOM is stripped
+
+This means agent files authored on Windows (CRLF) or saved with a BOM are parsed correctly. Files with content before the frontmatter or without a frontmatter block are rejected with a `parse agent spec failed: invalid frontmatter` error.
+
 **YAML Fields:**
 
 | Field | Type | Description |
@@ -95,7 +102,7 @@ You are a security expert. Always use search tools first, then delegate to subag
 ### Loading Process
 
 1. `AgentStore` recursively scans `~/.go-magnetar/agents` and project-specific directories
-2. Parses `.md` files: YAML frontmatter + content
+2. Parses `.md` files: normalizes line endings (CRLF/CR → LF), strips UTF-8 BOM, then parses YAML frontmatter + content
 3. Stores in `map[string]*plugin.Agent`
 4. Accessible via `state.AgentStore.Get(agentName)`
 

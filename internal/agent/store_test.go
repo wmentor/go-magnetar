@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -62,6 +63,85 @@ func TestStore_New_WithSubagents(t *testing.T) {
 	_, err := store.Get("agent3")
 	if err != nil {
 		t.Fatalf("expected agent3 to exist: %v", err)
+	}
+}
+
+func TestStore_AddAgent_NormalizesLineEndingsAndBOM(t *testing.T) {
+	t.Parallel()
+
+	const spec = "---\nname: test-agent\ndescription: Test agent\n---\nPrompt body\n"
+
+	tests := []struct {
+		name    string
+		input   string
+		wantErr bool
+	}{
+		{
+			name:    "lf line endings",
+			input:   spec,
+			wantErr: false,
+		},
+		{
+			name:    "crlf line endings",
+			input:   strings.ReplaceAll(spec, "\n", "\r\n"),
+			wantErr: false,
+		},
+		{
+			name:    "lone cr line endings",
+			input:   strings.ReplaceAll(spec, "\n", "\r"),
+			wantErr: false,
+		},
+		{
+			name:    "utf-8 bom prefix",
+			input:   "\xef\xbb\xbf" + spec,
+			wantErr: false,
+		},
+		{
+			name:    "utf-8 bom with crlf",
+			input:   "\xef\xbb\xbf" + strings.ReplaceAll(spec, "\n", "\r\n"),
+			wantErr: false,
+		},
+		{
+			name:    "missing frontmatter",
+			input:   "no frontmatter here\n",
+			wantErr: true,
+		},
+		{
+			name:    "leading garbage before frontmatter",
+			input:   "garbage\n---\nname: test-agent\n---\nPrompt body\n",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+
+			store := NewStore()
+
+			err := store.AddAgent(tt.input)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			agent, err := store.Get("test-agent")
+			if err != nil {
+				t.Fatalf("expected agent to exist: %v", err)
+			}
+			if agent.Description != "Test agent" {
+				t.Errorf("expected description 'Test agent', got '%s'", agent.Description)
+			}
+			if !strings.Contains(agent.Prompt, "Prompt body") {
+				t.Errorf("expected prompt to contain 'Prompt body', got '%s'", agent.Prompt)
+			}
+		})
 	}
 }
 

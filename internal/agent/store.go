@@ -2,6 +2,7 @@ package agent
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -76,9 +77,15 @@ func (st *Store) loadAgent(filename string) {
 }
 
 func (st *Store) AddAgent(spec string) error {
+	// Normalize line endings and strip UTF-8 BOM so specs authored on
+	// Windows (CRLF) or with a BOM are parsed correctly.
+	spec = strings.ReplaceAll(spec, "\r\n", "\n")
+	spec = strings.ReplaceAll(spec, "\r", "\n")
+	spec = strings.TrimPrefix(spec, "\xef\xbb\xbf")
+
 	texts := strings.SplitN(spec, "---\n", 3)
-	if len(texts) < 3 {
-		return fmt.Errorf("parse agent spec failed: %q", spec)
+	if len(texts) < 3 || strings.TrimSpace(texts[0]) != "" {
+		return errors.New("parse agent spec failed: invalid frontmatter")
 	}
 
 	var metadata struct {
