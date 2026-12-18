@@ -779,3 +779,84 @@ func TestEngine_CheckTransitionLimit_WithTransitionMax(t *testing.T) {
 	err = engine.checkTransitionLimit(task, transition)
 	assert.ErrorIs(t, err, ErrTaskStuck)
 }
+
+func TestEngine_CreateTask_UpdatesProgress(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := newActivityPrinter()
+	engine := NewEngine(f, store, p)
+
+	// Create first task
+	_, err := engine.CreateTask("type-a", "First task", "new")
+	require.NoError(t, err)
+
+	// Should have called SetFlowProgress once with done=0, total=1
+	require.Len(t, p.progress, 1)
+	assert.Equal(t, 0, p.progress[0].done)
+	assert.Equal(t, 1, p.progress[0].total)
+
+	// Create second task
+	_, err = engine.CreateTask("type-b", "Second task", "new")
+	require.NoError(t, err)
+
+	// Should have called SetFlowProgress again with done=0, total=2
+	require.Len(t, p.progress, 2)
+	assert.Equal(t, 0, p.progress[1].done)
+	assert.Equal(t, 2, p.progress[1].total)
+}
+
+func TestEngine_ChangeState_UpdatesProgress(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType: "test-flow",
+				State:    "new",
+				Agent:    "agent1",
+				Prompt:   "test",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := newActivityPrinter()
+	engine := NewEngine(f, store, p)
+
+	// Add tasks to the engine
+	engine.tasks["task-1"] = &Task{ID: "task-1", State: "new", TransitionCounts: make(map[string]int)}
+	engine.tasks["task-2"] = &Task{ID: "task-2", State: "new", TransitionCounts: make(map[string]int)}
+	engine.tasks["task-3"] = &Task{ID: "task-3", State: "completed", TransitionCounts: make(map[string]int)}
+
+	// Change state of task-1 to completed
+	err := engine.ChangeState("task-1", "completed", "")
+	require.NoError(t, err)
+
+	// Should have called SetFlowProgress once with done=2 (task-1 + task-3), total=3
+	require.Len(t, p.progress, 1)
+	assert.Equal(t, 2, p.progress[0].done)
+	assert.Equal(t, 3, p.progress[0].total)
+
+	// Change state of task-2 to aborted
+	err = engine.ChangeState("task-2", "aborted", "")
+	require.NoError(t, err)
+
+	// Should have called SetFlowProgress again with done=3 (all tasks), total=3
+	require.Len(t, p.progress, 2)
+	assert.Equal(t, 3, p.progress[1].done)
+	assert.Equal(t, 3, p.progress[1].total)
+}

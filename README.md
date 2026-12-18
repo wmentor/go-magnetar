@@ -256,6 +256,59 @@ Usage:
 
 See [docs/skill.md](./docs/skill.md) for complete skill documentation.
 
+## Flow Engine
+
+go-magnetar includes a declarative flow engine for multi-step agent workflows. Define complex orchestration patterns in YAML files and let the engine route tasks through predefined states.
+
+### Key Features
+
+- **Declarative workflows** — Define task orchestration in YAML, not in LLM prompts
+- **Stage-based execution** — Control task ordering with `task_types` priority system
+- **Dynamic task creation** — Agents can create sub-tasks during execution
+- **Progress tracking** — TUI spinner shows real-time progress: `agent_name (3/7)`
+- **Stuck detection** — Automatic loop prevention with configurable transition limits
+- **Context passing** — Task context flows between steps automatically
+
+### Example Flow
+
+```yaml
+name: dev-workflow
+description: "Full development cycle: research → implementation → review"
+
+transitions:
+  - task_type: "dev-workflow"
+    state: "new"
+    agent: explorer
+    prompt: |
+      Research the task: {{task.description}}
+      Use task_state to update state.
+
+  - task_type: "dev-workflow"
+    state: "explored"
+    agent: gocoder
+    prompt: |
+      Implement based on research:
+      {{task.context}}
+      Use task_state to update state.
+```
+
+### Using Flows
+
+```bash
+# List available flows
+> /flow
+
+# Execute a flow
+> /flow dev-workflow Implement YAML config support
+```
+
+During execution, the TUI displays progress:
+```
+⠋ gocoder (2/5) · 12s   esc interrupt
+```
+
+See [docs/flow.md](./docs/flow.md) for complete flow engine documentation.
+
 ## Using the knowledge base (RAG)
 
 The RAG feature is **optional**. Enable it when you want the agent to answer questions based on your own documents.
@@ -337,6 +390,7 @@ The agent will now search the knowledge base before answering any question.
 | `/confluence.edit <url> <content>` | — | Edit a Confluence page by URL with Markdown content |
 | `/idxtab <file>` | — | Index multiple documents from a JSON lines file |
 | `/session.save <file>` | — | Save conversation to a JSON file |
+| `/flow [name] [input]` | — | List available flows or execute a flow with initial input |
 | `<shell command>` | — | If your message starts with a shell command (e.g., `ls`, `git`, `cat`), the agent automatically detects it and executes it in your shell, allowing you to combine the chat interface with your terminal interpreter without switching contexts |
 
 Use **↑/↓** arrow keys to navigate command history (stored in `~/.go-magnetar-history.json`).

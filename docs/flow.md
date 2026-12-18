@@ -272,6 +272,7 @@ task_state({
 - The source is automatically set to `"task_state"` for tool-originated entries
 - Agent responses are also added to context with the agent name as source
 - Agents can read previous context entries via `{{task.context}}` in prompts
+- **Immediate progress update**: When a task transitions to a terminal state (completed, aborted, stuck), the TUI spinner's done count is updated immediately, so the progress indicator reflects the change right away
 
 **CRITICAL: Data Passing Between Steps**
 
@@ -367,6 +368,7 @@ task_create({
 - The task must have a matching transition in the flow definition (based on `task_type` and `state`)
 - Created tasks are processed in deterministic order (sorted by task ID)
 - If no transition matches the task's type and state, the task is marked as `completed` (terminal state)
+- **Immediate progress update**: The TUI spinner's total task count is updated immediately when the task is created, so the progress indicator reflects the new task right away
 
 **Use cases:**
 - Dynamic task generation based on analysis results
@@ -520,8 +522,33 @@ When executing a task:
 2. The prompt template is rendered with task data (placeholders replaced)
 3. The engine and task ID are injected into the context (for `task_state` tool access)
 4. The running agent's name is shown in the TUI spinner via `printer.SetActivity(transition.Agent)` (cleared with `SetActivity("")` when the step finishes, including on error)
-5. The agent's `Ask` method is called with the rendered prompt
-6. The agent's response is added to the task's context with the agent name as source
+5. The flow progress (completed tasks / total tasks) is reported via `printer.SetFlowProgress(done, total)` and displayed in the TUI spinner as `agent_name (3/7)`
+6. The agent's `Ask` method is called with the rendered prompt
+7. The agent's response is added to the task's context with the agent name as source
+
+**Flow Progress Display:**
+
+The TUI spinner shows the current agent name along with task progress:
+
+```
+⠋ agent_name (3/7) · 12s   esc interrupt
+```
+
+- `done` = number of tasks in terminal states (completed, aborted, stuck)
+- `total` = total number of tasks in the flow
+- Progress is only shown when `total > 0` (i.e., during flow execution)
+- In non-flow contexts, the display remains unchanged (no progress indicator)
+
+**Progress Updates:**
+
+The flow progress is updated immediately in the following scenarios:
+
+1. **Task creation**: When `task_create` is called, the total count increases immediately
+2. **State changes**: When `task_state` changes a task to a terminal state, the done count increases immediately
+3. **Before agent execution**: Progress is refreshed before each agent starts processing a task
+4. **Flow completion**: Progress is reset to `(0, 0)` when the flow completes (success or error)
+
+This ensures the spinner always reflects the current state of the flow, even when tasks are dynamically created or states change during agent execution.
 
 ### Stuck Detection
 

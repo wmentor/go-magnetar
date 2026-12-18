@@ -123,3 +123,10 @@ func (m *Multi) SetActivity(name string) {
 		p.SetActivity(name)
 	}
 }
+
+// SetFlowProgress delegates to all printers.
+func (m *Multi) SetFlowProgress(done, total int) {
+	for _, p := range m.printers {
+		p.SetFlowProgress(done, total)
+	}
+}

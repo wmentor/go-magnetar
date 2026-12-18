@@ -92,6 +92,10 @@ type model struct {
 	// currentActivity tracks the name of the currently running agent/subagent
 	currentActivity string
 
+	// flowDone and flowTotal track task progress in flow execution
+	flowDone  int
+	flowTotal int
+
 	// cancelMu protects cancelFunc from concurrent access
 	cancelMu   sync.Mutex
 	cancelFunc context.CancelFunc
@@ -397,6 +401,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case activityMsg:
 		m.currentActivity = msg.name
+
+	case flowProgressMsg:
+		m.flowDone = msg.done
+		m.flowTotal = msg.total
 
 	case streamContentMsg:
 		// Handle streaming content - merge into existing text block or create new one.
@@ -1022,6 +1030,10 @@ func (m *model) statusLine() string {
 	activity := "Processing request"
 	if m.currentActivity != "" {
 		activity = m.currentActivity
+	}
+	// Append flow progress if available
+	if m.flowTotal > 0 {
+		activity = fmt.Sprintf("%s (%d/%d)", activity, m.flowDone, m.flowTotal)
 	}
 	prefix := " " + m.spin.View() + " "
 	timing := " · " + formatElapsedCompact(elapsed)

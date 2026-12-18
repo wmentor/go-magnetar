@@ -31,7 +31,7 @@ go-magnetar features a modern TUI interface providing a rich terminal experience
 - **Tab completion** - Complete commands and file paths
 
 ### Visual Feedback
-- **Spinner animation** - Shows when agent is processing; displays the name of the currently running agent (e.g., during `/flow` execution) next to the spinner
+- **Spinner animation** - Shows when agent is processing; displays the name of the currently running agent (e.g., during `/flow` execution) next to the spinner. During flow execution, also shows task progress as `(completed/total)` (e.g., `agent_name (3/7)`)
 - **Elapsed time display** - Shows how long each request took
 - **Tool call receipts** - Concise summary of completed tool operations
 - **Real-time tool output panel** - Framed panel showing live output from tools (e.g. `exec`); the frame header shows the command label, truncated to the first line (multi-line commands such as heredocs are cut at the first newline with a `…` suffix) and capped at 48 characters, so the border always stays intact
@@ -161,7 +161,6 @@ The TUI uses the bubbletea framework for reactive UI updates and maintains full 
 Potential improvements for future versions:
 - Syntax highlighting for code blocks in real-time
 - Side panel for tool call details
-- Workflow/task progress visualization
 - Model browser for switching models
 - Approval workflow for sensitive operations
 - Theme customization

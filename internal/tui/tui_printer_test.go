@@ -545,3 +545,45 @@ func TestTUIPrinter_DrainBufferClearsBuffer(t *testing.T) {
 		t.Errorf("second drainBuffer should return nil, got %v", msgs2)
 	}
 }
+
+func TestTUIPrinter_SetFlowProgress(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		done  int
+		total int
+	}{
+		{
+			name:  "progress 0 of 3",
+			done:  0,
+			total: 3,
+		},
+		{
+			name:  "progress 2 of 5",
+			done:  2,
+			total: 5,
+		},
+		{
+			name:  "progress 7 of 7 (complete)",
+			done:  7,
+			total: 7,
+		},
+		{
+			name:  "zero total (non-flow context)",
+			done:  0,
+			total: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			t.Parallel()
+
+			// SetFlowProgress should not panic when program is nil
+			p := NewTUIPrinter(nil, nil, false)
+			p.SetFlowProgress(tt.done, tt.total)
+		})
+	}
+}

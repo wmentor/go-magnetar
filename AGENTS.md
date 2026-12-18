@@ -401,6 +401,27 @@ See `.go-magnetar/flows/scan-flow.yml` for a working example:
 
 The scan-flow demonstrates the correct pattern: agents return findings in their text response, which is automatically saved and collected by `task_results`.
 
+### Flow Progress Display
+
+During flow execution, the TUI spinner displays task progress in the format `agent_name (done/total)`:
+
+```
+⠋ agent_name (3/7) · 12s   esc interrupt
+```
+
+- **done**: Number of tasks in terminal states (completed, aborted, stuck)
+- **total**: Total number of tasks in the flow
+- Progress is automatically calculated and updated as tasks complete
+- The progress indicator is only shown during flow execution; in non-flow contexts, the display remains unchanged
+
+The flow engine calls `printer.SetFlowProgress(done, total)` to report progress in the following scenarios:
+- **Before agent execution**: In `executeTask()` before the agent starts processing
+- **Task creation**: In `CreateTask()` when new tasks are dynamically added (immediately updates the total count)
+- **State changes**: In `ChangeState()` when task states change (immediately updates the done count)
+- **Flow completion**: Reset to `(0, 0)` via `defer` in `Engine.Run()` when the flow completes
+
+This ensures the spinner always reflects the current state of the flow, even when tasks are dynamically created or states change during agent execution.
+
 ## Tool Architecture
 
 **IMPORTANT**: Tools must be added using the plugin registration pattern described below. Direct modifications to core agent code are not acceptable.

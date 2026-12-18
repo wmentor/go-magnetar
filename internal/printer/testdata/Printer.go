@@ -430,6 +430,52 @@ func (_c *Printer_SetActivity_Call) RunAndReturn(run func(name string)) *Printer
 	return _c
 }
 
+// SetFlowProgress provides a mock function for the type Printer
+func (_mock *Printer) SetFlowProgress(done int, total int) {
+	_mock.Called(done, total)
+	return
+}
+
+// Printer_SetFlowProgress_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetFlowProgress'
+type Printer_SetFlowProgress_Call struct {
+	*mock.Call
+}
+
+// SetFlowProgress is a helper method to define mock.On call
+//   - done int
+//   - total int
+func (_e *Printer_Expecter) SetFlowProgress(done any, total any) *Printer_SetFlowProgress_Call {
+	return &Printer_SetFlowProgress_Call{Call: _e.mock.On("SetFlowProgress", done, total)}
+}
+
+func (_c *Printer_SetFlowProgress_Call) Run(run func(done int, total int)) *Printer_SetFlowProgress_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 int
+		if args[0] != nil {
+			arg0 = args[0].(int)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Printer_SetFlowProgress_Call) Return() *Printer_SetFlowProgress_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Printer_SetFlowProgress_Call) RunAndReturn(run func(done int, total int)) *Printer_SetFlowProgress_Call {
+	_c.Run(run)
+	return _c
+}
+
 // StreamOutput provides a mock function for the type Printer
 func (_mock *Printer) StreamOutput(label string, data string) {
 	_mock.Called(label, data)

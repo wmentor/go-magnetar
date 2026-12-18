@@ -41,6 +41,7 @@ func (m *mockPrinter) Ask(string) string           { m.record("Ask"); return "mo
 func (m *mockPrinter) ToolEmptyLine()              { m.record("ToolEmptyLine") }
 func (m *mockPrinter) EmptyLine()                  { m.record("EmptyLine") }
 func (m *mockPrinter) SetActivity(string)          { m.record("SetActivity") }
+func (m *mockPrinter) SetFlowProgress(int, int)    { m.record("SetFlowProgress") }
 
 // assertCalls verifies that each expected call appears in the mock's recorded calls.
 func assertCalls(t *testing.T, m *mockPrinter, expected []string) {
@@ -318,6 +319,18 @@ func TestSetActivity(t *testing.T) {
 	assertCalls(t, m2, []string{"SetActivity"})
 }
 
+func TestSetFlowProgress(t *testing.T) {
+	t.Parallel()
+
+	m1, m2 := newMock(), newMock()
+	m := New(m1, m2)
+
+	m.SetFlowProgress(3, 7)
+
+	assertCalls(t, m1, []string{"SetFlowProgress"})
+	assertCalls(t, m2, []string{"SetFlowProgress"})
+}
+
 func TestEmptyMulti(t *testing.T) {
 	t.Parallel()
 
@@ -335,6 +348,7 @@ func TestEmptyMulti(t *testing.T) {
 	m.ToolEmptyLine()
 	m.EmptyLine()
 	m.SetActivity("name")
+	m.SetFlowProgress(1, 3)
 
 	// Ask on empty should return empty string.
 	ans := m.Ask("question?")
@@ -362,8 +376,9 @@ func TestAllMethodsDelegated(t *testing.T) {
 	m.ToolEmptyLine()
 	m.EmptyLine()
 	m.SetActivity("act")
+	m.SetFlowProgress(2, 5)
 
-	want := []string{"Verbose", "Debug", "Info", "Warn", "Error", "ToolCall", "Print", "PrintRaw", "ToolEmptyLine", "EmptyLine", "SetActivity"}
+	want := []string{"Verbose", "Debug", "Info", "Warn", "Error", "ToolCall", "Print", "PrintRaw", "ToolEmptyLine", "EmptyLine", "SetActivity", "SetFlowProgress"}
 
 	for i, mock := range []*mockPrinter{m1, m2, m3} {
 		if !slices.Equal(mock.calls, want) {

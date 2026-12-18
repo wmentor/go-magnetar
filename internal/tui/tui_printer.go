@@ -281,6 +281,12 @@ type activityMsg struct {
 	name string
 }
 
+// flowProgressMsg is sent when the flow task progress changes.
+type flowProgressMsg struct {
+	done  int
+	total int
+}
+
 // SetActivity sets the current activity name for the status line.
 // Uses a stack to support nested agents: pushing a name adds it,
 // pushing an empty string pops the top entry.
@@ -300,5 +306,16 @@ func (p *tuiPrinter) SetActivity(name string) {
 
 	if prog != nil {
 		prog.Send(activityMsg{name: current})
+	}
+}
+
+// SetFlowProgress reports the number of completed tasks and total tasks in a flow.
+func (p *tuiPrinter) SetFlowProgress(done, total int) {
+	p.mu.Lock()
+	prog := p.program
+	p.mu.Unlock()
+
+	if prog != nil {
+		prog.Send(flowProgressMsg{done: done, total: total})
 	}
 }

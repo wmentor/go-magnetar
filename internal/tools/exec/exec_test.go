@@ -302,3 +302,4 @@ func (m *mockPrinter) Ask(question string) string                              {
 func (m *mockPrinter) ToolEmptyLine()                                          {}
 func (m *mockPrinter) EmptyLine()                                              {}
 func (m *mockPrinter) SetActivity(name string)                                 {}
+func (m *mockPrinter) SetFlowProgress(done, total int)                         {}
