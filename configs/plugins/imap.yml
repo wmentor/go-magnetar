@@ -1,0 +1,8 @@
+imap:
+  enable: false
+  host: ""
+  port: 993
+  username: ""
+  password: ""
+  encryption: "tls" # tls, starttls, or none
+  folder: "INBOX"
