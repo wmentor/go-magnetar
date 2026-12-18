@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sort"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,7 +187,7 @@ func TestEngine_Run_NoTransition(t *testing.T) {
 	require.NoError(t, err)
 
 	// Task should be marked as completed when no transition is found
-	task := engine.tasks["task-1"]
+	task := engine.tasks["task-000001"]
 	assert.Equal(t, "completed", task.State)
 }
 
@@ -230,7 +231,7 @@ func TestEngine_Run_StuckDetection(t *testing.T) {
 	assert.Equal(t, 2, callCount)
 
 	// Task should be marked as stuck
-	task := engine.tasks["task-1"]
+	task := engine.tasks["task-000001"]
 	assert.Equal(t, "stuck", task.State)
 }
 
@@ -729,12 +730,45 @@ func TestEngine_CreateTask_IDsDontConflictWithRunTask(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify the created task has a different ID than the initial task
-	assert.NotEqual(t, "task-1", createdTaskID)
-	assert.Equal(t, "task-2", createdTaskID)
+	assert.NotEqual(t, "task-000001", createdTaskID)
+	assert.Equal(t, "task-000002", createdTaskID)
 
 	// Verify both tasks exist
-	assert.NotNil(t, engine.tasks["task-1"])
-	assert.NotNil(t, engine.tasks["task-2"])
+	assert.NotNil(t, engine.tasks["task-000001"])
+	assert.NotNil(t, engine.tasks["task-000002"])
+}
+
+func TestEngine_CreateTaskIDsSortByCreationOrder(t *testing.T) {
+	t.Parallel()
+
+	engine := NewEngine(&Flow{Name: "test-flow"}, nil, printer.New(io.Discard, false))
+	ids := make([]string, 0, 11)
+	for range 11 {
+		id, err := engine.CreateTask("test", "task", "new")
+		require.NoError(t, err)
+		ids = append(ids, id)
+	}
+
+	tests := []struct {
+		name  string
+		index int
+		want  string
+	}{
+		{name: "first", index: 0, want: "task-000001"},
+		{name: "second", index: 1, want: "task-000002"},
+		{name: "tenth", index: 9, want: "task-000010"},
+		{name: "eleventh", index: 10, want: "task-000011"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			assert.Equal(t, tt.want, ids[tt.index])
+		})
+	}
+
+	sorted := append([]string(nil), ids...)
+	sort.Strings(sorted)
+	assert.Equal(t, ids, sorted)
 }
 
 func TestEngine_CheckTransitionLimit_WithTransitionMax(t *testing.T) {

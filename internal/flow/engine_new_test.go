@@ -67,7 +67,7 @@ func TestEngine_Run_AgentExecutionError(t *testing.T) {
 
 	err := engine.Run(context.Background(), "test input")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute task task-1")
+	assert.Contains(t, err.Error(), "execute task task-000001")
 	assert.Contains(t, err.Error(), "agent ask")
 }
 
