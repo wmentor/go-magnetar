@@ -97,6 +97,9 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 
 	// Parse recipients and split into To (first) and Cc (rest + sender).
 	recipients := parseRecipients(params.To)
+	if len(recipients) == 0 {
+		return nil, errors.New("smtp: at least one recipient address is required")
+	}
 	toHeader := recipients[0]
 	ccList := buildCCList(recipients[1:], fromEmail)
 
