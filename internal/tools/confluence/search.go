@@ -84,9 +84,9 @@ func (t *SearchTool) Search(ctx context.Context, params *SearchParams) (any, err
 		return nil, errors.New("confluence API key is not configured")
 	}
 
-	// Set default limit if not specified
+	// Set default limit when not specified or invalid
 	limit := params.Limit
-	if limit == 0 {
+	if limit <= 0 {
 		limit = 25
 	}
 
