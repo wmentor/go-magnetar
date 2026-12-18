@@ -50,6 +50,9 @@ guard:
     "yq *": "ro"
     "awk *": "ro"
     "sleep *": "ro"
+    "nl *": "ro"
+    "true": "ro"
+    "false": "ro"
 
     # Safe rw mode command
     "command -v *": "rw"
