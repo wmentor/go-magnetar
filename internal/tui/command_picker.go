@@ -115,14 +115,36 @@ func (m *model) acceptPicker() bool {
 	if !m.picker.visible || len(m.picker.matches) == 0 {
 		return false
 	}
-	cmd := m.picker.matches[m.picker.selected].cmd
 	current := strings.TrimSpace(m.input.Value())
-	if current == cmd {
-		return false
+
+	// If only one match, accept it directly
+	if len(m.picker.matches) == 1 {
+		cmd := m.picker.matches[0].cmd
+		if current == cmd {
+			return false
+		}
+		m.input.SetValue(cmd)
+		m.picker = commandPicker{dismissedFor: cmd}
+		return true
 	}
-	m.input.SetValue(cmd)
-	m.picker = commandPicker{dismissedFor: cmd}
-	return true
+
+	// Multiple matches - try to expand to common prefix
+	cmds := make([]string, len(m.picker.matches))
+	for i, sc := range m.picker.matches {
+		cmds[i] = sc.cmd
+	}
+	commonPrefix := findCommonPrefix(cmds)
+
+	// If common prefix is longer than current input, expand to it
+	if len(commonPrefix) > len(current) && strings.HasPrefix(commonPrefix, current) {
+		m.input.SetValue(commonPrefix)
+		// Don't dismiss picker - let updatePicker refresh it with new matches
+		return true
+	}
+
+	// Common prefix equals current input - don't accept automatically
+	// Let user choose from picker using arrow keys and Tab
+	return false
 }
 
 // hidePicker hides the command picker.
