@@ -34,6 +34,7 @@ go-magnetar features a modern TUI interface providing a rich terminal experience
 - **Spinner animation** - Shows when agent is processing; displays the name of the currently running agent (e.g., during `/flow` execution) next to the spinner
 - **Elapsed time display** - Shows how long each request took
 - **Tool call receipts** - Concise summary of completed tool operations
+- **Real-time tool output panel** - Framed panel showing live output from tools (e.g. `exec`); the frame header shows the command label, truncated to the first line (multi-line commands such as heredocs are cut at the first newline with a `…` suffix) and capped at 48 characters, so the border always stays intact
 - **Error highlighting** - Clear visual indication of errors
 
 ### Response Management
