@@ -52,6 +52,7 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 			Command: mc.Command,
 			Env:     mc.Env,
 			Debug:   mc.Debug,
+			Token:   mc.Token,
 		}
 	}
 

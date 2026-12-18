@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewClient(t *testing.T) {
@@ -163,6 +166,124 @@ func TestClient_Config(t *testing.T) {
 			assert.Equal(t, tt.config.URL, returnedConfig.URL)
 			assert.Equal(t, tt.config.Command, returnedConfig.Command)
 			assert.Equal(t, tt.config.Env, returnedConfig.Env)
+		})
+	}
+}
+
+func TestBearerAuthTransport(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		token          string
+		expectedAuth   string
+		shouldHaveAuth bool
+	}{
+		{
+			name:           "valid token",
+			token:          "test-token-123",
+			expectedAuth:   "Bearer test-token-123",
+			shouldHaveAuth: true,
+		},
+		{
+			name:           "empty token",
+			token:          "",
+			expectedAuth:   "",
+			shouldHaveAuth: false,
+		},
+		{
+			name:           "complex token",
+			token:          "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+			expectedAuth:   "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+			shouldHaveAuth: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Create a test server that checks the Authorization header
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				authHeader := r.Header.Get("Authorization")
+				if tt.shouldHaveAuth {
+					assert.Equal(t, tt.expectedAuth, authHeader)
+				} else {
+					assert.Empty(t, authHeader)
+				}
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+
+			// Create transport
+			transport := &bearerAuthTransport{
+				base:  http.DefaultTransport,
+				token: tt.token,
+			}
+
+			client := &http.Client{Transport: transport}
+
+			// Make request
+			req, err := http.NewRequest(http.MethodGet, server.URL, nil)
+			require.NoError(t, err)
+
+			resp, err := client.Do(req)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+		})
+	}
+}
+
+func TestClient_createHTTPTransport(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		config       Config
+		expectClient bool
+	}{
+		{
+			name: "http config without token",
+			config: Config{
+				Name:  "test-http",
+				Type:  "http",
+				URL:   "https://example.com/mcp",
+				Token: "",
+			},
+			expectClient: false,
+		},
+		{
+			name: "http config with token",
+			config: Config{
+				Name:  "test-http-auth",
+				Type:  "http",
+				URL:   "https://example.com/mcp",
+				Token: "my-secret-token",
+			},
+			expectClient: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			client := NewClient(tt.config)
+			transport := client.createHTTPTransport()
+
+			require.NotNil(t, transport)
+			assert.Equal(t, tt.config.URL, transport.Endpoint)
+
+			if tt.expectClient {
+				require.NotNil(t, transport.HTTPClient)
+				// Verify it's a bearerAuthTransport
+				_, ok := transport.HTTPClient.Transport.(*bearerAuthTransport)
+				assert.True(t, ok, "HTTPClient.Transport should be *bearerAuthTransport")
+			} else {
+				assert.Nil(t, transport.HTTPClient)
+			}
 		})
 	}
 }

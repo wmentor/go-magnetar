@@ -9,4 +9,5 @@ mcp:
     ENV2: VAL2
   # For http type:
   # url: http://example.com/mcp
+  # token: your-bearer-token-here  # optional Bearer token for HTTP authentication
   debug: false  # true = pass subprocess stderr to terminal, false = discard (default)

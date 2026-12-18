@@ -19,6 +19,8 @@ type Config struct {
 	// Debug enables stderr passthrough for the stdio subprocess.
 	// When false (default), stderr is discarded. When true, stderr goes to os.Stderr.
 	Debug bool `yaml:"debug"`
+	// Token is an optional Bearer token for HTTP authentication.
+	Token string `yaml:"token"`
 }
 
 // FileConfig represents the YAML file structure for an MCP server config.

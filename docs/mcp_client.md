@@ -23,7 +23,7 @@ The implementation lives in three packages:
 **Storage initialization**: The MCP storage is created and loaded in `internal/cmd/cmd.go` before plugins are initialized, then passed to the plugin via `plugin.State.MCPStorage`. This separation allows the storage to be initialized once at startup and shared across the application.
 
 **Plugin interfaces**: The `plugin` package defines two types to avoid circular dependencies:
-- `plugin.MCP` — mirrors `mcp.Config` with fields: `Name`, `Enable`, `Type`, `URL`, `Command`, `Env`
+- `plugin.MCP` — mirrors `mcp.Config` with fields: `Name`, `Enable`, `Type`, `URL`, `Command`, `Env`, `Debug`, `Token`
 - `plugin.MCPStorage` — interface with `Load(mcpDir string) error` and `Enabled() []MCP` methods
 
 The `internal/mcp/storage.Storage` type implements `plugin.MCPStorage`, converting internal `mcp.Config` to `plugin.MCP` when returning enabled configs.
@@ -42,6 +42,7 @@ mcp:
     API_KEY: $env:MY_API_KEY
     NODE_ENV: production
   # url: http://localhost:8080/mcp   # required for http
+  # token: your-bearer-token-here    # optional Bearer token for HTTP authentication
   # debug: false  # true = pass subprocess stderr to terminal, false = discard (default)
 ```
 
@@ -56,6 +57,7 @@ mcp:
 | `url` | string | for `http` | MCP server endpoint, e.g. `http://localhost:8080/mcp`. Uses the Streamable HTTP transport. |
 | `env` | `map[string]string` | no | Extra environment variables for the stdio subprocess. Values support the standard `$env:VAR` and `$file:path` substitutions (see [configuration.md](./configuration.md)). |
 | `debug` | bool | no | When `true`, the stdio subprocess's stderr is passed through to the terminal (`os.Stderr`). When `false` or absent (default), stderr is discarded (`io.Discard`). Useful for debugging MCP servers that print diagnostics to stderr (e.g. `gopls mcp`). |
+| `token` | string | no | Bearer token for HTTP authentication. When set, adds `Authorization: Bearer <token>` header to all HTTP requests. Only applicable for `type: http` connections. |
 
 Validation rules (enforced by `internal/mcp/storage`):
 
@@ -126,6 +128,25 @@ mcp:
 
 HTTPS endpoints work the same way — just use `https://` in the URL.
 
+### Connecting to an authenticated HTTP MCP server
+
+For HTTP servers that require Bearer token authentication:
+
+`~/.go-magnetar/mcp/authenticated-tools.yml`:
+
+```yaml
+mcp:
+  name: secure
+  enable: true
+  type: http
+  url: https://api.example.com/mcp
+  token: your-bearer-token-here
+```
+
+The `token` field adds an `Authorization: Bearer <token>` header to all HTTP requests. The token value is used as-is from the YAML configuration — no `$env:` or `$file:` substitutions are applied to this field.
+
+When no token is configured (empty or absent), no authentication header is sent (standard unauthenticated connection).
+
 ### Using remote tools in the agent
 
 Once go-magnetar starts, every enabled server is connected and its tools are registered. From the agent's point of view they are indistinguishable from built-in tools:
@@ -174,6 +195,8 @@ Disabled servers are silently skipped — no subprocess is spawned, no connectio
 | `mcp http config url cannot be empty` | `type: http` but `url:` is missing | Provide the endpoint URL in `url:` |
 | `mcp: failed to connect ... exit status 1` | The stdio subprocess failed to start or exited immediately | Run the `command` manually in a shell to see its stderr; check that the binary is on `PATH` |
 | `mcp: failed to connect ... connection refused` | The HTTP endpoint is unreachable | Verify the URL, check that the server is running, and confirm no firewall is blocking the port |
+| `mcp: failed to connect ... 401 Unauthorized` | HTTP server requires authentication but no token is configured | Add `token: <your-token>` to the config, or verify the token is correct |
+| `mcp: failed to connect ... 403 Forbidden` | Token is invalid or lacks required permissions | Verify the token is correct and has access to the MCP server |
 | Tool from a server is not visible | `enable` is `false`, or the file is not in `<config_dir>/mcp/` | Set `enable: true` and confirm the file has a `.yml` extension in the right directory |
 | Tool name collision with a built-in tool | Remote tool happens to share a name | Rename the MCP server (`name:`) so the prefixed name no longer collides |
 | `mcpclient: some connections failed` in the log | One or more servers failed to connect; others may still be up | Look for the per-server `mcp: failed to connect` lines above it to identify the culprit |
