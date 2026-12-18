@@ -273,6 +273,16 @@ func oneLine(s string) string { //nolint:unused // used.
 	return strings.TrimSpace(s)
 }
 
+// firstLine truncates s at the first newline (or carriage return) and appends
+// an ellipsis if content was cut. This keeps multi-line labels (e.g. commands
+// with heredocs) from breaking single-line frame borders.
+func firstLine(s string) string {
+	if idx := strings.IndexAny(s, "\r\n"); idx >= 0 {
+		return s[:idx] + "…"
+	}
+	return s
+}
+
 // truncate shortens s to at most n display cells.
 func truncate(s string, n int) string {
 	if lipgloss.Width(s) <= n {
@@ -359,8 +369,11 @@ func (b *streamOutputBlock) render(width int, _ *glamour.TermRenderer) string {
 
 	innerWidth := width - 4 // Account for "│ " and " │" borders
 
+	// Cut label at the first newline so embedded newlines (e.g. heredoc
+	// commands) don't break the frame border.
+	label := firstLine(b.label)
+
 	// Truncate label to 48 characters max
-	label := b.label
 	if len(label) > 48 {
 		label = label[:45] + "..." // 45 chars + "..." = 48 total
 	}
