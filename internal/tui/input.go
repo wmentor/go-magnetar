@@ -87,6 +87,11 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 		if m.acceptPicker() {
 			break
 		}
+		if m.picker.visible {
+			// Multiple matches with no common prefix - cycle through picker
+			m.movePickerSelection(1)
+			break
+		}
 		if m.completionPicker.visible {
 			// Cycle through completion options
 			m.moveCompletionPickerSelection(1)
@@ -136,8 +141,17 @@ func (m *model) handleEnter() []tea.Cmd {
 		return nil
 	}
 
-	// If picker is visible and input matches a command, accept it.
-	if m.acceptPicker() {
+	// If picker is visible, accept the selected command
+	if m.picker.visible && len(m.picker.matches) > 0 {
+		// Try to accept (will succeed if single match or input matches selected command)
+		if m.acceptPicker() {
+			return nil
+		}
+		// Multiple matches with no common prefix - accept currently selected command
+		cmd := m.picker.matches[m.picker.selected].cmd
+		m.input.SetValue(cmd)
+		m.picker = commandPicker{dismissedFor: cmd}
+		m.layout()
 		return nil
 	}
 
