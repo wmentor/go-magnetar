@@ -85,6 +85,39 @@ func TestExecEmptyTo(t *testing.T) {
 	}
 }
 
+func TestExecRecipientList(t *testing.T) {
+	t.Parallel()
+
+	tool := newTestTool(t, `
+smtp:
+  host: "smtp.example.com"
+  from_email: "sender@example.com"
+  encryption: "invalid"
+`)
+
+	tests := []struct {
+		name    string
+		to      string
+		wantErr string
+	}{
+		{name: "commas only", to: ",,,", wantErr: "at least one recipient address is required"},
+		{name: "commas and spaces", to: " , , ", wantErr: "at least one recipient address is required"},
+		{name: "whitespace only", to: "   ", wantErr: "at least one recipient address is required"},
+		{name: "trailing empty recipients", to: "valid@example.com,,", wantErr: "unsupported encryption mode"},
+		{name: "leading empty recipients", to: ",,valid@example.com", wantErr: "unsupported encryption mode"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			_, err := tool.Exec(t.Context(), &Params{To: tt.to, Subject: "Test", Body: "Hello"})
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("Exec() error = %v, want to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestExecEmptySubject(t *testing.T) {
 	t.Parallel()
 
