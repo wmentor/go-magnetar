@@ -65,6 +65,8 @@ type MCP struct {
 	Env map[string]string
 	// Debug enables stderr passthrough for the stdio subprocess.
 	Debug bool
+	// Token is an optional Bearer token for HTTP authentication.
+	Token string
 }
 
 // MCPStorage abstracts MCP server configuration loading and retrieval.

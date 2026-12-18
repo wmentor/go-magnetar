@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"time"
@@ -118,11 +119,39 @@ func (c *Client) createStdioTransport(_ context.Context) (mcp.Transport, error) 
 	}, nil
 }
 
+// bearerAuthTransport is a custom http.RoundTripper that adds Bearer token authentication.
+type bearerAuthTransport struct {
+	base  http.RoundTripper
+	token string
+}
+
+// RoundTrip implements http.RoundTripper by adding the Authorization header.
+func (t *bearerAuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	// Clone the request to avoid mutating the original
+	reqClone := req.Clone(req.Context())
+	if t.token != "" {
+		reqClone.Header.Set("Authorization", "Bearer "+t.token)
+	}
+	return t.base.RoundTrip(reqClone)
+}
+
 // createHTTPTransport creates a StreamableClientTransport for HTTP communication.
 func (c *Client) createHTTPTransport() *mcp.StreamableClientTransport {
-	return &mcp.StreamableClientTransport{
+	transport := &mcp.StreamableClientTransport{
 		Endpoint: c.config.URL,
 	}
+
+	// If a token is configured, wrap the HTTP client with Bearer auth
+	if c.config.Token != "" {
+		transport.HTTPClient = &http.Client{
+			Transport: &bearerAuthTransport{
+				base:  http.DefaultTransport,
+				token: c.config.Token,
+			},
+		}
+	}
+
+	return transport
 }
 
 // ListTools returns the list of tools available on the remote MCP server.

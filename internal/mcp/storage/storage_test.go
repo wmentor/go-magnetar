@@ -394,6 +394,38 @@ func TestStorage_Enabled_EmptyStorage(t *testing.T) {
 	assert.Nil(t, enabled)
 }
 
+func TestStorage_TokenField(t *testing.T) {
+	t.Parallel()
+
+	// Create temp directory with a config that has a token
+	dir := t.TempDir()
+	mcpDir := filepath.Join(dir, "mcp")
+	require.NoError(t, os.MkdirAll(mcpDir, 0o755))
+
+	content := `mcp:
+  name: test-server
+  enable: true
+  type: http
+  url: https://api.example.com/mcp
+  token: my-secret-bearer-token
+`
+	writeTestFile(t, mcpDir, "test.yml", content)
+
+	// Load configs
+	s := New(nil)
+	require.NoError(t, s.Load(mcpDir))
+
+	// Check All() returns the token
+	all := s.All()
+	require.Len(t, all, 1)
+	assert.Equal(t, "my-secret-bearer-token", all[0].Token)
+
+	// Check Enabled() returns the token
+	enabled := s.Enabled()
+	require.Len(t, enabled, 1)
+	assert.Equal(t, "my-secret-bearer-token", enabled[0].Token)
+}
+
 // writeTestFile is a helper to write test YAML files.
 func writeTestFile(t *testing.T, dir, filename, content string) {
 	t.Helper()

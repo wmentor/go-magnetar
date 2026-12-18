@@ -161,6 +161,7 @@ func (s *Storage) Enabled() []plugin.MCP {
 				Command: command,
 				Env:     env,
 				Debug:   cfg.Debug,
+				Token:   cfg.Token,
 			})
 		}
 	}
