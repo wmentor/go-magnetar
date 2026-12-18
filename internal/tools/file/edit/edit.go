@@ -167,6 +167,14 @@ func (t *Tool) writeFileContent(filename string, content string) error {
 
 	// Create directories if they don't exist
 	dir := filepath.Dir(writePath)
+	if t.state.Root == nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+
+		return os.WriteFile(writePath, []byte(content), 0o644)
+	}
+
 	if err := t.state.Root.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

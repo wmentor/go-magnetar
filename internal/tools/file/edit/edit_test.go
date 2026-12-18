@@ -184,6 +184,60 @@ func TestFileEditSingleOccurrence(t *testing.T) {
 	}
 }
 
+func TestFileEditNilRoot(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	cfgPath := filepath.Join(tmpDir, "config.yml")
+	if err := os.WriteFile(cfgPath, []byte("version: \"1.0\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	responseStore := response.New(plugin.DefaultResponseStoreSize)
+	tp := &testPrinter{output: &bytes.Buffer{}}
+	g := NewTool(cfg, tp, &plugin.State{Config: cfg, ReadOnly: false, ResponseStore: responseStore, Root: nil})
+
+	// Without a root the path is used as given, so pass an absolute one
+	testFile := filepath.Join(tmpDir, "test.txt")
+	if err := os.WriteFile(testFile, []byte("Hello World\nThis is a test file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := g.FileEdit(context.Background(), &FileEditParams{
+		Filename: testFile,
+		OldText:  "World",
+		NewText:  "Universe",
+	})
+	if err != nil {
+		t.Fatalf("FileEdit() returned error: %v", err)
+	}
+	if resp, ok := result.(*tools.Response); ok {
+		if resp.Status != tools.StatusOK {
+			t.Errorf("FileEdit() returned status %s, want %s: %s", resp.Status, tools.StatusOK, resp.Result)
+		}
+		if !strings.Contains(resp.Result, "File edited successfully") {
+			t.Errorf("FileEdit() result = %q, want to contain 'File edited successfully'", resp.Result)
+		}
+	} else {
+		t.Errorf("FileEdit() returned unexpected type: %T", result)
+	}
+
+	// Verify the file was modified
+	content, err := os.ReadFile(testFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := "Hello Universe\nThis is a test file"
+	if string(content) != expected {
+		t.Errorf("File content after edit = %q, want %q", string(content), expected)
+	}
+}
+
 func TestFileEditMultipleOccurrences(t *testing.T) {
 	t.Parallel()
 
