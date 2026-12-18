@@ -185,9 +185,9 @@ transitions:
 ```
 task_types: [scan-workflow, scanning, analysis]
 
-1. task-1 (type: scan-workflow, priority: 0) → executed first
-2. task-2, task-3 (type: scanning, priority: 1) → executed next (alphabetically)
-3. task-4 (type: analysis, priority: 2) → executed last
+1. task-000001 (type: scan-workflow, priority: 0) → executed first
+2. task-000002, task-000003 (type: scanning, priority: 1) → executed next (alphabetically)
+3. task-000004 (type: analysis, priority: 2) → executed last
 ```
 
 **Backward compatibility:**
@@ -364,7 +364,7 @@ task_create({
 
 **Behavior:**
 - The new task is added to the engine's task map and will be picked up by the main execution loop
-- Task IDs are automatically generated and guaranteed to be unique (e.g., `task-2`, `task-3`, etc.)
+- Task IDs are automatically generated and guaranteed to be unique (e.g., `task-000002`, `task-000003`, etc.)
 - The task must have a matching transition in the flow definition (based on `task_type` and `state`)
 - Created tasks are processed in deterministic order (sorted by task ID)
 - If no transition matches the task's type and state, the task is marked as `completed` (terminal state)
@@ -407,18 +407,18 @@ The tool returns formatted output with the last `ContextEntry` from each complet
 ```
 Results from 3 completed "scanning" tasks:
 
---- task-2 ---
+--- task-000002 ---
 Found 5 vulnerabilities in auth module:
 1. SQL injection in login handler
 2. XSS in user profile page
 ...
 
---- task-3 ---
+--- task-000003 ---
 Found 2 vulnerabilities in API module:
 1. Missing rate limiting
 2. Insecure direct object reference
 
---- task-4 ---
+--- task-000004 ---
 No vulnerabilities found in public module
 ```
 
@@ -468,7 +468,7 @@ transitions:
 func (e *Engine) Run(ctx context.Context, initialInput string) error {
     // Create initial task with Type = flow.Name, State = "new"
     initialTask := &Task{
-        ID:          "task-1",
+        ID:          "task-000001",
         Type:        e.flow.Name,
         State:       "new",
         Description: initialInput,
@@ -566,30 +566,30 @@ When a task exceeds the transition limit for a rule:
 ```
 1. User runs: /flow dev-workflow Implement YAML config support
 
-2. Engine creates task-1: type="dev-workflow", state="new"
+2. Engine creates task-000001: type="dev-workflow", state="new"
    → transition: dev-workflow + new → explorer
    → explorer researches, calls task_state("explored", "Found files...")
    → explorer response added to context
 
-3. task-1 in state "explored"
+3. task-000001 in state "explored"
    → transition: dev-workflow + explored → gocoder
    → gocoder implements, calls task_state("implemented", "Modified files...")
    → gocoder response added to context
 
-4. task-1 in state "implemented"
+4. task-000001 in state "implemented"
    → transition: dev-workflow + implemented → reviewer
    → reviewer checks, calls task_state("approved", "All checks passed")
 
-5. task-1 in state "approved"
+5. task-000001 in state "approved"
    → transition: dev-workflow + approved → gocoder
    → gocoder finalizes, calls task_state("done")
 
-6. task-1 in state "done"
+6. task-000001 in state "done"
    → transition: dev-workflow + done → explorer
    → explorer verifies
 
 7. No transition for state "done" (or agent marks it terminal)
-   → task-1 state = "completed"
+   → task-000001 state = "completed"
    → No active tasks → flow complete
 ```
 
@@ -605,13 +605,13 @@ When a task exceeds the transition limit for a rule:
 
 **Example:**
 ```
-task-1: implemented → reviewer (count: 1/3) → needs_fix
-task-1: needs_fix → gocoder (count: 1/5) → implemented
-task-1: implemented → reviewer (count: 2/3) → needs_fix
-task-1: needs_fix → gocoder (count: 2/5) → implemented
-task-1: implemented → reviewer (count: 3/3) → needs_fix
-task-1: needs_fix → gocoder (count: 3/5) → implemented
-task-1: implemented → reviewer (count: 4 > 3) → STUCK → logged, skipped
+task-000001: implemented → reviewer (count: 1/3) → needs_fix
+task-000001: needs_fix → gocoder (count: 1/5) → implemented
+task-000001: implemented → reviewer (count: 2/3) → needs_fix
+task-000001: needs_fix → gocoder (count: 2/5) → implemented
+task-000001: implemented → reviewer (count: 3/3) → needs_fix
+task-000001: needs_fix → gocoder (count: 3/5) → implemented
+task-000001: implemented → reviewer (count: 4 > 3) → STUCK → logged, skipped
 ```
 
 ## Task Lifecycle

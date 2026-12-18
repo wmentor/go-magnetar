@@ -52,7 +52,7 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 	// Create initial task using the counter for unique ID generation
 	e.taskCounter++
 	initialTask := &Task{
-		ID:               fmt.Sprintf("task-%d", e.taskCounter),
+		ID:               formatTaskID(e.taskCounter),
 		Type:             e.flow.Name, // Use flow name as initial task type
 		State:            "new",
 		Description:      initialInput,
@@ -122,7 +122,7 @@ func (e *Engine) CreateTask(taskType, description, state string) (string, error)
 
 	// Generate unique task ID
 	e.taskCounter++
-	taskID := fmt.Sprintf("task-%d", e.taskCounter)
+	taskID := formatTaskID(e.taskCounter)
 
 	task := &Task{
 		ID:               taskID,
@@ -140,6 +140,10 @@ func (e *Engine) CreateTask(taskType, description, state string) (string, error)
 	e.printer.SetFlowProgress(done, total)
 
 	return taskID, nil
+}
+
+func formatTaskID(counter int) string {
+	return fmt.Sprintf("task-%06d", counter)
 }
 
 // ChangeState is called by task_state tool to update task state.
