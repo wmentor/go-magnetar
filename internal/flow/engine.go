@@ -46,6 +46,9 @@ func NewEngine(flow *Flow, agentStore AgentAdapter, p printer.Printer) *Engine {
 
 // Run executes the flow starting with an initial task.
 func (e *Engine) Run(ctx context.Context, initialInput string) error {
+	// Reset flow progress when flow completes (success or error)
+	defer e.printer.SetFlowProgress(0, 0)
+
 	// Create initial task using the counter for unique ID generation
 	e.taskCounter++
 	initialTask := &Task{
@@ -132,6 +135,10 @@ func (e *Engine) CreateTask(taskType, description, state string) (string, error)
 
 	e.tasks[taskID] = task
 
+	// Update spinner progress to reflect the newly created task
+	done, total := e.flowProgress()
+	e.printer.SetFlowProgress(done, total)
+
 	return taskID, nil
 }
 
@@ -155,6 +162,10 @@ func (e *Engine) ChangeState(taskID, newState string, contextData string) error 
 			Data:   contextData,
 		})
 	}
+
+	// Update spinner progress to reflect the state change
+	done, total := e.flowProgress()
+	e.printer.SetFlowProgress(done, total)
 
 	return nil
 }
@@ -281,6 +292,10 @@ func (e *Engine) executeTask(ctx context.Context, task *Task, transition *Transi
 	e.printer.SetActivity(transition.Agent)
 	defer e.printer.SetActivity("")
 
+	// Report flow progress: count tasks in terminal states vs total tasks
+	done, total := e.flowProgress()
+	e.printer.SetFlowProgress(done, total)
+
 	// Call agent
 	response, err := agent.Ask(ctx, prompt)
 	if err != nil {
@@ -326,4 +341,18 @@ func (e *Engine) buildPrompt(task *Task, template string) string {
 	}
 
 	return result
+}
+
+// flowProgress returns the number of tasks in terminal states and the total task count.
+// Terminal states are: completed, aborted, stuck.
+func (e *Engine) flowProgress() (int, int) {
+	total := len(e.tasks)
+	done := 0
+	for _, task := range e.tasks {
+		switch task.State {
+		case "completed", "aborted", "stuck":
+			done++
+		}
+	}
+	return done, total
 }

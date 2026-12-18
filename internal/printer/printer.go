@@ -33,6 +33,9 @@ const (
 	IconURL     = Icon("🌐")
 )
 
+// Printer defines the interface for output and interaction.
+//
+//nolint:interfacebloat // The interface is intentionally comprehensive to support multiple output modes (console, TUI, multi)
 type Printer interface {
 	Verbose(enable bool)
 	Debug(message string, params ...any)
@@ -49,6 +52,9 @@ type Printer interface {
 	// SetActivity sets the current activity name (e.g., subagent name) for status display.
 	// An empty string clears the activity.
 	SetActivity(name string)
+	// SetFlowProgress reports the number of completed tasks and total tasks in a flow.
+	// When total is 0, the progress indicator is hidden (non-flow context).
+	SetFlowProgress(done, total int)
 }
 
 // printer is safe for concurrent use: writes are serialized, so the lines of
@@ -215,6 +221,10 @@ func (p *printer) SetActivity(name string) {
 	// No-op for console printer — activity is only relevant for TUI
 }
 
+func (p *printer) SetFlowProgress(done, total int) {
+	// No-op for console printer — flow progress is only relevant for TUI
+}
+
 func (p *printer) PrintRaw(data string) {
 	if p.verbose.Load() {
 		// one lock for the whole block, so another caller's line can't land inside it
@@ -246,4 +256,9 @@ func StreamOutput(label string, data string) {
 // SetActivity sets the current activity name for status display.
 func SetActivity(name string) {
 	GetDefault().SetActivity(name)
+}
+
+// SetFlowProgress reports the number of completed tasks and total tasks in a flow.
+func SetFlowProgress(done, total int) {
+	GetDefault().SetFlowProgress(done, total)
 }
