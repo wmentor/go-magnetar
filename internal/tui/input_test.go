@@ -17,8 +17,8 @@ func TestHandleKey_CursorMovement(t *testing.T) {
 		wantCursorPos int
 	}{
 		{
-			name:          "ctrl+^ moves cursor to start",
-			key:           "ctrl+^",
+			name:          "ctrl+a moves cursor to start",
+			key:           "ctrl+a",
 			initialValue:  "hello world",
 			wantCursorPos: 0,
 		},
@@ -29,8 +29,8 @@ func TestHandleKey_CursorMovement(t *testing.T) {
 			wantCursorPos: 11, // len("hello world")
 		},
 		{
-			name:          "ctrl+^ on empty input",
-			key:           "ctrl+^",
+			name:          "ctrl+a on empty input",
+			key:           "ctrl+a",
 			initialValue:  "",
 			wantCursorPos: 0,
 		},
@@ -57,16 +57,12 @@ func TestHandleKey_CursorMovement(t *testing.T) {
 			}
 
 			// Create key message
-			msg := tea.KeyMsg{
-				Type:  tea.KeyRunes,
-				Runes: []rune{},
-			}
-			// Set the string representation for the key
+			var msg tea.KeyMsg
 			switch tt.key {
-			case "ctrl+^":
-				msg.Type = tea.KeyCtrlCaret
+			case "ctrl+a":
+				msg = tea.KeyMsg{Type: tea.KeyCtrlA}
 			case "ctrl+e":
-				msg.Type = tea.KeyCtrlE
+				msg = tea.KeyMsg{Type: tea.KeyCtrlE}
 			}
 
 			// Call handleKey
@@ -99,11 +95,11 @@ func TestHandleKey_CursorMovementDoesNotQuit(t *testing.T) {
 		quitting: false,
 	}
 
-	// Test ctrl+^
-	msg := tea.KeyMsg{Type: tea.KeyCtrlCaret}
+	// Test ctrl+a
+	msg := tea.KeyMsg{Type: tea.KeyCtrlA}
 	m.handleKey(msg)
 	if m.quitting {
-		t.Error("ctrl+^ should not set quitting flag")
+		t.Error("ctrl+a should not set quitting flag")
 	}
 
 	// Test ctrl+e

@@ -49,7 +49,7 @@ func formatHelp(cmds []plugin.ChatCommand) string {
 	}
 	sb.WriteString("\n## Keyboard shortcuts\n\n")
 	sb.WriteString("- ↑/↓: navigate command history\n")
-	sb.WriteString("- Ctrl+^: move cursor to start of input line\n")
+	sb.WriteString("- Ctrl+A: move cursor to start of input line\n")
 	sb.WriteString("- Ctrl+E: move cursor to end of input line\n")
 	return sb.String()
 }

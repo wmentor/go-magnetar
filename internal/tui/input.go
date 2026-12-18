@@ -98,7 +98,7 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 		m.blocks = nil
 		m.rendered = nil
 		m.refreshViewport()
-	case "ctrl+^":
+	case "ctrl+a":
 		m.input.CursorStart()
 		m.input, _ = m.input.Update(nil)
 		m.syncInputHeight()
