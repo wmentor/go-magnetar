@@ -233,6 +233,41 @@ confluence:
 	assert.Contains(t, desc, "search")
 }
 
+// TestSearchTool_SearchNegativeLimitUsesDefault verifies a negative limit
+// falls back to the default page size instead of reaching the API.
+func TestSearchTool_SearchNegativeLimitUsesDefault(t *testing.T) {
+	t.Parallel()
+
+	body := []byte(`{"results":[],"start":0,"limit":25,"size":0,"totalSize":0,"cqlQuery":"text ~ \"test\" and type=page order by favorite desc","searchDuration":0}`)
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     map[string][]string{"Content-Type": {"application/json"}},
+		Body:       &mockReadCloser{data: body, pos: 0},
+	}
+
+	client := &mockClient{resp: resp}
+	clientFactory := &mockClientFactory{client: client}
+
+	configPath := t.TempDir() + "/config.yml"
+	configContent := `version: "1.0"
+profile: default
+confluence:
+  enable: true
+  base_url: "https://confluence.example.com"
+  api_key: test-token
+`
+	assert.NoError(t, os.WriteFile(configPath, []byte(configContent), 0o600))
+
+	cfg, err := config.Load(configPath)
+	assert.NoError(t, err)
+
+	tool := NewSearchTool(cfg, printer.GetDefault(), clientFactory)
+	_, err = tool.Search(context.Background(), &SearchParams{Query: "test", Limit: -1})
+	assert.NoError(t, err)
+	assert.NotNil(t, client.lastReq)
+	assert.Equal(t, "25", client.lastReq.URL.Query().Get("limit"))
+}
+
 // mockReadCloser implements io.ReadCloser
 type mockReadCloser struct {
 	data []byte
