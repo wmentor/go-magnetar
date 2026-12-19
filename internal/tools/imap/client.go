@@ -19,7 +19,10 @@ const (
 	encryptionNone     = "none"
 )
 
-var ErrInvalidPort = errors.New("imap: invalid port")
+var (
+	ErrInvalidHost = errors.New("imap: host is not configured")
+	ErrInvalidPort = errors.New("imap: invalid port")
+)
 
 type tool struct{ state *plugin.State }
 
@@ -29,7 +32,7 @@ func (t *tool) connect(ctx context.Context) (*imapclient.Client, error) {
 	cfg := t.state.Config
 	host := strings.TrimSpace(cfg.String("imap.host"))
 	if host == "" {
-		return nil, errors.New("imap: host is not configured")
+		return nil, ErrInvalidHost
 	}
 	port := cfg.Int("imap.port")
 	if port < 1 || port > 65535 {
