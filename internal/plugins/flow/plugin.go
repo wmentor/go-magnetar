@@ -11,7 +11,8 @@ func init() {
 }
 
 type Plugin struct {
-	state *plugin.State
+	state     *plugin.State
+	flowTools []*flowtool.FlowTool
 }
 
 func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
@@ -28,6 +29,17 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	// Register task_results tool
 	taskResultsTool := flowtool.NewTaskResultsTool(s.Printer)
 	s.ToolStore.Register(taskResultsTool.Name(), taskResultsTool.Description(), taskResultsTool.Exec, tools.OptionSequential())
+
+	// Register flow tools if FlowStore is available
+	if s.FlowStore != nil {
+		p.flowTools = make([]*flowtool.FlowTool, 0)
+
+		for _, flowInfo := range s.FlowStore.List() {
+			flowTool := flowtool.NewFlowTool(flowInfo.Name, s)
+			p.flowTools = append(p.flowTools, flowTool)
+			s.ToolStore.Register(flowTool.Name(), flowTool.Description(), flowTool.Exec, tools.OptionSequential())
+		}
+	}
 
 	return nil
 }
