@@ -266,6 +266,20 @@ The SMTP plugin enables sending emails with Markdown content (automatically conv
 
 See [plugin_smtp.md](./plugin_smtp.md) for detailed information about SMTP configuration and usage examples.
 
+#### IMAP (`imap`)
+
+| Key | Type | Description |
+|---|---|---|
+| `enable` | boolean | Enable IMAP reading (default: `false`) |
+| `host` | string | IMAP server hostname |
+| `port` | integer | IMAP server port (default: `993`) |
+| `username` | string | IMAP authentication username |
+| `password` | string | IMAP authentication password; supports `$env:` substitution |
+| `encryption` | string | `tls` (default), `starttls`, or `none` |
+| `folder` | string | Default mailbox (default: `INBOX`) |
+
+See [plugin_imap.md](./plugin_imap.md) for tool usage.
+
 #### Slack (`slack`)
 
 | Key | Type | Description |
@@ -487,6 +501,7 @@ All YAML files matching the pattern `<config_dir>/plugins/*.yml` are automatical
 - `plugins/rag.yml` — Retrieval-Augmented Generation
 - `plugins/guard.yml` — Command guard
 - `plugins/smtp.yml` — SMTP email sending
+- `plugins/imap.yml` — IMAP email reading
 - `plugins/ssh.yml` — SSH execution
 - `plugins/web.yml` — Web proxy settings
 - `plugins/slack.yml` — Slack integration
@@ -506,6 +521,7 @@ All YAML files matching the pattern `<config_dir>/plugins/*.yml` are automatical
     ├── rag.yml         # RAG settings
     ├── guard.yml       # Guard settings
     ├── smtp.yml        # SMTP settings
+    ├── imap.yml        # IMAP settings
     ├── ssh.yml         # SSH settings
     ├── web.yml         # Web proxy settings
     └── slack.yml       # Slack settings
@@ -537,6 +553,7 @@ include:
   - plugins/rag.yml
   - plugins/guard.yml
   - plugins/smtp.yml
+  - plugins/imap.yml
   - plugins/ssh.yml
   - plugins/web.yml
 ```
