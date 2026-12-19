@@ -51,6 +51,9 @@ func (p *Plugin) execute(ctx context.Context, input *plugin.ChatCommandInput) (*
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "Available flows:\n\n")
 		for _, f := range flows {
+			if f.HideCommand {
+				continue
+			}
 			fmt.Fprintf(&sb, "- **%s**: %s\n", f.Name, f.Description)
 		}
 

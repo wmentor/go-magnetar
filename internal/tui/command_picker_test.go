@@ -207,3 +207,107 @@ func TestAcceptPicker_MultipleMatchesAfterExpansion(t *testing.T) {
 		t.Errorf("Expected input to remain '/fl', got '%s'", currentValue)
 	}
 }
+
+// mockFlowStore implements plugin.FlowStore for testing.
+type mockFlowStore struct {
+	flows []plugin.FlowInfo
+}
+
+func (m *mockFlowStore) List() []plugin.FlowInfo {
+	return m.flows
+}
+
+func (m *mockFlowStore) Exec(ctx context.Context, flowName string, input string) error {
+	return nil
+}
+
+func TestSlashCommands_HideCommandFilter(t *testing.T) {
+	t.Parallel()
+
+	ta := textarea.New()
+	ta.SetValue("/")
+
+	m := &model{
+		input: ta,
+		state: &plugin.State{
+			FlowStore: &mockFlowStore{
+				flows: []plugin.FlowInfo{
+					{Name: "visible-flow", Description: "Visible flow", HideCommand: false},
+					{Name: "hidden-flow", Description: "Hidden flow", HideCommand: true},
+					{Name: "another-visible", Description: "Another visible", HideCommand: false},
+				},
+			},
+		},
+	}
+
+	cmds := m.slashCommands()
+
+	// Count flow commands
+	flowCmds := 0
+	hasVisible := false
+	hasHidden := false
+	hasAnother := false
+
+	for _, cmd := range cmds {
+		if cmd.cmd == "/visible-flow" {
+			hasVisible = true
+			flowCmds++
+		}
+		if cmd.cmd == "/hidden-flow" {
+			hasHidden = true
+			flowCmds++
+		}
+		if cmd.cmd == "/another-visible" {
+			hasAnother = true
+			flowCmds++
+		}
+	}
+
+	// Should have 2 visible flows, not the hidden one
+	if flowCmds != 2 {
+		t.Errorf("Expected 2 visible flow commands, got %d", flowCmds)
+	}
+	if !hasVisible {
+		t.Error("Expected /visible-flow to be present")
+	}
+	if hasHidden {
+		t.Error("Expected /hidden-flow to be filtered out")
+	}
+	if !hasAnother {
+		t.Error("Expected /another-visible to be present")
+	}
+}
+
+func TestSlashCommands_AllFlowsHidden(t *testing.T) {
+	t.Parallel()
+
+	ta := textarea.New()
+	ta.SetValue("/")
+
+	m := &model{
+		input: ta,
+		state: &plugin.State{
+			FlowStore: &mockFlowStore{
+				flows: []plugin.FlowInfo{
+					{Name: "hidden1", Description: "Hidden 1", HideCommand: true},
+					{Name: "hidden2", Description: "Hidden 2", HideCommand: true},
+				},
+			},
+		},
+	}
+
+	cmds := m.slashCommands()
+
+	// Count flow commands
+	flowCmds := 0
+	for _, cmd := range cmds {
+		if cmd.cmd == "/hidden1" || cmd.cmd == "/hidden2" {
+			flowCmds++
+		}
+	}
+
+	// Should have 0 flow commands
+	if flowCmds != 0 {
+		t.Errorf("Expected 0 flow commands when all hidden, got %d", flowCmds)
+	}
+}

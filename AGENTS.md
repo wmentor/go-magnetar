@@ -437,6 +437,30 @@ hide:
 
 Combine with `hide.command: true` to completely hide an agent from both the chat interface and the tool system. See [docs/agent_system.md](./docs/agent_system.md) for details.
 
+### Hiding Flows
+
+Flows can be hidden from the LLM tool registry and/or the chat command listing using the `hide` section in the flow YAML:
+
+```yaml
+name: internal-workflow
+description: Internal workflow not exposed to LLM
+
+hide:
+  tool: true     # Don't register as flow_<name> tool
+  command: true  # Don't show in /flow listing
+```
+
+**Behavior:**
+- `hide.tool: true` — The flow is not registered as a `flow_<name>` tool, so the LLM cannot invoke it directly
+- `hide.command: true` — The flow is not shown in the `/flow` command listing, but can still be executed via `/flow <name>` if the user knows the name
+- Both parameters default to `false` if not specified
+- Hidden flows can still be executed programmatically via `FlowStore.Exec()`
+
+This is useful for:
+- Internal workflows that should only be triggered by other flows
+- Experimental flows not yet ready for general use
+- Reducing LLM context by hiding rarely-used flows
+
 ## Tool Architecture
 
 **IMPORTANT**: Tools must be added using the plugin registration pattern described below. Direct modifications to core agent code are not acceptable.

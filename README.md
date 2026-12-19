@@ -214,7 +214,7 @@ Beyond answering questions, the agent has access to tools it can call automatica
 | Tool | Description |
 |---|---|
 | `agent_<name>` | Spawn a specialized subagent for complex tasks (exploration, research, parallel work) |
-| `flow_<name>` | Execute a declarative multi-step workflow defined in YAML (e.g., `flow_dev_workflow`) |
+| `flow_<name>` | Execute a declarative multi-step workflow defined in YAML (flows with `hide.tool: true` are excluded) |
 
 For a complete list of tools and their detailed documentation, see [docs/agent_tools.md](./docs/agent_tools.md).
 
@@ -394,7 +394,7 @@ The agent will now search the knowledge base before answering any question.
 | `/confluence.edit <url> <content>` | — | Edit a Confluence page by URL with Markdown content |
 | `/idxtab <file>` | — | Index multiple documents from a JSON lines file |
 | `/session.save <file>` | — | Save conversation to a JSON file |
-| `/flow` | — | List available flows |
+| `/flow` | — | List available flows (flows with `hide.command: true` are excluded) |
 | `/<flow-name> [message]` | — | Execute a flow directly (e.g., `/dev-workflow Implement feature`) |
 | `<shell command>` | — | If your message starts with a shell command (e.g., `ls`, `git`, `cat`), the agent automatically detects it and executes it in your shell, allowing you to combine the chat interface with your terminal interpreter without switching contexts |
 

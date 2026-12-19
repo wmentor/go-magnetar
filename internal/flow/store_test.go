@@ -679,3 +679,204 @@ transitions:
 	require.NoError(t, err)
 	assert.Empty(t, flow.TaskTypes)
 }
+
+func TestStore_Load_HideFields(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		flowName     string
+		flowYAML     string
+		wantHideCmd  bool
+		wantHideTool bool
+	}{
+		{
+			name:     "hide.command true",
+			flowName: "hidden-cmd",
+			flowYAML: `
+name: hidden-cmd
+description: Hidden from command
+hide:
+  command: true
+transitions:
+  - task_type: hidden-cmd
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+			wantHideCmd:  true,
+			wantHideTool: false,
+		},
+		{
+			name:     "hide.tool true",
+			flowName: "hidden-tool",
+			flowYAML: `
+name: hidden-tool
+description: Hidden from tool
+hide:
+  tool: true
+transitions:
+  - task_type: hidden-tool
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+			wantHideCmd:  false,
+			wantHideTool: true,
+		},
+		{
+			name:     "both hide fields true",
+			flowName: "hidden-both",
+			flowYAML: `
+name: hidden-both
+description: Hidden from both
+hide:
+  command: true
+  tool: true
+transitions:
+  - task_type: hidden-both
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+			wantHideCmd:  true,
+			wantHideTool: true,
+		},
+		{
+			name:     "no hide section",
+			flowName: "visible-flow",
+			flowYAML: `
+name: visible-flow
+description: Visible flow
+transitions:
+  - task_type: visible-flow
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+			wantHideCmd:  false,
+			wantHideTool: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			err := os.WriteFile(filepath.Join(dir, "flow.yml"), []byte(tt.flowYAML), 0o644)
+			require.NoError(t, err)
+
+			p := printer.New(os.Stdout, false)
+			store := NewStore(p, nil)
+			err = store.Load(dir, "")
+			require.NoError(t, err)
+
+			flow, err := store.Get(tt.flowName)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.wantHideCmd, flow.Hide.Command, "Hide.Command")
+			assert.Equal(t, tt.wantHideTool, flow.Hide.Tool, "Hide.Tool")
+		})
+	}
+}
+
+func TestStore_List_HideFieldsPopulated(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	// Write flows with different hide configurations
+	flows := []struct {
+		filename string
+		content  string
+	}{
+		{
+			filename: "visible.yml",
+			content: `
+name: visible-flow
+description: Visible flow
+transitions:
+  - task_type: visible-flow
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+		},
+		{
+			filename: "hidden-cmd.yml",
+			content: `
+name: hidden-cmd-flow
+description: Hidden from command
+hide:
+  command: true
+transitions:
+  - task_type: hidden-cmd-flow
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+		},
+		{
+			filename: "hidden-tool.yml",
+			content: `
+name: hidden-tool-flow
+description: Hidden from tool
+hide:
+  tool: true
+transitions:
+  - task_type: hidden-tool-flow
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+		},
+		{
+			filename: "hidden-both.yml",
+			content: `
+name: hidden-both-flow
+description: Hidden from both
+hide:
+  command: true
+  tool: true
+transitions:
+  - task_type: hidden-both-flow
+    state: new
+    agent: analyzer
+    prompt: Analyze
+`,
+		},
+	}
+
+	for _, f := range flows {
+		err := os.WriteFile(filepath.Join(dir, f.filename), []byte(f.content), 0o644)
+		require.NoError(t, err)
+	}
+
+	p := printer.New(os.Stdout, false)
+	store := NewStore(p, nil)
+	err := store.Load(dir, "")
+	require.NoError(t, err)
+
+	list := store.List()
+	require.Len(t, list, 4)
+
+	// Build a map for easy lookup
+	flowMap := make(map[string]plugin.FlowInfo)
+	for _, f := range list {
+		flowMap[f.Name] = f
+	}
+
+	// Verify hide fields are populated correctly
+	assert.False(t, flowMap["visible-flow"].HideCommand)
+	assert.False(t, flowMap["visible-flow"].HideTool)
+
+	assert.True(t, flowMap["hidden-cmd-flow"].HideCommand)
+	assert.False(t, flowMap["hidden-cmd-flow"].HideTool)
+
+	assert.False(t, flowMap["hidden-tool-flow"].HideCommand)
+	assert.True(t, flowMap["hidden-tool-flow"].HideTool)
+
+	assert.True(t, flowMap["hidden-both-flow"].HideCommand)
+	assert.True(t, flowMap["hidden-both-flow"].HideTool)
+}

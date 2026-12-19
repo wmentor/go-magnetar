@@ -6,6 +6,8 @@ import "context"
 type FlowInfo struct {
 	Name        string
 	Description string
+	HideCommand bool
+	HideTool    bool
 }
 
 // FlowStore is the interface for flow storage and execution.

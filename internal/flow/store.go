@@ -127,6 +127,8 @@ func (s *Store) List() []plugin.FlowInfo {
 			result = append(result, plugin.FlowInfo{
 				Name:        f.Name,
 				Description: f.Description,
+				HideCommand: f.Hide.Command,
+				HideTool:    f.Hide.Tool,
 			})
 		}
 	}
