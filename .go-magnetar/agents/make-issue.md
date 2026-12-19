@@ -3,6 +3,8 @@ name: make-issue
 description: Create GitHub issues from user requests
 temperature: 0.2
 disable: false
+hide:
+  tool: true
 tools:
   - agent_explorer
   - file_read

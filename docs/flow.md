@@ -233,6 +233,33 @@ Flows are loaded from the global configuration directory:
   code-review.yml       # global flow
 ```
 
+## Flow-Only Agents
+
+Agents used exclusively as flow steps can suppress their `agent_<name>` tool registration to reduce LLM context clutter. Set `hide.tool: true` in the agent's YAML frontmatter:
+
+```yaml
+---
+name: flow-scanner
+description: Scans targets for vulnerabilities
+tools:
+  - system_grep
+  - file_read
+hide:
+  tool: true
+---
+You are a security scanner...
+```
+
+**Behavior with `hide.tool: true`:**
+- ❌ No `agent_flow_scanner` tool registered for other agents
+- ✅ Still invocable by flow engine transitions
+- ✅ Still accessible via `AgentStore.Get()` programmatically
+- ✅ Still listed in `/agent` command output (unless `hide.command: true` is also set)
+
+Combine with `hide.command: true` to completely hide an agent from both the chat interface and the tool system while keeping it available for flow execution only.
+
+See [agent_system.md](./agent_system.md) for complete documentation on hidden agents.
+
 ## Agent Tools
 
 ### `task_state` — change current task state

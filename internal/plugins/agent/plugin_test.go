@@ -241,3 +241,62 @@ func TestPlugin_InitNoAgents(t *testing.T) {
 	tools := state.ToolStore.Tools()
 	assert.Equal(t, 0, len(tools), "should register 0 tools when no agents available")
 }
+
+func TestPlugin_Init_HideTool(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	configPath := tmpDir + "/config.yml"
+	cfg := `version: "1.0"`
+	require.NoError(t, os.WriteFile(configPath, []byte(cfg), 0o644))
+
+	cfgLoaded, err := config.Load(configPath)
+	require.NoError(t, err)
+
+	p := printer.GetDefault()
+	clientFactory := testdata.NewClientFactory(t)
+	maskService := mask.NewService(cfgLoaded)
+
+	// Create agent store with a hidden tool agent
+	agentStore := &mockAgentStore{
+		agents: map[string]*plugin.Agent{
+			"visible-agent": {
+				Name:        "visible-agent",
+				Description: "Visible agent",
+				Disable:     false,
+				HideTool:    false,
+			},
+			"hidden-tool-agent": {
+				Name:        "hidden-tool-agent",
+				Description: "Hidden tool agent",
+				Disable:     false,
+				HideTool:    true,
+			},
+		},
+	}
+
+	state := &plugin.State{
+		Config:           cfgLoaded,
+		Printer:          p,
+		ToolStore:        tools.NewStore(maskService),
+		RequesterFactory: clientFactory,
+		AgentStore:       agentStore,
+	}
+
+	hub := &mockHub{}
+	plugin := &Plugin{}
+	err = plugin.Init(state, hub)
+	require.NoError(t, err)
+
+	// Verify only visible agent tool was registered
+	tools := state.ToolStore.Tools()
+	assert.Equal(t, 1, len(tools), "should register 1 tool for visible agent")
+
+	// Verify visible agent tool is registered
+	_, err = state.ToolStore.GetTool("agent_visible_agent")
+	assert.NoError(t, err, "agent_visible_agent tool should be registered")
+
+	// Verify hidden tool agent is NOT registered
+	_, err = state.ToolStore.GetTool("agent_hidden_tool_agent")
+	assert.Error(t, err, "hidden tool agent should not be registered")
+}

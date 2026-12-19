@@ -33,6 +33,10 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 			continue
 		}
 
+		if agentDef.HideTool {
+			continue
+		}
+
 		tool := agent.NewTool(agentDef.Name, state)
 		p.tools = append(p.tools, tool)
 		state.ToolStore.Register(tool.Name(), tool.Description(), tool.Exec, tools.OptionAgent())

@@ -2,8 +2,10 @@
 name: commit-message
 description: Create GitHub commit message
 disable: false
+hide:
+  tool: true
 tools:
-    - local_changes
+  - local_changes
 ---
 
 # Commit Message Skill

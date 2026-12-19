@@ -6,6 +6,7 @@ disable: false
 context: false
 hide:
   command: true
+  tool: true
 tools:
   - file_read
   - system_grep
