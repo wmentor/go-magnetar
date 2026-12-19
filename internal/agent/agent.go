@@ -1153,6 +1153,27 @@ func (b *Agent) HandleCommand(ctx context.Context, line string, knownCommands []
 			return resp, nil
 		}
 	}
+
+	// Check if the command name matches a flow name (direct flow invocation)
+	if state != nil && state.FlowStore != nil {
+		flows := state.FlowStore.List()
+		for _, flow := range flows {
+			if strings.EqualFold(name, flow.Name) {
+				// Execute the flow directly
+				if err := state.FlowStore.Exec(ctx, flow.Name, args); err != nil {
+					return &plugin.ChatCommandResponse{
+						Stdout: fmt.Sprintf("Flow execution failed: %v", err),
+						NoLog:  true,
+					}, nil
+				}
+				return &plugin.ChatCommandResponse{
+					Stdout: fmt.Sprintf("Flow '%s' completed successfully", flow.Name),
+					NoLog:  true,
+				}, nil
+			}
+		}
+	}
+
 	return nil, plugin.ErrNoCommand
 }
 

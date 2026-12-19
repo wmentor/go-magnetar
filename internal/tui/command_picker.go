@@ -43,6 +43,22 @@ func (m *model) slashCommands() []slashCommand {
 			})
 		}
 	}
+
+	// Add flows as slash commands
+	if m.state != nil && m.state.FlowStore != nil {
+		flows := m.state.FlowStore.List()
+		for _, flow := range flows {
+			desc := flow.Description
+			if desc == "" {
+				desc = "Flow"
+			}
+			cmds = append(cmds, slashCommand{
+				cmd:  "/" + flow.Name,
+				desc: desc + " (flow)",
+			})
+		}
+	}
+
 	return cmds
 }
 

@@ -655,29 +655,69 @@ task-000001: implemented → reviewer (count: 4 > 3) → STUCK → logged, skipp
 - If any tasks are stuck, the flow returns an error listing them
 - Context cancellation (e.g., Ctrl+C) stops the engine immediately
 
-## Chat Command
+## Chat Commands
 
-### `/flow` — list or execute flows
+### `/flow` — list available flows
 
 ```bash
-# List all available (enabled) flows
 > /flow
 Available flows:
 
 - **dev-workflow**: Full development cycle: research → implementation → review
 - **code-review**: Automated code review process
+```
 
+### Direct flow invocation
+
+Flows can be invoked directly as slash commands using the flow name:
+
+```bash
 # Execute a flow with initial input
-> /flow dev-workflow Implement YAML config support
+> /dev-workflow Implement YAML config support
 Starting flow: dev-workflow
 ...
 Flow 'dev-workflow' completed successfully
+
+# Execute a flow without input
+> /scan-flow
+Starting flow: scan-flow
+...
+```
+
+**Syntax:** `/<flow-name> [message]`
+
+- `/<flow-name>` — executes the flow with an empty initial input
+- `/<flow-name> <message>` — executes the flow with the given message as the initial task description
+- Matching is case-insensitive (`/Dev-Workflow` works the same as `/dev-workflow`)
+
+### `/flow <name> <input>` — alternative syntax
+
+The original `/flow` command syntax is also supported:
+
+```bash
+> /flow dev-workflow Implement YAML config support
 ```
 
 **Behavior:**
 - `/flow` (no args) — lists all enabled flows with name and description
 - `/flow <name> <input>` — executes the named flow with the given initial task description
-- If the flow is not found, disabled, or fails, an error message is displayed
+
+### Command priority
+
+Registered chat commands always take precedence over flow names. If a flow has the same name as a built-in command (e.g., `help`), the built-in command is executed. This prevents naming conflicts.
+
+### Command picker integration
+
+Flows appear in the inline command picker (triggered by typing `/`) with a `(flow)` label in the description:
+
+```
+Commands
+  /dev-workflow    Full development cycle (flow)
+  /scan-flow       Security scan workflow (flow)
+  /help            Show the list of available chat commands
+```
+
+Use ↑/↓ to navigate and Tab to insert the selected command.
 
 ## Architecture
 
