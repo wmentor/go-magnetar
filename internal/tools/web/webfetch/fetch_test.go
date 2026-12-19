@@ -279,6 +279,29 @@ func TestFetchURLWithContentTypeBodySizeLimit(t *testing.T) {
 	}
 }
 
+type fakeTempFile struct {
+	name     string
+	writeErr error
+	closeErr error
+	closed   bool
+}
+
+func (f *fakeTempFile) Write(p []byte) (int, error) {
+	if f.writeErr != nil {
+		return 0, f.writeErr
+	}
+	return len(p), nil
+}
+
+func (f *fakeTempFile) Close() error {
+	f.closed = true
+	return f.closeErr
+}
+
+func (f *fakeTempFile) Name() string {
+	return f.name
+}
+
 func TestMimeCodecWork(t *testing.T) {
 	t.Parallel()
 
@@ -325,6 +348,44 @@ func TestMimeCodecWork(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+
+	t.Run("closes temp file on write error", func(t *testing.T) {
+		t.Parallel()
+
+		fakeFile := &fakeTempFile{
+			name:     "/nonexistent-magnetar-test-file",
+			writeErr: errors.New("disk full"),
+		}
+		got, err := tool.mimeCodecWorkWithTemp(
+			fakeReadCodec{out: "unused"},
+			[]byte("payload"),
+			func() (tempWriteCloser, error) {
+				return fakeFile, nil
+			},
+		)
+		require.ErrorContains(t, err, "write temp file error: disk full")
+		assert.Empty(t, got)
+		assert.True(t, fakeFile.closed, "temp file must be closed when write fails")
+	})
+
+	t.Run("returns close error", func(t *testing.T) {
+		t.Parallel()
+
+		fakeFile := &fakeTempFile{
+			name:     "/nonexistent-magnetar-test-file",
+			closeErr: errors.New("close failed"),
+		}
+		got, err := tool.mimeCodecWorkWithTemp(
+			fakeReadCodec{out: "unused"},
+			[]byte("payload"),
+			func() (tempWriteCloser, error) {
+				return fakeFile, nil
+			},
+		)
+		require.ErrorContains(t, err, "close temp file error: close failed")
+		assert.Empty(t, got)
+		assert.True(t, fakeFile.closed)
+	})
 }
 
 func TestWebFetchString(t *testing.T) {
