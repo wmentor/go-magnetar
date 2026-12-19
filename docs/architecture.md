@@ -513,6 +513,7 @@ type Agent struct {
     Profile        string
     AvailableTools []string
     Disable        bool
+    HideCommand    bool
     LoadContext    bool
     Temperature    *float64
 }

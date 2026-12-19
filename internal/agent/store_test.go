@@ -161,3 +161,78 @@ func TestStore_List_SkipsNilAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestStore_AddAgent_HideCommand(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		spec     string
+		wantHide bool
+		wantErr  bool
+	}{
+		{
+			name:     "hide.command true",
+			spec:     "---\nname: hidden-agent\ndescription: Hidden agent\nhide:\n  command: true\n---\nPrompt body\n",
+			wantHide: true,
+			wantErr:  false,
+		},
+		{
+			name:     "hide.command false",
+			spec:     "---\nname: visible-agent\ndescription: Visible agent\nhide:\n  command: false\n---\nPrompt body\n",
+			wantHide: false,
+			wantErr:  false,
+		},
+		{
+			name:     "hide section without command",
+			spec:     "---\nname: partial-agent\ndescription: Partial agent\nhide:\n---\nPrompt body\n",
+			wantHide: false,
+			wantErr:  false,
+		},
+		{
+			name:     "no hide section",
+			spec:     "---\nname: normal-agent\ndescription: Normal agent\n---\nPrompt body\n",
+			wantHide: false,
+			wantErr:  false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+
+			store := NewStore()
+
+			err := store.AddAgent(tt.spec)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			// Extract agent name from spec
+			lines := strings.Split(tt.spec, "\n")
+			var agentName string
+			for _, line := range lines {
+				if after, ok := strings.CutPrefix(line, "name:"); ok {
+					agentName = strings.TrimSpace(after)
+					break
+				}
+			}
+
+			agent, err := store.Get(agentName)
+			if err != nil {
+				t.Fatalf("expected agent to exist: %v", err)
+			}
+
+			if agent.HideCommand != tt.wantHide {
+				t.Errorf("HideCommand = %v, want %v", agent.HideCommand, tt.wantHide)
+			}
+		})
+	}
+}

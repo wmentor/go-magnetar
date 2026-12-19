@@ -4,6 +4,8 @@ description: "Read-only package scanner for flows: finds bugs and reports them i
 temperature: 0.1
 disable: false
 context: false
+hide:
+  command: true
 tools:
   - file_read
   - system_grep

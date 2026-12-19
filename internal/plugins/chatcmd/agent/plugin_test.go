@@ -109,6 +109,96 @@ func TestAgentPlugin_Init(t *testing.T) {
 	}
 }
 
+func TestAgentPlugin_Init_WithHiddenAgents(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		agents        []*plugin.Agent
+		expectedCmds  int
+		expectedNames []string
+	}{
+		{
+			name: "all visible agents registered",
+			agents: []*plugin.Agent{
+				{Name: "research", Description: "Research assistant"},
+				{Name: "coding", Description: "Coding assistant"},
+			},
+			expectedCmds:  4, // agent + continue + research + coding
+			expectedNames: []string{"agent", "continue", "research", "coding"},
+		},
+		{
+			name: "hidden agents not registered",
+			agents: []*plugin.Agent{
+				{Name: "research", Description: "Research assistant"},
+				{Name: "internal", Description: "Internal agent", HideCommand: true},
+				{Name: "coding", Description: "Coding assistant"},
+			},
+			expectedCmds:  4, // agent + continue + research + coding (internal skipped)
+			expectedNames: []string{"agent", "continue", "research", "coding"},
+		},
+		{
+			name: "disabled agents not registered",
+			agents: []*plugin.Agent{
+				{Name: "research", Description: "Research assistant"},
+				{Name: "disabled", Description: "Disabled agent", Disable: true},
+				{Name: "coding", Description: "Coding assistant"},
+			},
+			expectedCmds:  4, // agent + continue + research + coding (disabled skipped)
+			expectedNames: []string{"agent", "continue", "research", "coding"},
+		},
+		{
+			name: "generic agent not registered",
+			agents: []*plugin.Agent{
+				{Name: "generic", Description: "Generic agent"},
+				{Name: "research", Description: "Research assistant"},
+			},
+			expectedCmds:  3, // agent + continue + research (generic skipped)
+			expectedNames: []string{"agent", "continue", "research"},
+		},
+		{
+			name: "all agents hidden",
+			agents: []*plugin.Agent{
+				{Name: "internal1", Description: "Internal 1", HideCommand: true},
+				{Name: "internal2", Description: "Internal 2", HideCommand: true},
+			},
+			expectedCmds:  2, // only agent + continue
+			expectedNames: []string{"agent", "continue"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			t.Parallel()
+
+			store := &listingAgentStore{agents: tt.agents}
+			state := &plugin.State{AgentStore: store}
+			hub := &mockHub{}
+			p := &Plugin{}
+
+			err := p.Init(state, hub)
+			if err != nil {
+				t.Fatalf("Init() error = %v", err)
+			}
+
+			if len(hub.commands) != tt.expectedCmds {
+				t.Errorf("expected %d commands, got %d", tt.expectedCmds, len(hub.commands))
+			}
+
+			for i, expectedName := range tt.expectedNames {
+				if i >= len(hub.commands) {
+					t.Errorf("missing command at index %d: expected %q", i, expectedName)
+					continue
+				}
+				if hub.commands[i].Name != expectedName {
+					t.Errorf("command[%d].Name = %q, want %q", i, hub.commands[i].Name, expectedName)
+				}
+			}
+		})
+	}
+}
+
 type mockHub struct {
 	commands []plugin.ChatCommand
 }
