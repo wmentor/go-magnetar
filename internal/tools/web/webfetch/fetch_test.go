@@ -224,6 +224,61 @@ func TestWebFetchEngineSearchModeError(t *testing.T) {
 	assert.Empty(t, got)
 }
 
+func TestFetchURLWithContentTypeBodySizeLimit(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		size    int
+		wantErr string
+	}{
+		{
+			name: "body at the limit is accepted",
+			size: maxResponseBodySize,
+		},
+		{
+			name:    "body over the limit is rejected",
+			size:    maxResponseBodySize + 1,
+			wantErr: "response body exceeds maximum size",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := testdata.NewConfig(t)
+			factory := testdata.NewClientFactory(t)
+			client := testdata.NewClient(t)
+
+			factory.EXPECT().Get().Return(client).Once()
+			factory.EXPECT().Put(client).Once()
+			client.EXPECT().Do(mock.AnythingOfType("*http.Request")).
+				Return(newHTTPResponse(
+					http.StatusOK,
+					"text/plain; charset=utf-8",
+					strings.Repeat("a", tt.size),
+				), nil).Once()
+
+			tool := NewTool(cfg, printer.New(io.Discard, false), factory, &plugin.State{})
+
+			body, contentType, err := tool.fetchURLWithContentType(
+				context.Background(), "https://example.com/large",
+			)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				assert.Nil(t, body)
+				assert.Empty(t, contentType)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Len(t, body, tt.size)
+			assert.Equal(t, "text/plain; charset=utf-8", contentType)
+		})
+	}
+}
+
 func TestMimeCodecWork(t *testing.T) {
 	t.Parallel()
 
