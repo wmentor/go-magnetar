@@ -200,6 +200,9 @@ func (t *Tool) Exec(ctx context.Context, params *SSHParams) (any, error) {
 	}
 	cmd.Stdout = writer
 	cmd.Stderr = writer
+	if params.Stdin != "" {
+		cmd.Stdin = strings.NewReader(params.Stdin)
+	}
 
 	cmdErr := cmd.Run()
 	if cmdErr != nil {
