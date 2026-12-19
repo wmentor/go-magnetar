@@ -47,6 +47,10 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 			continue
 		}
 
+		if agent.HideCommand {
+			continue
+		}
+
 		hub.RegisterChatCommand(plugin.ChatCommand{
 			Name:    agent.Name,
 			Aliases: []string{},
@@ -177,6 +181,9 @@ func listAgents(agentStore plugin.AgentStore) string {
 
 	for _, agent := range agentStore.List() {
 		if agent.Disable {
+			continue
+		}
+		if agent.HideCommand {
 			continue
 		}
 		if agent.Description != "" {

@@ -18,6 +18,7 @@ type Agent struct {
 	Profile        string
 	AvailableTools []string
 	Disable        bool
+	HideCommand    bool
 	LoadContext    bool
 	Temperature    *float64
 }
@@ -40,6 +41,7 @@ func (a *Agent) Copy() *Agent {
 		Profile:        a.Profile,
 		AvailableTools: slices.Clone(a.AvailableTools),
 		Disable:        a.Disable,
+		HideCommand:    a.HideCommand,
 		LoadContext:    a.LoadContext,
 		Temperature:    temperature,
 	}

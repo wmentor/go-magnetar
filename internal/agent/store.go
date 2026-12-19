@@ -94,6 +94,9 @@ func (st *Store) AddAgent(spec string) error {
 		Profile     string   `yaml:"profile"`
 		Tools       []string `yaml:"tools"`
 		Disable     bool     `yaml:"disable"`
+		Hide        struct {
+			Command bool `yaml:"command"`
+		} `yaml:"hide"`
 		Context     bool     `yaml:"context"`
 		Temperature *float64 `yaml:"temperature"`
 	}
@@ -111,6 +114,7 @@ func (st *Store) AddAgent(spec string) error {
 			Prompt:         texts[2],
 			AvailableTools: metadata.Tools,
 			Disable:        metadata.Disable,
+			HideCommand:    metadata.Hide.Command,
 			Temperature:    metadata.Temperature,
 		}
 	}

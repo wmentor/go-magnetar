@@ -65,9 +65,35 @@ func TestAgentPlugin_ListAvailableAgents(t *testing.T) {
 			want: "Available agents:\n  * `coding` - Programming assistant\n  * `writing`\n",
 		},
 		{
+			name: "hidden command agents omitted",
+			agents: []*plugin.Agent{
+				{Name: "coding", Description: "Programming assistant"},
+				{Name: "internal", Description: "Internal agent", HideCommand: true},
+				{Name: "writing"},
+			},
+			want: "Available agents:\n  * `coding` - Programming assistant\n  * `writing`\n",
+		},
+		{
+			name: "both disabled and hidden agents omitted",
+			agents: []*plugin.Agent{
+				{Name: "coding", Description: "Programming assistant"},
+				{Name: "disabled", Description: "Disabled assistant", Disable: true},
+				{Name: "hidden", Description: "Hidden agent", HideCommand: true},
+				{Name: "writing"},
+			},
+			want: "Available agents:\n  * `coding` - Programming assistant\n  * `writing`\n",
+		},
+		{
 			name: "only disabled agents",
 			agents: []*plugin.Agent{
 				{Name: "hidden", Disable: true},
+			},
+			want: "Available agents:\n",
+		},
+		{
+			name: "only hidden command agents",
+			agents: []*plugin.Agent{
+				{Name: "internal", HideCommand: true},
 			},
 			want: "Available agents:\n",
 		},

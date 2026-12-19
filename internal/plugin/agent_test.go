@@ -57,6 +57,16 @@ func TestAgent_Copy(t *testing.T) {
 			},
 		},
 		{
+			name: "agent with HideCommand flag true",
+			agent: &Agent{
+				Name:           "hidden-agent",
+				Description:    "Hidden agent",
+				Prompt:         "You are hidden.",
+				AvailableTools: []string{},
+				HideCommand:    true,
+			},
+		},
+		{
 			name: "agent with temperature",
 			agent: &Agent{
 				Name:        "warm-agent",

@@ -96,6 +96,7 @@ This means agent files authored on Windows (CRLF) or saved with a BOM are parsed
 | `profile` | string | Profile name for agent-specific configuration (optional) |
 | `tools` | []string | List of available tools |
 | `disable` | bool | Disable the agent |
+| `hide.command` | bool | Hide agent from chat commands (still available as tool) |
 | `context` | bool | Load project context |
 | `temperature` | float64 | LLM temperature for response generation (overrides profile default) |
 
@@ -141,6 +142,31 @@ When analyzing a GitHub repository:
 3. Use github_issue and github_pull_request to analyze security-related issues
 4. Provide comprehensive security analysis with actionable recommendations
 ```
+
+### Hidden Agents
+
+Agents can be hidden from chat commands while remaining available as tools for other agents. This is useful for internal processing agents that shouldn't be directly invoked by users:
+
+```markdown
+---
+name: internal-processor
+description: Internal data processing agent
+tools:
+  - file_read
+  - system_grep
+hide:
+  command: true
+---
+You are an internal processing agent that analyzes data...
+```
+
+**Behavior of hidden agents:**
+- ❌ Not listed in `/agent` command output
+- ❌ No dedicated `/agent-name` chat command registered
+- ✅ Still available as `agent_internal_processor` tool for other agents
+- ✅ Can be invoked programmatically via `AgentStore.Get()`
+
+This allows you to create specialized internal agents for specific tasks without cluttering the user interface with commands that are meant for agent-to-agent communication.
 
 ### Profile Configuration
 
@@ -264,8 +290,10 @@ type Agent struct {
     Name           string
     Description    string
     Prompt         string
+    Profile        string
     AvailableTools []string
     Disable        bool
+    HideCommand    bool
     LoadContext    bool
     Temperature    *float64
 }

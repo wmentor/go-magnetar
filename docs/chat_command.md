@@ -143,7 +143,7 @@ This feature works seamlessly with the agent's tool calling capabilities, enabli
 
 Run `/agent` without arguments to list enabled subagents from the agent store.
 Each entry shows the agent name (formatted in backticks) and its description when one is provided.
-Disabled agents are omitted. Listing agents does not make a model request.
+Disabled agents and agents with `hide.command: true` are omitted. Listing agents does not make a model request.
 
 ```
 > /agent
@@ -154,6 +154,8 @@ Available agents:
 
 To initialize a named subagent, use `/agent <agent_name>`. Add a request after
 the name to send it to that subagent: `/agent <agent_name> <request>`.
+
+**Note:** Agents with `hide.command: true` are hidden from this listing and do not have dedicated `/agent-name` chat commands registered. However, they remain available as tools for other agents. See [agent_system.md](./agent_system.md) for details on hidden agents.
 
 ## /continue Command
 

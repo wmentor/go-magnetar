@@ -121,4 +121,27 @@ disable: true
 ---
 ```
 
+### Hidden Agents
+
+Agents can be hidden from chat commands while remaining available as tools for other agents. Set `hide.command: true` in the agent's YAML frontmatter:
+
+```yaml
+---
+name: internal-processor
+description: Internal data processing agent
+hide:
+  command: true
+---
+```
+
+**Behavior of hidden agents:**
+- ❌ Not listed in `/agent` command output
+- ❌ No dedicated `/agent-name` chat command registered
+- ✅ Still available as `agent_internal_processor` tool for other agents
+- ✅ Can be invoked programmatically via `AgentStore.Get()`
+
+This allows you to create specialized internal agents for specific tasks without cluttering the user interface with commands that are meant for agent-to-agent communication.
+
+See [agent_system.md](./agent_system.md) for complete documentation on hidden agents.
+
 See [configuration.md](./configuration.md) for complete configuration options.

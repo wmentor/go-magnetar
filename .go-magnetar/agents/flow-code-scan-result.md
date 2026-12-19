@@ -1,6 +1,8 @@
 ---
 name: flow-code-scan-result
 description: "Aggregate code scan results from completed flow tasks, preserving the original structured bug report format"
+hide:
+  command: true
 tools:
   - file_write
   - task_results
