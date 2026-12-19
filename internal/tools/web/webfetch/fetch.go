@@ -25,7 +25,11 @@ import (
 
 const (
 	webFetchDefaultTimeout = time.Minute
-	userAgent              = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+	// maxResponseBodySize caps how much of a response body is read into
+	// memory, so a malicious or misconfigured server cannot exhaust it
+	// with an arbitrarily large response.
+	maxResponseBodySize = 5 * 1024 * 1024
+	userAgent           = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
 )
 
 // Tool provides web_fetch operation as LLM tool.
@@ -187,9 +191,12 @@ func (t *Tool) fetchURLWithContentType(ctx context.Context, u string) ([]byte, s
 		dataReader = utf8
 	}
 
-	body, err := io.ReadAll(dataReader)
+	body, err := io.ReadAll(io.LimitReader(dataReader, maxResponseBodySize+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("web_fetch: failed to read response body: %w", err)
+	}
+	if int64(len(body)) > maxResponseBodySize {
+		return nil, "", fmt.Errorf("web_fetch: response body exceeds maximum size of %d bytes", maxResponseBodySize)
 	}
 
 	return body, contentType, nil
