@@ -155,7 +155,7 @@ Available agents:
 To initialize a named subagent, use `/agent <agent_name>`. Add a request after
 the name to send it to that subagent: `/agent <agent_name> <request>`.
 
-**Note:** Agents with `hide.command: true` are hidden from this listing and do not have dedicated `/agent-name` chat commands registered. However, they remain available as tools for other agents. See [agent_system.md](./agent_system.md) for details on hidden agents.
+**Note:** Agents with `hide.command: true` are hidden from this listing and do not have dedicated `/agent-name` chat commands registered. However, they remain available as tools for other agents (unless `hide.tool: true` is also set). Agents with `hide.tool: true` do not have `agent_<name>` tools registered but are still listed here (unless `hide.command: true` is also set). See [agent_system.md](./agent_system.md) for details on hidden agents.
 
 ## /continue Command
 

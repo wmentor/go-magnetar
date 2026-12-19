@@ -514,6 +514,7 @@ type Agent struct {
     AvailableTools []string
     Disable        bool
     HideCommand    bool
+    HideTool       bool
     LoadContext    bool
     Temperature    *float64
 }

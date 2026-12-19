@@ -1,6 +1,8 @@
 ---
 name: meta-creator
 description: Creates a new specialized agent definition (prompt, tools, and boundaries). Returns the agent spec; does not execute user tasks or edit metadata.
+hide:
+  tool: true
 tools:
   - edit
   - file_write

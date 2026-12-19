@@ -2,6 +2,8 @@
 name: commit-message
 description: Create GitHub commit message
 disable: false
+hide:
+   tool: true
 tools:
     - local_changes
 ---

@@ -422,6 +422,21 @@ The flow engine calls `printer.SetFlowProgress(done, total)` to report progress 
 
 This ensures the spinner always reflects the current state of the flow, even when tasks are dynamically created or states change during agent execution.
 
+### Flow-Only Agents
+
+Agents used exclusively as flow steps can suppress their `agent_<name>` tool registration to reduce LLM context clutter. Set `hide.tool: true` in the agent's YAML frontmatter:
+
+```yaml
+---
+name: flow-scanner
+description: Scans targets for vulnerabilities
+hide:
+  tool: true
+---
+```
+
+Combine with `hide.command: true` to completely hide an agent from both the chat interface and the tool system. See [docs/agent_system.md](./docs/agent_system.md) for details.
+
 ## Tool Architecture
 
 **IMPORTANT**: Tools must be added using the plugin registration pattern described below. Direct modifications to core agent code are not acceptable.

@@ -123,6 +123,10 @@ disable: true
 
 ### Hidden Agents
 
+Agents can be hidden from chat commands and/or tool registration. This is useful for internal processing agents that shouldn't be directly invoked by users or exposed as tools to other agents.
+
+#### Hiding from Chat Commands (`hide.command`)
+
 Agents can be hidden from chat commands while remaining available as tools for other agents. Set `hide.command: true` in the agent's YAML frontmatter:
 
 ```yaml
@@ -134,13 +138,53 @@ hide:
 ---
 ```
 
-**Behavior of hidden agents:**
+**Behavior with `hide.command: true`:**
 - ❌ Not listed in `/agent` command output
 - ❌ No dedicated `/agent-name` chat command registered
 - ✅ Still available as `agent_internal_processor` tool for other agents
 - ✅ Can be invoked programmatically via `AgentStore.Get()`
 
-This allows you to create specialized internal agents for specific tasks without cluttering the user interface with commands that are meant for agent-to-agent communication.
+#### Hiding from Tool Registration (`hide.tool`)
+
+Agents can be hidden from tool registration to prevent them from being exposed as `agent_<name>` tools to other agents. This is useful for flow-only agents that should only be invoked by the flow engine:
+
+```yaml
+---
+name: flow-step-processor
+description: Internal flow step processor
+hide:
+  tool: true
+---
+```
+
+**Behavior with `hide.tool: true`:**
+- ❌ No `agent_flow_step_processor` tool registered
+- ✅ Still listed in `/agent` command output (unless `hide.command: true`)
+- ✅ Can be invoked by flow engine steps
+- ✅ Can be invoked programmatically via `AgentStore.Get()`
+
+#### Combining Both Hide Options
+
+You can combine both options to create agents that are completely hidden from the user interface and tool system:
+
+```yaml
+---
+name: internal-flow-agent
+description: Internal flow-only agent
+hide:
+  command: true
+  tool: true
+---
+```
+
+**Behavior with both `hide.command: true` and `hide.tool: true`:**
+- ❌ Not listed in `/agent` command output
+- ❌ No dedicated `/agent-name` chat command registered
+- ❌ No `agent_internal_flow_agent` tool registered
+- ✅ Can be invoked by flow engine steps
+- ✅ Can be invoked programmatically via `AgentStore.Get()`
+
+This allows you to create specialized internal agents for specific tasks without cluttering the user interface or LLM context with tools that are meant only for flow execution.
 
 See [agent_system.md](./agent_system.md) for complete documentation on hidden agents.
 
