@@ -210,10 +210,11 @@ Beyond answering questions, the agent has access to tools it can call automatica
 | `github_*` | Read GitHub repos, files, issues, milestones |
 | `confluence_page_edit` | Edit a Confluence page by ID with Markdown content |
 
-### Agents
+### Agents & Flows
 | Tool | Description |
 |---|---|
 | `agent_<name>` | Spawn a specialized subagent for complex tasks (exploration, research, parallel work) |
+| `flow_<name>` | Execute a declarative multi-step workflow defined in YAML (e.g., `flow_dev_workflow`) |
 
 For a complete list of tools and their detailed documentation, see [docs/agent_tools.md](./docs/agent_tools.md).
 
