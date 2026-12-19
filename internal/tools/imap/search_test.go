@@ -18,7 +18,7 @@ func TestSearchCriteria(t *testing.T) {
 		check   func(*testing.T, *imaplib.SearchCriteria)
 	}{
 		{name: "empty", params: &SearchParams{}, check: func(t *testing.T, c *imaplib.SearchCriteria) { t.Helper(); assert.Empty(t, c.Header) }},
-		{name: "filters", params: &SearchParams{From: "a@example.com", To: "b@example.com", Subject: "hello", Since: "2026-01-01", Before: "2026-02-01", Unseen: true, Flagged: true, Query: "report"}, check: func(t *testing.T, c *imaplib.SearchCriteria) {
+		{name: "filters", params: &SearchParams{From: testPointer(t, "a@example.com"), To: testPointer(t, "b@example.com"), Subject: testPointer(t, "hello"), Since: testPointer(t, "2026-01-01"), Before: testPointer(t, "2026-02-01"), Unseen: testPointer(t, true), Flagged: testPointer(t, true), Query: testPointer(t, "report")}, check: func(t *testing.T, c *imaplib.SearchCriteria) {
 			t.Helper()
 			assert.Len(t, c.Header, 3)
 			assert.Equal(t, []imaplib.Flag{imaplib.FlagSeen}, c.NotFlag)
@@ -27,8 +27,8 @@ func TestSearchCriteria(t *testing.T) {
 			assert.Equal(t, 1, c.Since.Day())
 			assert.Equal(t, time.February, c.Before.Month())
 		}},
-		{name: "bad since", params: &SearchParams{Since: "yesterday"}, wantErr: true},
-		{name: "bad before", params: &SearchParams{Before: "2026-02-30"}, wantErr: true},
+		{name: "bad since", params: &SearchParams{Since: testPointer(t, "yesterday")}, wantErr: true},
+		{name: "bad before", params: &SearchParams{Before: testPointer(t, "2026-02-30")}, wantErr: true},
 		{name: "nil", wantErr: true},
 	}
 	for _, tt := range tests {
@@ -43,4 +43,9 @@ func TestSearchCriteria(t *testing.T) {
 			tt.check(t, c)
 		})
 	}
+}
+
+func testPointer[T any](t *testing.T, value T) *T {
+	t.Helper()
+	return &value
 }

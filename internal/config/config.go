@@ -61,6 +61,9 @@ func defaultValues() map[string]any {
 		"ssh.use_ssh_agent":          false,                   // use ssh-agent for authentication (default: false)
 		"ssh.remote_dir":             "",                      // remote working directory (optional, default: $HOME)
 		"ssh.timeout":                120,                     // SSH command timeout in seconds (default: 120)
+		"imap.port":                  993,                     // IMAPS server port
+		"imap.encryption":            "tls",                   // default IMAP encryption mode
+		"imap.folder":                "INBOX",                 // default IMAP mailbox
 		"compact.mode":               "soft",                  // compacting strategy: soft or compact (default: soft)
 		"compact.threshold_ratio":    0.8,                     // ratio of llm.context for compaction threshold (default: 0.8 = 80%)
 		"web.proxy.http":             os.Getenv("HTTP_PROXY"),

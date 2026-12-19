@@ -13,28 +13,30 @@ import (
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
-type Tool struct{ state *plugin.State }
+const (
+	encryptionTLS      = "tls"
+	encryptionStartTLS = "starttls"
+	encryptionNone     = "none"
+)
 
-func New(s *plugin.State) *Tool { return &Tool{state: s} }
+var ErrInvalidPort = errors.New("imap: invalid port")
 
-func (t *Tool) connect(ctx context.Context) (*imapclient.Client, error) {
+type tool struct{ state *plugin.State }
+
+func newTool(s *plugin.State) *tool { return &tool{state: s} }
+
+func (t *tool) connect(ctx context.Context) (*imapclient.Client, error) {
 	cfg := t.state.Config
 	host := strings.TrimSpace(cfg.String("imap.host"))
 	if host == "" {
 		return nil, errors.New("imap: host is not configured")
 	}
 	port := cfg.Int("imap.port")
-	if port == 0 {
-		port = 993
-	}
 	if port < 1 || port > 65535 {
-		return nil, errors.New("imap: invalid port")
+		return nil, ErrInvalidPort
 	}
 	mode := strings.ToLower(cfg.String("imap.encryption"))
-	if mode == "" {
-		mode = "tls"
-	}
-	if mode != "tls" && mode != "starttls" && mode != "none" {
+	if mode != encryptionTLS && mode != encryptionStartTLS && mode != encryptionNone {
 		return nil, errors.New("imap: encryption must be tls, starttls, or none")
 	}
 	if cfg.String("imap.username") == "" || cfg.String("imap.password") == "" {
@@ -48,11 +50,11 @@ func (t *Tool) connect(ctx context.Context) (*imapclient.Client, error) {
 	var client *imapclient.Client
 	var err error
 	switch mode {
-	case "tls":
+	case encryptionTLS:
 		client, err = imapclient.DialTLS(address, options)
-	case "starttls":
+	case encryptionStartTLS:
 		client, err = imapclient.DialStartTLS(address, options)
-	case "none":
+	case encryptionNone:
 		client, err = imapclient.DialInsecure(address, options)
 	}
 	if err != nil {
@@ -65,12 +67,9 @@ func (t *Tool) connect(ctx context.Context) (*imapclient.Client, error) {
 	return client, nil
 }
 
-func (t *Tool) folder(name string) string {
-	if name != "" {
-		return name
+func (t *tool) folder(name *string) string {
+	if name != nil && *name != "" {
+		return *name
 	}
-	if configured := t.state.Config.String("imap.folder"); configured != "" {
-		return configured
-	}
-	return "INBOX"
+	return t.state.Config.String("imap.folder")
 }

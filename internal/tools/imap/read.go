@@ -8,21 +8,29 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
-	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/base"
-	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
-	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
 	imaplib "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-message/mail"
 
+	htmlcodec "github.com/wmentor/go-magnetar/internal/codec/html"
+	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
 type ReadParams struct {
-	Folder   string `json:"folder,omitempty" jsonschema_description:"Mailbox to read; defaults to the configured folder or INBOX."`
-	Sequence uint32 `json:"sequence,omitempty" jsonschema_description:"Message sequence number; supply this or uid."`
-	UID      uint32 `json:"uid,omitempty" jsonschema_description:"Stable IMAP message UID; supply this or sequence."`
+	Folder   *string `json:"folder,omitempty" jsonschema_description:"Mailbox to read; defaults to the configured folder or INBOX."`
+	Sequence *uint32 `json:"sequence,omitempty" jsonschema_description:"Message sequence number; supply this or uid."`
+	UID      *uint32 `json:"uid,omitempty" jsonschema_description:"Stable IMAP message UID; supply this or sequence."`
+}
+
+type ReadTool struct{ *tool }
+
+func NewReadTool(s *plugin.State) *ReadTool { return &ReadTool{newTool(s)} }
+
+func (t *ReadTool) Name() string { return "imap_read" }
+
+func (t *ReadTool) Description() string {
+	return "Read one IMAP message by sequence number or UID, including its Markdown body and attachment names."
 }
 
 type messageResult struct {
@@ -86,8 +94,7 @@ func parseMessage(raw []byte) (*messageResult, error) {
 	}
 	result.Body = plain
 	if result.Body == "" && html != "" {
-		conv := converter.NewConverter(converter.WithPlugins(base.NewBasePlugin(), commonmark.NewCommonmarkPlugin(), table.NewTablePlugin()))
-		result.Body, err = conv.ConvertString(html)
+		result.Body, err = (&htmlcodec.Codec{}).ProcessContent(html, "")
 		if err != nil {
 			return nil, fmt.Errorf("imap: convert HTML body: %w", err)
 		}
@@ -95,11 +102,12 @@ func parseMessage(raw []byte) (*messageResult, error) {
 	return result, nil
 }
 
-func (t *Tool) Read(ctx context.Context, p *ReadParams) (any, error) {
-	if p == nil || (p.Sequence == 0 && p.UID == 0) || (p.Sequence != 0 && p.UID != 0) {
+func (t *ReadTool) Exec(ctx context.Context, p *ReadParams) (any, error) {
+	if p == nil || (p.Sequence == nil) == (p.UID == nil) ||
+		(p.Sequence != nil && *p.Sequence == 0) || (p.UID != nil && *p.UID == 0) {
 		return nil, errors.New("imap: provide exactly one of sequence or uid")
 	}
-	t.state.Printer.ToolCall(printer.IconMail, "imap_read", "folder", t.folder(p.Folder))
+	t.state.Printer.ToolCall(printer.IconMail, t.Name(), "folder", t.folder(p.Folder))
 	client, err := t.connect(ctx)
 	if err != nil {
 		return nil, err
@@ -109,9 +117,11 @@ func (t *Tool) Read(ctx context.Context, p *ReadParams) (any, error) {
 		return nil, fmt.Errorf("imap: select folder: %w", err)
 	}
 	section := &imaplib.FetchItemBodySection{Peek: true}
-	var nums imaplib.NumSet = imaplib.SeqSetNum(p.Sequence)
-	if p.UID != 0 {
-		nums = imaplib.UIDSetNum(imaplib.UID(p.UID))
+	var nums imaplib.NumSet
+	if p.UID != nil {
+		nums = imaplib.UIDSetNum(imaplib.UID(*p.UID))
+	} else {
+		nums = imaplib.SeqSetNum(*p.Sequence)
 	}
 	messages, err := client.Fetch(nums, &imaplib.FetchOptions{UID: true, BodySection: []*imaplib.FetchItemBodySection{section}}).Collect()
 	if err != nil {

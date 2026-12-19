@@ -13,7 +13,7 @@ imap:
   folder: INBOX
 ```
 
-The plugin registers three sequential tools:
+The plugin registers three tools. Message reading runs sequentially:
 
 | Tool | Arguments | Result |
 |---|---|---|

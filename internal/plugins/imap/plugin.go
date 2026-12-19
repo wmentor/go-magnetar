@@ -8,19 +8,25 @@ import (
 
 func init() { plugin.Register("imap", &Plugin{}) }
 
-type Plugin struct{ tool *imap.Tool }
+type Plugin struct {
+	listTool   *imap.ListFoldersTool
+	searchTool *imap.SearchTool
+	readTool   *imap.ReadTool
+}
 
 func (p *Plugin) Init(s *plugin.State, _ plugin.Hub) error {
 	if !s.Config.Bool("imap.enable") {
 		return nil
 	}
-	p.tool = imap.New(s)
-	s.ToolStore.Register("imap_list_folders", "List folders in the configured IMAP account.", p.tool.ListFolders, tools.OptionSequential())
-	s.ToolStore.Register("imap_search", "Search messages in an IMAP folder and return their UIDs.", p.tool.Search, tools.OptionSequential())
+	p.listTool = imap.NewListFoldersTool(s)
+	s.ToolStore.Register(p.listTool.Name(), p.listTool.Description(), p.listTool.Exec)
+	p.searchTool = imap.NewSearchTool(s)
+	s.ToolStore.Register(p.searchTool.Name(), p.searchTool.Description(), p.searchTool.Exec)
+	p.readTool = imap.NewReadTool(s)
 	s.ToolStore.Register(
-		"imap_read",
-		"Read one IMAP message by sequence number or UID, including its Markdown body and attachment names.",
-		p.tool.Read,
+		p.readTool.Name(),
+		p.readTool.Description(),
+		p.readTool.Exec,
 		tools.OptionSequential(),
 	)
 	return nil

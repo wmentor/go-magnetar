@@ -34,6 +34,9 @@ func TestInitRegistersToolsOnlyWhenEnabled(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(tt.config), 0o600))
 			cfg, err := config.Load(path)
 			require.NoError(t, err)
+			assert.Equal(t, 993, cfg.Int("imap.port"))
+			assert.Equal(t, "tls", cfg.String("imap.encryption"))
+			assert.Equal(t, "INBOX", cfg.String("imap.folder"))
 			state := &plugin.State{Config: cfg, ToolStore: tools.NewStore(mask.NewService(cfg))}
 			require.NoError(t, (&Plugin{}).Init(state, nil))
 
