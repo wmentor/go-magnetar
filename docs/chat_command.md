@@ -15,7 +15,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/exec` | — | Execute a shell command, redirect stdout/stderr, print exit code on failure |
 | `/exit` | `/quit` | End the session and exit the program |
 | `/fetch` | `/f` | Fetch content from a URL, optionally save to file |
-| `/flow` | — | List available flows |
+| `/flow` | — | List available flows (flows with `hide.command: true` are excluded) |
 | `/<flow-name> [message]` | — | Execute a flow directly (e.g., `/dev-workflow Implement feature`) |
 | `/help` | `/h` | Show the list of available chat commands |
 | `/hotkeys` | - | Show keyboard shortcuts and special keys information |

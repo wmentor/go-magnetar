@@ -43,7 +43,7 @@ Note that some tools have different names in MCP mode vs. regular mode. For exam
 | `slack` | `(channel: string, text: string, thread_ts: string, unfurl_links: boolean, unfurl_media: boolean) -> object` | Posts a message to a Slack channel in Slack's own markdown. Requires slack.enable=true and slack.token; optional: slack.default_channel_id, slack.allowed_channel_ids. See [tool_slack.md](./tool_slack.md) for complete documentation |
 | `jira_issue_create` | `(project_key: string, summary: string, description: string, issue_type: string) -> object` | Creates a new JIRA issue with Markdown-to-Jira conversion (blocked in read-only mode). See [tool_jira.md](./tool_jira.md) for complete documentation |
 | `agent_<name>` | `(message: string) -> string` | Dynamically generated tools for each available subagent. Each tool invokes a specific agent (e.g., `agent_code_reviewer`, `agent_security_analyzer`). See [tool_agent.md](./tool_agent.md) for complete documentation |
-| `flow_<name>` | `(message: string) -> string` | Dynamically generated tools for each enabled flow. Each tool executes a complete flow (e.g., `flow_dev_workflow`, `flow_code_review`). See [flow.md](./flow.md#flow-tools) for complete documentation |
+| `flow_<name>` | `(message: string) -> string` | Dynamically generated tools for each enabled flow (flows with `hide.tool: true` are excluded). Each tool executes a complete flow (e.g., `flow_dev_workflow`, `flow_code_review`). See [flow.md](./flow.md#flow-tools) for complete documentation |
 
 ## File editing tools
 

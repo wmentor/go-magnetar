@@ -48,6 +48,10 @@ func (m *model) slashCommands() []slashCommand {
 	if m.state != nil && m.state.FlowStore != nil {
 		flows := m.state.FlowStore.List()
 		for _, flow := range flows {
+			// Skip flows with hide.command: true
+			if flow.HideCommand {
+				continue
+			}
 			desc := flow.Description
 			if desc == "" {
 				desc = "Flow"

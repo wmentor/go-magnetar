@@ -2,6 +2,9 @@ name: dev-feature
 description: "Standard development workflow: explore → implement → review → document → final review"
 disable: false
 
+hide:
+   tool: true
+
 transitions:
   # Step 1: Exploration
   - task_type: "dev-feature"

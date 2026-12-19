@@ -519,6 +519,13 @@ type Agent struct {
     Temperature    *float64
 }
 
+type FlowInfo struct {
+    Name        string
+    Description string
+    HideCommand bool
+    HideTool    bool
+}
+
 type Skill struct {
     Name        string
     Description string

@@ -10,6 +10,13 @@ type Flow struct {
 	MaxTransitionsPerRule int          `yaml:"max_transitions_per_rule"`
 	TaskTypes             []string     `yaml:"task_types"`
 	Transitions           []Transition `yaml:"transitions"`
+	Hide                  FlowHide     `yaml:"hide"`
+}
+
+// FlowHide controls visibility of a flow in the tool registry and chat command listing.
+type FlowHide struct {
+	Command bool `yaml:"command"`
+	Tool    bool `yaml:"tool"`
 }
 
 // Transition represents a single transition rule within a flow.

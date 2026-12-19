@@ -35,6 +35,10 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 		p.flowTools = make([]*flowtool.FlowTool, 0)
 
 		for _, flowInfo := range s.FlowStore.List() {
+			if flowInfo.HideTool {
+				continue
+			}
+
 			flowTool := flowtool.NewFlowTool(flowInfo.Name, s)
 			p.flowTools = append(p.flowTools, flowTool)
 			s.ToolStore.Register(flowTool.Name(), flowTool.Description(), flowTool.Exec, tools.OptionSequential())

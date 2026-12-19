@@ -51,6 +51,11 @@ name: dev-workflow
 description: "Full development cycle: research → implementation → review"
 disable: false  # set to true to disable this flow
 
+# Hide flow from tool registry and/or chat command listing
+hide:
+  command: false  # set to true to hide from /flow command listing
+  tool: false     # set to true to hide from LLM tool registry
+
 # Global limit of transitions per rule (default: 10 if not specified)
 max_transitions_per_rule: 3
 
@@ -300,7 +305,7 @@ Each flow tool's description is automatically taken from the flow's `description
 ### How It Works
 
 1. At startup, go-magnetar loads all enabled flows from `<config_dir>/flow/*.yml`
-2. For each enabled flow, a dedicated tool is registered with the name `flow_<name>`
+2. For each enabled flow with `hide.tool: false` (default), a dedicated tool is registered with the name `flow_<name>`
 3. The tool's description is taken from the flow's metadata
 4. When the LLM calls a flow tool, the flow engine executes the entire flow with the provided message
 5. The flow tool returns a success message upon completion
@@ -789,7 +794,7 @@ The original `/flow` command syntax is also supported:
 ```
 
 **Behavior:**
-- `/flow` (no args) — lists all enabled flows with name and description
+- `/flow` (no args) — lists all enabled flows with name and description (flows with `hide.command: true` are excluded)
 - `/flow <name> <input>` — executes the named flow with the given initial task description
 
 ### Command priority
@@ -798,7 +803,7 @@ Registered chat commands always take precedence over flow names. If a flow has t
 
 ### Command picker integration
 
-Flows appear in the inline command picker (triggered by typing `/`) with a `(flow)` label in the description:
+Flows appear in the inline command picker (triggered by typing `/`) with a `(flow)` label in the description. Flows with `hide.command: true` are excluded from the picker:
 
 ```
 Commands

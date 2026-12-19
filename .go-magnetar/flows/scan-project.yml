@@ -1,9 +1,12 @@
-name: scan-flow
+name: scan-project
 description: "Repository scan: decompose → scan groups → aggregate results"
 disable: false
 
+hide:
+   tool: true
+
 task_types:
-  - scan-flow
+  - scan-project
   - scan-group
   - scan-aggregate
 
@@ -11,7 +14,7 @@ max_transitions_per_rule: 3
 
 transitions:
   # Stage 1: Decomposition
-  - task_type: "scan-flow"
+  - task_type: "scan-project"
     state: "new"
     agent: explorer
     prompt: |
