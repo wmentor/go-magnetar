@@ -40,6 +40,11 @@ type Tool struct {
 	state         *plugin.State
 }
 
+type tempWriteCloser interface {
+	io.WriteCloser
+	Name() string
+}
+
 // NewTool creates a new Tool instance.
 func NewTool(cfg plugin.Config, p printer.Printer, clientFactory plugin.ClientFactory, state *plugin.State) *Tool {
 	return &Tool{
@@ -203,28 +208,39 @@ func (t *Tool) fetchURLWithContentType(ctx context.Context, u string) ([]byte, s
 }
 
 func (t *Tool) mimeCodecWork(myCodec codec.ReadCodec, content []byte) (string, error) {
+	return t.mimeCodecWorkWithTemp(myCodec, content, func() (tempWriteCloser, error) {
+		return os.CreateTemp("", "magnetar-")
+	})
+}
+
+func (t *Tool) mimeCodecWorkWithTemp(
+	myCodec codec.ReadCodec,
+	content []byte,
+	createTemp func() (tempWriteCloser, error),
+) (string, error) {
 	if myCodec == nil {
 		return "", errors.New("codec is nil")
 	}
 
-	// Create a temporary file
-	tmpFile, err := os.CreateTemp("", "magnetar-")
+	// Create a temporary file.
+	tmpFile, err := createTemp()
 	if err != nil {
 		return "", fmt.Errorf("create temp file error: %w", err)
 	}
 	defer os.Remove(tmpFile.Name())
+	defer tmpFile.Close()
 
-	// Write content to the temporary file
+	// Write content to the temporary file.
 	if _, err := tmpFile.Write(content); err != nil {
 		return "", fmt.Errorf("write temp file error: %w", err)
 	}
 
-	// Close the file before reading
+	// Close the file before reading.
 	if err := tmpFile.Close(); err != nil {
 		return "", fmt.Errorf("close temp file error: %w", err)
 	}
 
-	// Read the file using the codec
+	// Read the file using the codec.
 	return myCodec.ReadFile(tmpFile.Name())
 }
 
