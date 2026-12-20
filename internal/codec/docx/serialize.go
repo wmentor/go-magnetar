@@ -536,7 +536,7 @@ func (d *Document) AddListItem(text string, level int, numID int) {
 
 // AddTable adds a table to the document.
 func (d *Document) AddTable(rows [][]string) {
-	if len(rows) == 0 {
+	if len(rows) == 0 || len(rows[0]) == 0 {
 		return
 	}
 
