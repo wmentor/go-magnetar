@@ -79,10 +79,12 @@ func (t *Tool) Exec(ctx context.Context, params *SystemGrepParams) (any, error) 
 		// Use rg (ripgrep) with --pcre2 for better regex compatibility (supports lookahead/lookbehind/backreferences)
 		// Flags: -n (line numbers), -i (case-insensitive), --pcre2 (PCRE2 regex syntax)
 		// rg is recursive by default
-		cmd = []string{"rg", "-n", "-i", "--pcre2", params.Pattern, fullPath}
+		// -e and -- keep a pattern or path that starts with "-" from being read as an option
+		// (for rg, --pre=CMD would run a command on every file)
+		cmd = []string{"rg", "-n", "-i", "--pcre2", "-e", params.Pattern, "--", fullPath}
 	} else {
 		// Use grep with -n (line numbers), -i (case-insensitive), -r (recursive), and -E (extended regex)
-		cmd = []string{"grep", "-n", "-i", "-r", "-E", params.Pattern, fullPath}
+		cmd = []string{"grep", "-n", "-i", "-r", "-E", "-e", params.Pattern, "--", fullPath}
 	}
 
 	output, err := exec.CommandContext(ctx, cmd[0], cmd[1:]...).CombinedOutput() //nolint:gosec // it's ok.
