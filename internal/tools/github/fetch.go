@@ -10,8 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/pkg/errors"
 
@@ -1415,17 +1413,6 @@ func (g *GitHubTools) calculateChanges(files []PullRequestFile) (int, int, int) 
 	return additions, deletions, changedFiles
 }
 
-// reviewStateLabel turns a GitHub review state such as CHANGES_REQUESTED into
-// "Changes requested".
-func reviewStateLabel(state string) string {
-	label := strings.ReplaceAll(strings.ToLower(state), "_", " ")
-	if label == "" {
-		return label
-	}
-	r, size := utf8.DecodeRuneInString(label)
-	return string(unicode.ToUpper(r)) + label[size:]
-}
-
 // formatPullRequestMarkdown formats PR data as Markdown.
 func (g *GitHubTools) formatPullRequestMarkdown(pr *PullRequest) string {
 	var sb strings.Builder
@@ -1537,7 +1524,7 @@ func (g *GitHubTools) formatPullRequestMarkdown(pr *PullRequest) string {
 			if review.Body != "" {
 				fmt.Fprintf(&sb, "%s\n\n", review.Body)
 			}
-			fmt.Fprintf(&sb, "**Status:** %s\n", reviewStateLabel(review.State))
+			fmt.Fprintf(&sb, "**Status:** %s\n", review.State)
 			fmt.Fprintf(&sb, "**Submitted:** %s\n\n", review.Submitted)
 			sb.WriteString("---\n\n")
 		}

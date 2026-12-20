@@ -13,11 +13,11 @@ func TestFormatPullRequestMarkdownReviews(t *testing.T) {
 		state string
 		want  []string
 	}{
-		{"approved as GitHub reports it", "APPROVED", []string{"### ✅ Review by @reviewer", "**Status:** Approved\n"}},
-		{"changes requested", "CHANGES_REQUESTED", []string{"### 🔄 Review by @reviewer", "**Status:** Changes requested\n"}},
-		{"commented", "COMMENTED", []string{"### 💬 Review by @reviewer", "**Status:** Commented\n"}},
-		{"already lower case", "approved", []string{"### ✅ Review by @reviewer", "**Status:** Approved\n"}},
-		{"dismissed has no icon of its own", "DISMISSED", []string{"### ⚪ Review by @reviewer", "**Status:** Dismissed\n"}},
+		{"approved", "APPROVED", []string{"### ✅ Review by @reviewer", "**Status:** APPROVED\n"}},
+		{"changes requested", "CHANGES_REQUESTED", []string{"### 🔄 Review by @reviewer", "**Status:** CHANGES_REQUESTED\n"}},
+		{"commented", "COMMENTED", []string{"### 💬 Review by @reviewer", "**Status:** COMMENTED\n"}},
+		{"lower case is passed through", "approved", []string{"### ✅ Review by @reviewer", "**Status:** approved\n"}},
+		{"dismissed has no icon of its own", "DISMISSED", []string{"### ⚪ Review by @reviewer", "**Status:** DISMISSED\n"}},
 		{"empty state", "", []string{"### ⚪ Review by @reviewer", "**Status:** \n"}},
 	}
 
@@ -58,22 +58,5 @@ func TestFormatPullRequestMarkdownWithoutReviews(t *testing.T) {
 	}
 	if !strings.HasPrefix(got, "# Pull Request #7: Fix it\n\n**Status:** open\n\n") {
 		t.Errorf("unexpected header: %q", got)
-	}
-}
-
-func TestReviewStateLabel(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]string{
-		"APPROVED":          "Approved",
-		"CHANGES_REQUESTED": "Changes requested",
-		"approved":          "Approved",
-		"":                  "",
-		"é":                 "É",
-	}
-	for in, want := range tests {
-		if got := reviewStateLabel(in); got != want {
-			t.Errorf("reviewStateLabel(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
