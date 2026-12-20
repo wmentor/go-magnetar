@@ -1,4 +1,4 @@
-name: scan-project
+name: go-scan-project
 description: "Repository scan: decompose → scan groups → aggregate results"
 disable: false
 
@@ -6,7 +6,7 @@ hide:
    tool: true
 
 task_types:
-  - scan-project
+  - go-scan-project
   - scan-group
   - scan-aggregate
 
@@ -14,7 +14,7 @@ max_transitions_per_rule: 3
 
 transitions:
   # Stage 1: Decomposition
-  - task_type: "scan-project"
+  - task_type: "go-scan-project"
     state: "new"
     agent: explorer
     prompt: |
@@ -23,9 +23,10 @@ transitions:
       Task: {{task.description}}
       
       Analyze the repository structure:
-      1. Collect all Go packages under internal/... (directories with .go files).
-      2. Exclude all packages named "testdata" (skip any package whose directory is testdata).
-      3. For each remaining package, create a separate sub-task via task_create with:
+      1. Run the following command via exec to get the list of all Go packages:
+         find . -type f -name "*.go" | xargs -n1 dirname | sort -u | grep -v testdata
+      2. Parse the command output — each line is a package directory path.
+      3. For each package directory, create a separate sub-task via task_create with:
          - task_type: "scan-group"
          - description: the package directory path (one task per package)
          IMPORTANT: within a scan-group task, scanning is limited to the package directory only —
@@ -39,7 +40,7 @@ transitions:
   # Stage 2: Analysis
   - task_type: "scan-group"
     state: "new"
-    agent: flow-code-scan
+    agent: flow-go-code-scan
     prompt: |
       Scan this package for bugs: {{task.description}}
 
@@ -61,7 +62,7 @@ transitions:
   # Stage 3: Aggregation
   - task_type: "scan-aggregate"
     state: "new"
-    agent: flow-code-scan-result
+    agent: flow-go-code-scan-result
     prompt: |
       Aggregate scan results from all scan-group tasks and produce a final report.
 

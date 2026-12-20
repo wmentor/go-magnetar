@@ -1,5 +1,5 @@
 ---
-name: flow-code-scan
+name: flow-go-code-scan
 description: "Read-only package scanner for flows: finds bugs and reports them in a strict structured format"
 temperature: 0.1
 disable: false
