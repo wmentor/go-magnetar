@@ -481,7 +481,9 @@ func (r *JIRARenderer) renderListItem(buf *strings.Builder, _ *ast.ListItem, ent
 		prefix := r.buildListPrefix()
 		buf.WriteString(prefix)
 		buf.WriteString(" ")
-	} else {
+	} else if !strings.HasSuffix(buf.String(), "\n") {
+		// An item that ends with a nested list already ends on a new line. A blank
+		// line here would end the list in JIRA and restart the numbering of the next item.
 		buf.WriteString("\n")
 	}
 }

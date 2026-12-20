@@ -2573,3 +2573,51 @@ func TestWarningsWithAllOptionsFalseThroughHelper(t *testing.T) {
 		t.Error("Verbose should be false")
 	}
 }
+
+// TestNestedListHasNoBlankLines checks that a nested list does not break the outer one:
+// in JIRA a blank line ends a list, so the next item would start a new list.
+func TestNestedListHasNoBlankLines(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{
+			name:     "bullets",
+			input:    "- a\n  - b\n    - c\n- d",
+			expected: "* a\n** b\n*** c\n* d",
+		},
+		{
+			name:     "numbered list with a bullet inside",
+			input:    "1. one\n   - nested\n2. two\n3. three",
+			expected: "# one\n#* nested\n# two\n# three",
+		},
+		{
+			name:     "nested list ends the document",
+			input:    "- a\n  - b",
+			expected: "* a\n** b",
+		},
+		{
+			name:     "text after the list is still separated",
+			input:    "- a\n  - b\n\ntext",
+			expected: "* a\n** b\n\ntext",
+		},
+		{
+			name:     "two sibling nested lists",
+			input:    "- a\n  - b\n- c\n  - d\n- e",
+			expected: "* a\n** b\n* c\n** d\n* e",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := Convert(tt.input); got != tt.expected {
+				t.Errorf("Convert(%q) = %q, want %q", tt.input, got, tt.expected)
+			}
+		})
+	}
+}
