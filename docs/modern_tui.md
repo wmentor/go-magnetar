@@ -20,7 +20,7 @@ go-magnetar features a modern TUI interface providing a rich terminal experience
 - **Dynamic textarea** - Input area grows as needed (up to 8 lines)
 - **Shell command execution** - Run shell commands directly (e.g., `ls -la`, `git status`) without prefix
 - **Command history** - Navigate previous commands with ↑/↓ arrows, persisted across sessions
-- **Tab completion** - Complete file paths and commands with intelligent suggestions
+- **Tab completion** - Complete file paths, commands, and profile names with intelligent suggestions
 
 ### Navigation
 - **Viewport scrolling**:
@@ -98,7 +98,7 @@ All existing features work seamlessly:
 - History persists across sessions
 
 ### Tab Completion
-- Press `Tab` to complete file paths in your input
+- Press `Tab` to complete file paths, commands, and profile names in your input
 - Works with absolute paths, relative paths, and `~` expansion
 - Automatically adds `/` suffix for directories
 - When multiple completions match:
@@ -106,7 +106,12 @@ All existing features work seamlessly:
   - Use `↑` / `↓` to navigate through completions
   - Press `Tab` again to accept selected completion
   - Press `Esc` to close picker
-- Also works for slash commands (e.g., `/ind` → `/index`)
+- Works for slash commands (e.g., `/ind` → `/index`)
+- Works for `/profile` command arguments (e.g., `/profile d` → `/profile default`)
+  - Type `/profile` + `Tab` to see all available profiles
+  - Type `/profile <partial>` + `Tab` to complete matching profile names
+  - Case-insensitive matching (e.g., `/profile DE` matches "default" and "development")
+  - After completing a profile name, subsequent Tab presses fall back to file path completion
 
 ## Mouse Support
 

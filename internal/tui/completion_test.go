@@ -122,6 +122,86 @@ func TestExpandTilde(t *testing.T) {
 	}
 }
 
+func TestCompleteProfileName(t *testing.T) {
+	t.Parallel()
+
+	profiles := []string{"default", "development", "production", "staging"}
+
+	tests := []struct {
+		name     string
+		prefix   string
+		profiles []string
+		expected []string
+	}{
+		{
+			name:     "empty prefix returns all profiles",
+			prefix:   "",
+			profiles: profiles,
+			expected: []string{"default", "development", "production", "staging"},
+		},
+		{
+			name:     "partial match",
+			prefix:   "de",
+			profiles: profiles,
+			expected: []string{"default", "development"},
+		},
+		{
+			name:     "exact match",
+			prefix:   "default",
+			profiles: profiles,
+			expected: []string{"default"},
+		},
+		{
+			name:     "no match",
+			prefix:   "xyz",
+			profiles: profiles,
+			expected: nil,
+		},
+		{
+			name:     "case-insensitive match",
+			prefix:   "DE",
+			profiles: profiles,
+			expected: []string{"default", "development"},
+		},
+		{
+			name:     "case-insensitive mixed",
+			prefix:   "Pr",
+			profiles: profiles,
+			expected: []string{"production"},
+		},
+		{
+			name:     "empty profiles list",
+			prefix:   "test",
+			profiles: nil,
+			expected: nil,
+		},
+		{
+			name:     "single profile match",
+			prefix:   "s",
+			profiles: profiles,
+			expected: []string{"staging"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			result := completeProfileName(tt.prefix, tt.profiles)
+			if len(result) != len(tt.expected) {
+				t.Errorf("completeProfileName(%q, ...) = %v, want %v",
+					tt.prefix, result, tt.expected)
+				return
+			}
+			for i := range result {
+				if result[i] != tt.expected[i] {
+					t.Errorf("completeProfileName(%q, ...)[%d] = %q, want %q",
+						tt.prefix, i, result[i], tt.expected[i])
+				}
+			}
+		})
+	}
+}
+
 func TestFindCommonPrefix(t *testing.T) {
 	t.Parallel()
 
