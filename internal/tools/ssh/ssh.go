@@ -140,7 +140,7 @@ func (t *Tool) Exec(ctx context.Context, params *SSHParams) (any, error) {
 		usr, err := user.Current()
 		if err != nil {
 			t.printer.Error("ssh: failed to get current user", "err", err)
-			return nil, fmt.Errorf("failed to get current user")
+			return nil, fmt.Errorf("failed to get current user: %w", err)
 		}
 		sshUser = usr.Username
 	}
