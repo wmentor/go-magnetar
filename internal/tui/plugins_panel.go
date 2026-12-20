@@ -34,6 +34,9 @@ func getEnabledPlugins(cfg *config.Config) []pluginInfo {
 	if cfg.String("github.base_url") != "" && cfg.Bool("github.enable") {
 		plugins = append(plugins, pluginInfo{name: "github", icon: "🐙", enabled: true})
 	}
+	if cfg.String("imap.host") != "" && cfg.Bool("imap.enable") {
+		plugins = append(plugins, pluginInfo{name: "imap", icon: "📧", enabled: true})
+	}
 	if len(cfg.Map("guard.exec")) > 0 {
 		plugins = append(plugins, pluginInfo{name: "guard", icon: "🛡️", enabled: true})
 	}
