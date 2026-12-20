@@ -293,3 +293,279 @@ func TestRestoreTilde(t *testing.T) {
 		})
 	}
 }
+
+func TestWordIndexAtPosition(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		text      string
+		cursorPos int
+		expected  int
+	}{
+		{
+			name:      "cursor on first word",
+			text:      "hello world",
+			cursorPos: 3,
+			expected:  0,
+		},
+		{
+			name:      "cursor on second word",
+			text:      "hello world",
+			cursorPos: 8,
+			expected:  1,
+		},
+		{
+			name:      "cursor on third word",
+			text:      "text1 completionText text2",
+			cursorPos: 22,
+			expected:  2,
+		},
+		{
+			name:      "cursor at end of first word",
+			text:      "hello world",
+			cursorPos: 5,
+			expected:  0,
+		},
+		{
+			name:      "cursor at start of second word",
+			text:      "hello world",
+			cursorPos: 6,
+			expected:  1,
+		},
+		{
+			name:      "cursor on space between words",
+			text:      "hello world",
+			cursorPos: 5,
+			expected:  0,
+		},
+		{
+			name:      "cursor on profile name with text after",
+			text:      "/profile default text2",
+			cursorPos: 15,
+			expected:  1,
+		},
+		{
+			name:      "cursor on profile name at end",
+			text:      "/profile default",
+			cursorPos: 15,
+			expected:  1,
+		},
+		{
+			name:      "cursor beyond text length",
+			text:      "hello",
+			cursorPos: 100,
+			expected:  0,
+		},
+		{
+			name:      "cursor at start of text",
+			text:      "hello",
+			cursorPos: 0,
+			expected:  0,
+		},
+		{
+			name:      "cursor on newline",
+			text:      "hello\nworld",
+			cursorPos: 6,
+			expected:  1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			result := wordIndexAtPosition(tt.text, tt.cursorPos)
+			if result != tt.expected {
+				t.Errorf("wordIndexAtPosition(%q, %d) = %d, want %d",
+					tt.text, tt.cursorPos, result, tt.expected)
+			}
+		})
+	}
+}
+
+func TestFindWordAtCursor(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		text          string
+		cursorPos     int
+		expectedStart int
+		expectedEnd   int
+	}{
+		{
+			name:          "cursor at end of word",
+			text:          "hello world",
+			cursorPos:     5,
+			expectedStart: 0,
+			expectedEnd:   5,
+		},
+		{
+			name:          "cursor in middle of word",
+			text:          "hello world",
+			cursorPos:     3,
+			expectedStart: 0,
+			expectedEnd:   5,
+		},
+		{
+			name:          "cursor at start of word",
+			text:          "hello world",
+			cursorPos:     6,
+			expectedStart: 6,
+			expectedEnd:   11,
+		},
+		{
+			name:          "cursor in middle of second word",
+			text:          "text1 completionText text2",
+			cursorPos:     18,
+			expectedStart: 6,
+			expectedEnd:   20,
+		},
+		{
+			name:          "cursor at end of middle word",
+			text:          "text1 completionText text2",
+			cursorPos:     20,
+			expectedStart: 6,
+			expectedEnd:   20,
+		},
+		{
+			name:          "cursor at end of text",
+			text:          "hello",
+			cursorPos:     5,
+			expectedStart: 0,
+			expectedEnd:   5,
+		},
+		{
+			name:          "cursor at start of text",
+			text:          "hello",
+			cursorPos:     0,
+			expectedStart: 0,
+			expectedEnd:   5,
+		},
+		{
+			name:          "cursor beyond text length",
+			text:          "hello",
+			cursorPos:     100,
+			expectedStart: 0,
+			expectedEnd:   5,
+		},
+		{
+			name:          "cursor on space",
+			text:          "hello world",
+			cursorPos:     5,
+			expectedStart: 0,
+			expectedEnd:   5,
+		},
+		{
+			name:          "cursor on newline",
+			text:          "hello\nworld",
+			cursorPos:     5,
+			expectedStart: 0,
+			expectedEnd:   5,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			start, end := findWordAtCursor(tt.text, tt.cursorPos)
+			if start != tt.expectedStart {
+				t.Errorf("findWordAtCursor(%q, %d) start = %d, want %d",
+					tt.text, tt.cursorPos, start, tt.expectedStart)
+			}
+			if end != tt.expectedEnd {
+				t.Errorf("findWordAtCursor(%q, %d) end = %d, want %d",
+					tt.text, tt.cursorPos, end, tt.expectedEnd)
+			}
+		})
+	}
+}
+
+func TestReplaceWordAt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		text        string
+		wordStart   int
+		wordEnd     int
+		replacement string
+		expected    string
+	}{
+		{
+			name:        "replace first word",
+			text:        "hello world",
+			wordStart:   0,
+			wordEnd:     5,
+			replacement: "hi",
+			expected:    "hi world",
+		},
+		{
+			name:        "replace second word",
+			text:        "hello world",
+			wordStart:   6,
+			wordEnd:     11,
+			replacement: "earth",
+			expected:    "hello earth",
+		},
+		{
+			name:        "replace middle word",
+			text:        "text1 completionText text2",
+			wordStart:   6,
+			wordEnd:     20,
+			replacement: "completed",
+			expected:    "text1 completed text2",
+		},
+		{
+			name:        "replace with longer word",
+			text:        "hi world",
+			wordStart:   0,
+			wordEnd:     2,
+			replacement: "hello",
+			expected:    "hello world",
+		},
+		{
+			name:        "replace with shorter word",
+			text:        "hello world",
+			wordStart:   0,
+			wordEnd:     5,
+			replacement: "hi",
+			expected:    "hi world",
+		},
+		{
+			name:        "invalid wordStart",
+			text:        "hello",
+			wordStart:   -1,
+			wordEnd:     5,
+			replacement: "test",
+			expected:    "hello",
+		},
+		{
+			name:        "invalid wordEnd",
+			text:        "hello",
+			wordStart:   0,
+			wordEnd:     100,
+			replacement: "test",
+			expected:    "hello",
+		},
+		{
+			name:        "invalid wordStart > wordEnd",
+			text:        "hello",
+			wordStart:   5,
+			wordEnd:     0,
+			replacement: "test",
+			expected:    "hello",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			result := replaceWordAt(tt.text, tt.wordStart, tt.wordEnd, tt.replacement)
+			if result != tt.expected {
+				t.Errorf("replaceWordAt(%q, %d, %d, %q) = %q, want %q",
+					tt.text, tt.wordStart, tt.wordEnd, tt.replacement, result, tt.expected)
+			}
+		})
+	}
+}

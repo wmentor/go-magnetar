@@ -10,7 +10,7 @@ func TestCompletionPicker(t *testing.T) {
 	t.Run("updateCompletionPicker with empty completions", func(t *testing.T) {
 		t.Parallel()
 		m := &model{}
-		m.updateCompletionPicker([]string{}, "test")
+		m.updateCompletionPicker([]string{}, "test", 0, 0)
 		if m.completionPicker.visible {
 			t.Error("completion picker should not be visible with empty completions")
 		}
@@ -20,7 +20,7 @@ func TestCompletionPicker(t *testing.T) {
 		t.Parallel()
 		m := &model{}
 		completions := []string{"file1.txt", "file2.txt", "file3.txt"}
-		m.updateCompletionPicker(completions, "file")
+		m.updateCompletionPicker(completions, "file", 5, 9)
 
 		if !m.completionPicker.visible {
 			t.Error("completion picker should be visible")
@@ -34,13 +34,19 @@ func TestCompletionPicker(t *testing.T) {
 		if m.completionPicker.prefix != "file" {
 			t.Errorf("expected prefix to be 'file', got %q", m.completionPicker.prefix)
 		}
+		if m.completionPicker.wordStart != 5 {
+			t.Errorf("expected wordStart to be 5, got %d", m.completionPicker.wordStart)
+		}
+		if m.completionPicker.wordEnd != 9 {
+			t.Errorf("expected wordEnd to be 9, got %d", m.completionPicker.wordEnd)
+		}
 	})
 
 	t.Run("moveCompletionPickerSelection", func(t *testing.T) {
 		t.Parallel()
 		m := &model{}
 		completions := []string{"file1.txt", "file2.txt", "file3.txt"}
-		m.updateCompletionPicker(completions, "file")
+		m.updateCompletionPicker(completions, "file", 5, 9)
 
 		// Move down
 		if !m.moveCompletionPickerSelection(1) {
@@ -87,7 +93,7 @@ func TestCompletionPicker(t *testing.T) {
 		t.Parallel()
 		m := &model{}
 		completions := []string{"file1.txt", "file2.txt"}
-		m.updateCompletionPicker(completions, "file")
+		m.updateCompletionPicker(completions, "file", 5, 9)
 
 		m.hideCompletionPicker()
 
@@ -102,6 +108,12 @@ func TestCompletionPicker(t *testing.T) {
 		}
 		if m.completionPicker.prefix != "" {
 			t.Error("completion picker prefix should be cleared")
+		}
+		if m.completionPicker.wordStart != 0 {
+			t.Error("completion picker wordStart should be reset to 0")
+		}
+		if m.completionPicker.wordEnd != 0 {
+			t.Error("completion picker wordEnd should be reset to 0")
 		}
 	})
 
@@ -120,7 +132,7 @@ func TestCompletionPicker(t *testing.T) {
 		m.width = 80
 		m.height = 40 // Set height so maxPickerRows returns > 0
 		completions := []string{"file1.txt", "file2.txt"}
-		m.updateCompletionPicker(completions, "file")
+		m.updateCompletionPicker(completions, "file", 5, 9)
 
 		height := m.completionPickerHeight()
 		if height <= 0 {
@@ -147,10 +159,12 @@ func TestRenderCompletionPicker(t *testing.T) {
 	t.Run("render with matches", func(t *testing.T) {
 		t.Parallel()
 		picker := completionPicker{
-			visible:  true,
-			matches:  []string{"file1.txt", "file2.txt"},
-			selected: 0,
-			prefix:   "file",
+			visible:   true,
+			matches:   []string{"file1.txt", "file2.txt"},
+			selected:  0,
+			prefix:    "file",
+			wordStart: 5,
+			wordEnd:   9,
 		}
 		result := renderCompletionPicker(80, picker)
 		if result == "" {
