@@ -219,6 +219,7 @@ func mapNISTToVulnerability(cveData *nist.CVE) Vulnerability {
 		ID:           cveData.ID,
 		Summary:      cveData.Description,
 		Published:    cveData.Published,
+		Modified:     cveData.Modified,
 		References:   make([]Reference, len(cveData.References)),
 		BaseScore:    cveData.BaseScore,
 		BaseSeverity: cveData.BaseSeverity,

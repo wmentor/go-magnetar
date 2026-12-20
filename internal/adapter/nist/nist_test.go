@@ -114,3 +114,69 @@ func canceledContext() context.Context {
 	cancel()
 	return ctx
 }
+
+func TestAdapter_extractCVE_Scores(t *testing.T) {
+	t.Parallel()
+
+	metric := func(version string, score float64, severity string) []CvssMetric {
+		return []CvssMetric{{CvssData: CvssData{Version: version, BaseScore: score, BaseSeverity: severity}}}
+	}
+
+	tests := []struct {
+		name         string
+		metrics      Metrics
+		wantScore    float64
+		wantSeverity string
+	}{
+		{"no metrics", Metrics{}, 0, ""},
+		{"3.1 only", Metrics{CvssMetricV31: metric("3.1", 7.5, "HIGH")}, 7.5, "HIGH"},
+		{"4.0 only", Metrics{CvssMetricV40: metric("4.0", 6.9, "MEDIUM")}, 6.9, "MEDIUM"},
+		{"3.0 only, as on CVEs scored in 2016-2019", Metrics{CvssMetricV30: metric("3.0", 9.8, "CRITICAL")}, 9.8, "CRITICAL"},
+		{
+			"3.1 wins over 4.0 and 3.0",
+			Metrics{CvssMetricV31: metric("3.1", 7.5, "HIGH"), CvssMetricV40: metric("4.0", 6.9, "MEDIUM"), CvssMetricV30: metric("3.0", 9.8, "CRITICAL")},
+			7.5, "HIGH",
+		},
+		{
+			"4.0 wins over 3.0",
+			Metrics{CvssMetricV40: metric("4.0", 6.9, "MEDIUM"), CvssMetricV30: metric("3.0", 9.8, "CRITICAL")},
+			6.9, "MEDIUM",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := (&Adapter{}).extractCVE(CVEData{ID: "CVE-2019-0001", Metrics: tt.metrics})
+
+			require.Equal(t, tt.wantScore, got.BaseScore)
+			require.Equal(t, tt.wantSeverity, got.BaseSeverity)
+		})
+	}
+}
+
+func TestResponse_DecodesNVDFields(t *testing.T) {
+	t.Parallel()
+
+	// the field names are the ones the NVD 2.0 API returns
+	const body = `{"resultsPerPage":1,"totalResults":1,"vulnerabilities":[{"cve":{
+		"id":"CVE-2019-0001",
+		"published":"2019-01-02T10:00:00.000",
+		"lastModified":"2024-05-06T07:08:09.000",
+		"descriptions":[{"lang":"es","value":"descripcion"},{"lang":"en","value":"description"}],
+		"metrics":{"cvssMetricV30":[{"cvssData":{"version":"3.0","baseScore":9.8,"baseSeverity":"CRITICAL"}}]},
+		"references":[{"url":"https://example.com/a"}]}}]}`
+
+	var resp Response
+	require.NoError(t, json.Unmarshal([]byte(body), &resp))
+
+	got := (&Adapter{}).extractCVE(resp.Vulnerabilities[0].CVE)
+
+	require.Equal(t, "CVE-2019-0001", got.ID)
+	require.Equal(t, "description", got.Description)
+	require.Equal(t, "2019-01-02T10:00:00.000", got.Published)
+	require.Equal(t, "2024-05-06T07:08:09.000", got.Modified)
+	require.Equal(t, 9.8, got.BaseScore)
+	require.Equal(t, "CRITICAL", got.BaseSeverity)
+}
