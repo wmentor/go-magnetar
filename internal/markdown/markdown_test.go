@@ -90,6 +90,24 @@ func TestRowsToTable_StringsWithSpaces(t *testing.T) {
 	}
 }
 
+func TestRowsToTable_MultilineCells(t *testing.T) {
+	t.Parallel()
+
+	rows := [][]string{
+		{"First\r\nname", "Notes"},
+		{"A\nB", "one\rtwo|three"},
+		{"C", "four\r\n\nfive"},
+	}
+	expected := "| First name | Notes |\n" +
+		"| --- | --- |\n" +
+		"| A B | one two\\|three |\n" +
+		"| C | four  five |\n"
+
+	if result := markdown.RowsToTable(rows); result != expected {
+		t.Errorf("expected:\n%q\ngot:\n%q", expected, result)
+	}
+}
+
 func TestRowsToTable_StringsWithPipeCharacter(t *testing.T) {
 	t.Parallel()
 

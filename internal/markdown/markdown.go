@@ -55,8 +55,15 @@ func writeHeader(out *bytes.Buffer, row []string) {
 
 func writeString(out *bytes.Buffer, str string) {
 	out.WriteByte(' ')
-	for _, r := range str {
-		if r == '|' {
+	for i, r := range str {
+		switch r {
+		case '\r', '\n':
+			// CRLF is a single line break.
+			if r == '\n' && i > 0 && str[i-1] == '\r' {
+				continue
+			}
+			r = ' '
+		case '|':
 			out.WriteByte('\\')
 		}
 		out.WriteRune(r)
