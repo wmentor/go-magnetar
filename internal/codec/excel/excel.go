@@ -3,6 +3,7 @@ package excel
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/xuri/excelize/v2"
 
@@ -43,7 +44,28 @@ func readSheet(filename string, f *excelize.File, sheet string) (string, error) 
 		return "", fmt.Errorf("unable to read rows from sheet %s in file %s: %w", sheet, filename, err)
 	}
 
-	md := markdown.RowsToTable(rows)
+	md := markdown.RowsToTable(trimLeadingBlankRows(rows))
 
 	return fmt.Sprintf("# %s\n\n%s\n", sheet, md), nil
+}
+
+// trimLeadingBlankRows drops the empty rows above the first row that has content.
+// A sheet whose data starts below row 1 would otherwise get an empty header row and
+// no table at all.
+func trimLeadingBlankRows(rows [][]string) [][]string {
+	for len(rows) > 0 && isBlankRow(rows[0]) {
+		rows = rows[1:]
+	}
+
+	return rows
+}
+
+func isBlankRow(row []string) bool {
+	for _, cell := range row {
+		if strings.TrimSpace(cell) != "" {
+			return false
+		}
+	}
+
+	return true
 }
