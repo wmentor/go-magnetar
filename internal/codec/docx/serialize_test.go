@@ -173,6 +173,55 @@ func TestSerializeDocument(t *testing.T) {
 	t.Logf("Generated XML:\n%s", xmlStr)
 }
 
+func TestAddTable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		rows      [][]string
+		wantItems int
+	}{
+		{
+			name:      "nil rows",
+			rows:      nil,
+			wantItems: 0,
+		},
+		{
+			name:      "empty rows",
+			rows:      [][]string{},
+			wantItems: 0,
+		},
+		{
+			name:      "empty first row",
+			rows:      [][]string{{}},
+			wantItems: 0,
+		},
+		{
+			name:      "empty first row with later values",
+			rows:      [][]string{{}, {"value"}},
+			wantItems: 0,
+		},
+		{
+			name:      "non-empty first row",
+			rows:      [][]string{{"header"}, {"value"}},
+			wantItems: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			doc := NewDocument()
+			doc.AddTable(tt.rows)
+
+			if got := len(doc.Body.Items); got != tt.wantItems {
+				t.Fatalf("AddTable() added %d body items, want %d", got, tt.wantItems)
+			}
+		})
+	}
+}
+
 func TestMarshalBodyOrder(t *testing.T) {
 	t.Parallel()
 
