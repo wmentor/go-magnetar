@@ -1,5 +1,102 @@
 # CHANGELOG
 
+## [1.15.0] - 2026-12-20
+
+Release v1.15.0 is a significant milestone headlined by the **Flow Engine** — a YAML-based multi-step workflow system with stage-based task execution, dynamic task creation, result aggregation, and real-time progress tracking in the TUI. The release also brings **7zip archive support** alongside existing ZIP/TAR codecs, a new **IMAP plugin** for reading email directly from the agent, and a wave of **TUI improvements** including real-time streaming of local and SSH command output, tab completion enhancements, and cursor navigation shortcuts. On the stability front, the release includes extensive bug fixes across streaming, archive read limits (128KB cap to prevent memory exhaustion), Bearer token auth for MCP HTTP servers, expanded guard permissions, and a bump to **Go 1.27.5** — making this release a solid step toward a more capable and reliable platform.
+
+### 🚀 Features
+
+- *(tui)* Stream command output to the terminal in real time (#741)
+- *(flows)* Add flow engine with store, plugin integration and CLI wiring (#759)
+- *(flows)* Register flow plugins and support project-local flow storage (#761)
+- *(archives)* Add 7zip support (#766)
+- *(tui)* Add Ctrl+A and Ctrl+E cursor navigation shortcuts (#769)
+- *(flows)* Show running agent name in TUI spinner (#770)
+- *(flows)* Add task_create tool for dynamic task creation (#771)
+- *(tui)* Ssh stream command output to terminal in real time (#773)
+- *(archives)* Limit zip entry reads to 128KB (#768) (#778)
+- *(flows)* Add stage-based task execution and task_results tool (#781)
+- *(flows)* Add scan-aggregate sub-task creation step (#782)
+- *(flows)* Scan flow per package and write aggregated report (#783)
+- *(archives)* Limit 7zip entry reads to 128KB (#779) (#787)
+- *(tui)* Display task progress in TUI spinner during flow execution (#793)
+- *(flows)* Zero-pad generated task IDs (#801)
+- *(agents)* Add hide.command option to hide agents from chat commands (#807)
+- *(agents)* Add hide.tool option to suppress agent tool registration (#808)
+- *(tui)* Support direct flow invocation as slash commands (#809)
+- *(flows)* Add dynamically generated flow_<name> tools (#810)
+- *(imap)* Add tools for reading email (#805)
+- *(flows)* Add hide section to control flow visibility (#811)
+- *(tui)* Add tab completion for /profile command arguments (#815)
+- *(tui)* Support completion at cursor position, not just end of line (#816)
+- *(tui)* Add imap plugin to enabled plugins panel (#817)
+- *(flows)* Isolate Go-specific flows and include them in template delivery (#818)
+
+### 🐛 Bug Fixes
+
+- *(tools)* Refuse nil params in github Exec like the other Exec* methods (#717)
+- *(rag)* `~` expansion in chromem data dir silently corrupts (#715) (#722)
+- *(nist)* Unused error variable (#718) (#723)
+- *(tools)* Jira tool redundant string(bodyBytes) conversion (#721) (#724)
+- *(chatcmd)* `/write` may save a non-assistant message and does (#720) (#725)
+- *(nist)* Rename url variables that shadow net/url (#719) (#726)
+- *(agents)* Skip nil entries in agents Store.List() (#732)
+- *(tui)* Ignore whitespace-only reasoning chunks during streaming (#742)
+- *(tui)* Merge fragmented streaming blocks when content alternates (#743)
+- *(tui)* Prevent streaming chunks from appending to stale blocks (#746)
+- *(guard)* Fix config error (#747)
+- *(skills)* Load a SKILL.md with CRLF endings or a BOM (#737)
+- *(archives)* Initialize non-nil empty slice in List (#752)
+- *(rag)* Remove duplicate rag_search logging in store implementations (#753)
+- *(tui)* Trim trailing newline in shell output block (#757)
+- *(chatcmd)* Drop the /fl alias for /flow (#764)
+- *(tar)* Limit archive entry reads to 128 KiB (#776)
+- *(agents)* Normalize line endings and strip BOM when parsing specs (#789)
+- *(tui)* Truncate label at first newline to preserve frame border (#790)
+- *(tui)* Fix command picker tab and enter behavior (#794)
+- *(tools)* Confluence default negative search limit to 25 (#796)
+- *(smtp)* Reject empty parsed recipient lists (#799)
+- *(tools)* Fall back to os in edit when state.Root is nil (#785) (#802)
+- *(web)* Cap response body size to prevent memory exhaustion (#806)
+- *(ssh)* Pass the stdin parameter to the remote command (#814)
+
+### 🛡️ Security
+
+- *(guard)* Add sleep, which and mockery to command permissions (#744)
+- *(guard)* Allow file inspection commands in guard template (#755)
+- *(guard)* Allow gofmt and gofumpt with arguments (#762) (#765)
+- *(guard)* Allow command -v and -V in rw mode (#772)
+- *(guard)* Allow gosec as read-only command (#777)
+- *(mcp)* Add Bearer token auth for HTTP servers (#791)
+- *(guard)* Allow nl, true and false commands in read-only mode (#792)
+
+### 📚 Documentation
+
+- *(readme)* Enhance README with new sections and improve structure (#740)
+- *(readme)* Add flows feature documentation (#819)
+
+### 🧹 Refactor
+
+- *(skills)* Replace golang.org/x/exp/maps with stdlib maps (#735)
+- *(store)* Use the std maps package instead of x/exp/maps (#739)
+- *(agents)* Replace golang.org/x/exp/maps with stdlib maps (#734)
+- *(agents)* Narrow review agent to focused diff-based review (#745)
+- *(tools)* Use bytes.NewReader for request bodies (#748) (#749)
+- *(agents)* Add AgentOpts to enable task_state tool for flows (#760)
+- *(flows)* Replace generic scan agents with dedicated code-scan agents (#784)
+
+### 💼 Other
+
+- *(deps)* Update golang.org/x/net to v0.65.0 (#767)
+- *(deps)* Bump Go version to 1.27.5 (#780)
+- *(agents)* Increase MaxAskLoopIteration to 100 (#756)
+
+### 👥 Contributors
+
+<div align="left" style="padding-left: 20px;">
+<a href="https://github.com/wmentor" data-hovercard-type="user" data-hovercard-url="/users/wmentor/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/wmentor?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@wmentor" title="@wmentor" style="border-radius: 50% !important;"></a> <a href="https://github.com/noahkhomer18" data-hovercard-type="user" data-hovercard-url="/users/noahkhomer18/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/noahkhomer18?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@noahkhomer18" title="@noahkhomer18" style="border-radius: 50% !important;"></a> <a href="https://github.com/sumitkhond111-del" data-hovercard-type="user" data-hovercard-url="/users/sumitkhond111-del/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/sumitkhond111-del?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@sumitkhond111-del" title="@sumitkhond111-del" style="border-radius: 50% !important;"></a> <a href="https://github.com/Aj242005" data-hovercard-type="user" data-hovercard-url="/users/Aj242005/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Aj242005?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Aj242005" title="@Aj242005" style="border-radius: 50% !important;"></a> <a href="https://github.com/flaviomartil" data-hovercard-type="user" data-hovercard-url="/users/flaviomartil/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/flaviomartil?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@flaviomartil" title="@flaviomartil" style="border-radius: 50% !important;"></a> <a href="https://github.com/Beehtrix" data-hovercard-type="user" data-hovercard-url="/users/Beehtrix/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Beehtrix?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Beehtrix" title="@Beehtrix" style="border-radius: 50% !important;"></a> <a href="https://github.com/SatriaBagusNurhadianto" data-hovercard-type="user" data-hovercard-url="/users/SatriaBagusNurhadianto/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/SatriaBagusNurhadianto?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@SatriaBagusNurhadianto" title="@SatriaBagusNurhadianto" style="border-radius: 50% !important;"></a> <a href="https://github.com/WTFitsmemyself" data-hovercard-type="user" data-hovercard-url="/users/WTFitsmemyself/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/WTFitsmemyself?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@WTFitsmemyself" title="@WTFitsmemyself" style="border-radius: 50% !important;"></a> <a href="https://github.com/MeHalogen" data-hovercard-type="user" data-hovercard-url="/users/MeHalogen/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/MeHalogen?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@MeHalogen" title="@MeHalogen" style="border-radius: 50% !important;"></a> <a href="https://github.com/kanalia7355" data-hovercard-type="user" data-hovercard-url="/users/kanalia7355/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/kanalia7355?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@kanalia7355" title="@kanalia7355" style="border-radius: 50% !important;"></a> <a href="https://github.com/Kadafimuamar" data-hovercard-type="user" data-hovercard-url="/users/Kadafimuamar/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Kadafimuamar?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Kadafimuamar" title="@Kadafimuamar" style="border-radius: 50% !important;"></a> 
+</div><br/><br/>
+
 ## [1.14.0] - 2026-12-13
 
 ### 🚀 Features
