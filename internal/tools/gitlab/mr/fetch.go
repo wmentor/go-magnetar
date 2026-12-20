@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -340,7 +342,7 @@ func (t *Tool) FetchMergeRequests(ctx context.Context, params *FetchMergeRequest
 	t.printer.ToolCall(printer.IconSearch, "gitlab: MR list fetched", "project_path", params.ProjectPath, "state", params.State, "count", len(mrList))
 
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("# Merge Requests (%s)\n\n", strings.Title(params.State)))
+	fmt.Fprintf(&sb, "# Merge Requests (%s)\n\n", cases.Title(language.Und).String(params.State))
 	sb.WriteString(fmt.Sprintf("Project: %s\n\n", params.ProjectPath))
 
 	if len(mrList) == 0 {
