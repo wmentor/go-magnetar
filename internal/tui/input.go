@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
@@ -383,41 +384,54 @@ func (m *model) handleTabCompletion() {
 		return
 	}
 
-	// Get the last word for completion
+	// Get cursor position
+	// For multi-line text, we need to calculate the absolute position
+	lineInfo := m.input.LineInfo()
+	currentLine := m.input.Line()
+
+	// Calculate absolute cursor position by summing rune counts of previous lines
+	// Use rune count (not byte length) to match CharOffset which is rune-based
+	cursorAbsPos := 0
+	lines := strings.Split(text, "\n")
+	for i := 0; i < currentLine && i < len(lines); i++ {
+		cursorAbsPos += utf8.RuneCountInString(lines[i]) + 1 // +1 for newline
+	}
+	cursorAbsPos += lineInfo.CharOffset
+
+	// Find word boundaries at cursor position (rune-based)
+	wordStart, wordEnd := findWordAtCursor(text, cursorAbsPos)
+	runes := []rune(text)
+	targetWord := string(runes[wordStart:wordEnd])
+
+	// Check if we're completing arguments for /profile command
 	words := strings.Fields(text)
 	if len(words) == 0 {
 		return
 	}
 
-	// If text ends with a space, the user is starting a new argument.
-	// strings.Fields strips trailing whitespace, so we detect this explicitly.
-	isNewArg := text[len(text)-1] == ' '
+	// Determine which word the cursor is on
+	wordIdx := wordIndexAtPosition(text, cursorAbsPos)
 
-	var targetWord string
-	if isNewArg {
-		targetWord = ""
-	} else {
-		targetWord = words[len(words)-1]
-	}
-
-	// Check if we're completing arguments for /profile command
 	var completions []string
 	isProfileCmd := strings.EqualFold(words[0], profileCommand)
-	isProfileNameCompletion := isProfileCmd && (len(words) == 1 || (len(words) == 2 && !isNewArg))
+	textRuneCount := utf8.RuneCountInString(text)
 
-	if isProfileNameCompletion {
-		// Complete profile names only when still on the first argument.
-		// Handle both "/profile" (single word) and "/profile <arg>" cases.
-		if len(words) == 1 && !isNewArg {
-			// User typed "/profile" without space - treat as starting a new argument
-			targetWord = ""
+	// Special case: "/profile" without space - complete profile names with empty target
+	if isProfileCmd && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
+		// Cursor is at end of "/profile" with no space - treat as starting new argument
+		targetWord = ""
+		if m.cfg != nil {
+			profiles := m.cfg.Profiles()
+			completions = completeProfileName(targetWord, profiles)
 		}
+	} else if isProfileCmd && wordIdx == 1 {
+		// Completing the first argument (profile name) - cursor is on the profile name
 		if m.cfg != nil {
 			profiles := m.cfg.Profiles()
 			completions = completeProfileName(targetWord, profiles)
 		}
 	} else {
-		// Default to file path completion (also for /profile after the first arg)
+		// Default to file path completion
 		completions = completeFilePath(targetWord)
 	}
 
@@ -431,20 +445,24 @@ func (m *model) handleTabCompletion() {
 		completion := completions[0]
 
 		// For file path completions, add trailing separator for directories
-		if !isProfileNameCompletion {
+		isProfileCompletion := isProfileCmd && wordIdx == 1
+		if !isProfileCompletion {
 			completion = addTrailingSeparator(completion)
 		}
 
 		// Special case: "/profile" without space - append with space
-		if isProfileNameCompletion && len(words) == 1 && !isNewArg {
-			m.setInputValue(text + " " + completion)
-		} else if isNewArg {
-			// Append completion as a new argument
-			m.setInputValue(text + completion)
+		// Only apply when completing the command itself (len(words) == 1), not when completing arguments
+		if isProfileCmd && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
+			newText := text + " " + completion
+			m.setInputValue(newText)
+			// Position cursor at end of completed word
+			m.input.SetCursor(textRuneCount + 1 + utf8.RuneCountInString(completion))
 		} else {
-			// Replace the last word with the completion
-			words[len(words)-1] = completion
-			m.setInputValue(strings.Join(words, " "))
+			// Replace the word at cursor position
+			newText := replaceWordAt(text, wordStart, wordEnd, completion)
+			m.setInputValue(newText)
+			// Position cursor at end of completed word
+			m.input.SetCursor(wordStart + utf8.RuneCountInString(completion))
 		}
 		m.hideCompletionPicker()
 		return
@@ -454,27 +472,30 @@ func (m *model) handleTabCompletion() {
 	// First, apply common prefix if it's longer than current input
 	commonPrefix := findCommonPrefix(completions)
 
-	// Special case: "/profile" without space - treat like new argument
-	if isProfileNameCompletion && len(words) == 1 && !isNewArg {
-		if commonPrefix != "" {
-			m.setInputValue(text + " " + commonPrefix)
+	// Special case: "/profile" without space - append with space
+	// Only apply when completing the command itself (len(words) == 1), not when completing arguments
+	if commonPrefix != "" && commonPrefix != targetWord {
+		// Apply common prefix
+		if isProfileCmd && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
+			// Special case: "/profile" without space
+			newText := text + " " + commonPrefix
+			m.setInputValue(newText)
+			// Update word boundaries after applying common prefix
+			wordStart = textRuneCount + 1 // after the space
+			wordEnd = wordStart + utf8.RuneCountInString(commonPrefix)
+			// Position cursor at end of common prefix
+			m.input.SetCursor(wordEnd)
 		} else {
-			m.setInputValue(text + " ")
+			newText := replaceWordAt(text, wordStart, wordEnd, commonPrefix)
+			m.setInputValue(newText)
+			// Update word boundaries after applying common prefix
+			wordEnd = wordStart + utf8.RuneCountInString(commonPrefix)
+			// Position cursor at end of common prefix
+			m.input.SetCursor(wordEnd)
 		}
-		m.updateCompletionPicker(completions, commonPrefix)
-	} else if isNewArg {
-		// For new arguments, append common prefix to the text
-		if commonPrefix != "" {
-			m.setInputValue(text + commonPrefix)
-		}
-		m.updateCompletionPicker(completions, commonPrefix)
-	} else {
-		if commonPrefix != "" && commonPrefix != targetWord {
-			words[len(words)-1] = commonPrefix
-			m.setInputValue(strings.Join(words, " "))
-		}
-		m.updateCompletionPicker(completions, targetWord)
 	}
+
+	m.updateCompletionPicker(completions, targetWord, wordStart, wordEnd)
 	m.layout()
 }
 

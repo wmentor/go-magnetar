@@ -9,14 +9,16 @@ import (
 
 // completionPicker is the inline file path completion selector.
 type completionPicker struct {
-	visible  bool
-	matches  []string
-	selected int
-	prefix   string // the original prefix being completed
+	visible   bool
+	matches   []string
+	selected  int
+	prefix    string // the original prefix being completed
+	wordStart int    // start position of the word being completed
+	wordEnd   int    // end position of the word being completed
 }
 
 // updateCompletionPicker updates the completion picker visibility based on completions.
-func (m *model) updateCompletionPicker(completions []string, prefix string) {
+func (m *model) updateCompletionPicker(completions []string, prefix string, wordStart, wordEnd int) {
 	if len(completions) == 0 {
 		m.hideCompletionPicker()
 		return
@@ -26,6 +28,8 @@ func (m *model) updateCompletionPicker(completions []string, prefix string) {
 	m.completionPicker.prefix = prefix
 	m.completionPicker.visible = true
 	m.completionPicker.selected = 0
+	m.completionPicker.wordStart = wordStart
+	m.completionPicker.wordEnd = wordEnd
 }
 
 // moveCompletionPickerSelection moves the selection up or down.
@@ -47,21 +51,11 @@ func (m *model) acceptCompletionPicker() bool {
 	completion := m.completionPicker.matches[m.completionPicker.selected]
 	text := m.input.Value()
 
-	// If text ends with a space, append completion as a new argument
-	if len(text) > 0 && text[len(text)-1] == ' ' {
-		m.setInputValue(text + completion)
-		m.hideCompletionPicker()
-		return true
-	}
-
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return false
-	}
-
-	// Replace the last word with the selected completion
-	words[len(words)-1] = completion
-	m.setInputValue(strings.Join(words, " "))
+	// Use stored word boundaries to replace the correct word
+	newText := replaceWordAt(text, m.completionPicker.wordStart, m.completionPicker.wordEnd, completion)
+	m.setInputValue(newText)
+	// Position cursor at end of completed word
+	m.input.SetCursor(m.completionPicker.wordStart + len(completion))
 	m.hideCompletionPicker()
 	return true
 }
@@ -72,6 +66,18 @@ func (m *model) hideCompletionPicker() {
 	m.completionPicker.matches = nil
 	m.completionPicker.selected = 0
 	m.completionPicker.prefix = ""
+	m.completionPicker.wordStart = 0
+	m.completionPicker.wordEnd = 0
+}
+
+// replaceWordAt replaces the word at the specified position in the text.
+// wordStart and wordEnd are rune-based indices.
+func replaceWordAt(text string, wordStart, wordEnd int, replacement string) string {
+	runes := []rune(text)
+	if wordStart < 0 || wordEnd > len(runes) || wordStart > wordEnd {
+		return text
+	}
+	return string(runes[:wordStart]) + replacement + string(runes[wordEnd:])
 }
 
 // completionPickerView renders the completion picker.

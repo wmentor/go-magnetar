@@ -553,6 +553,7 @@ Switched to profile: production
 - Type `/profile <partial>` + `Tab` to complete matching profile names (e.g., `/profile d` → `/profile default`)
 - Completion is case-insensitive (e.g., `/profile DE` matches "default" and "development")
 - When multiple profiles match, a picker is shown for navigation with `↑`/`↓` arrows
+- Completion works even when cursor is not at the end of the line (e.g., `/profile def| text2` completes the profile name)
 - After completing a profile name, subsequent Tab presses fall back to file path completion
 
 ## /timing Command

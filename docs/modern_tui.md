@@ -101,6 +101,7 @@ All existing features work seamlessly:
 - Press `Tab` to complete file paths, commands, and profile names in your input
 - Works with absolute paths, relative paths, and `~` expansion
 - Automatically adds `/` suffix for directories
+- **Works in the middle of messages** - completion works regardless of cursor position (e.g., `/profile def| text2` completes the profile name even with text after it)
 - When multiple completions match:
   - First Tab applies common prefix and shows picker with all options
   - Use `↑` / `↓` to navigate through completions
@@ -111,6 +112,7 @@ All existing features work seamlessly:
   - Type `/profile` + `Tab` to see all available profiles
   - Type `/profile <partial>` + `Tab` to complete matching profile names
   - Case-insensitive matching (e.g., `/profile DE` matches "default" and "development")
+  - Completion works even when cursor is not at the end of the line
   - After completing a profile name, subsequent Tab presses fall back to file path completion
 
 ## Mouse Support

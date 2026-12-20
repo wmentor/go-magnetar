@@ -163,3 +163,57 @@ func findCommonPrefix(strs []string) string {
 
 	return prefix
 }
+
+// wordIndexAtPosition returns the index of the word at the given cursor position.
+// Words are separated by spaces and newlines. The index is 0-based.
+// If the cursor is on a space between words, returns the index of the word
+// the cursor is adjacent to (the word before the space if cursor is right after it,
+// or the word at that position if cursor is right before it).
+// cursorPos is rune-based position.
+func wordIndexAtPosition(text string, cursorPos int) int {
+	runes := []rune(text)
+	if cursorPos > len(runes) {
+		cursorPos = len(runes)
+	}
+
+	wordIdx := 0
+	inWord := false
+
+	for i := 0; i < cursorPos; i++ {
+		if runes[i] == ' ' || runes[i] == '\n' {
+			if inWord {
+				wordIdx++
+				inWord = false
+			}
+		} else {
+			inWord = true
+		}
+	}
+
+	return wordIdx
+}
+
+// findWordAtCursor finds the word boundaries at the given absolute cursor position.
+// Returns wordStart and wordEnd indices in runes.
+// cursorPos is rune-based position.
+func findWordAtCursor(text string, cursorPos int) (int, int) {
+	runes := []rune(text)
+	// Clamp to text length
+	if cursorPos > len(runes) {
+		cursorPos = len(runes)
+	}
+
+	// Find word start (scan backwards from cursor)
+	wordStart := cursorPos
+	for wordStart > 0 && runes[wordStart-1] != ' ' && runes[wordStart-1] != '\n' {
+		wordStart--
+	}
+
+	// Find word end (scan forwards from cursor)
+	wordEnd := cursorPos
+	for wordEnd < len(runes) && runes[wordEnd] != ' ' && runes[wordEnd] != '\n' {
+		wordEnd++
+	}
+
+	return wordStart, wordEnd
+}
