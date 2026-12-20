@@ -91,6 +91,34 @@ web:
 			expected: []string{},
 		},
 		{
+			name: "imap enabled",
+			config: `version: "1.0"
+profile: default
+imap:
+  host: imap.example.com
+  enable: true
+web:
+  disable:
+    fetch: true
+    search: true
+`,
+			expected: []string{"imap"},
+		},
+		{
+			name: "imap disabled even with host",
+			config: `version: "1.0"
+profile: default
+imap:
+  host: imap.example.com
+  enable: false
+web:
+  disable:
+    fetch: true
+    search: true
+`,
+			expected: []string{},
+		},
+		{
 			name: "guard plugin enabled",
 			config: `version: "1.0"
 profile: default
