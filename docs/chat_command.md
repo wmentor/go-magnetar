@@ -548,6 +548,13 @@ Switch to a different profile:
 Switched to profile: production
 ```
 
+**Tab Completion:** The `/profile` command supports tab completion for profile names:
+- Type `/profile` + `Tab` to see all available profiles
+- Type `/profile <partial>` + `Tab` to complete matching profile names (e.g., `/profile d` → `/profile default`)
+- Completion is case-insensitive (e.g., `/profile DE` matches "default" and "development")
+- When multiple profiles match, a picker is shown for navigation with `↑`/`↓` arrows
+- After completing a profile name, subsequent Tab presses fall back to file path completion
+
 ## /timing Command
 
 Display or toggle execution time measurement:

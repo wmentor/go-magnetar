@@ -11,6 +11,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// profileCommand is the chat command for switching configuration profiles.
+const profileCommand = "/profile"
+
 // handleKey processes keyboard input.
 func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 	var cmds []tea.Cmd
@@ -84,6 +87,19 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 	case "shift+end":
 		m.viewport.GotoBottom()
 	case "tab":
+		// Special case: if input is exactly "/profile" (case-insensitive) and
+		// completion picker is not visible, skip command picker and go directly
+		// to profile name completion. The completion picker check ensures that
+		// subsequent Tab presses cycle through options instead of re-triggering.
+		if !m.completionPicker.visible {
+			trimmedInput := strings.TrimSpace(m.input.Value())
+			if strings.EqualFold(trimmedInput, profileCommand) {
+				m.hidePicker()
+				m.handleTabCompletion()
+				break
+			}
+		}
+
 		if m.acceptPicker() {
 			break
 		}
@@ -360,7 +376,7 @@ func (m *model) handleAskKey(msg tea.KeyMsg) []tea.Cmd {
 	return nil
 }
 
-// handleTabCompletion handles tab completion for file paths.
+// handleTabCompletion handles tab completion for file paths and command arguments.
 func (m *model) handleTabCompletion() {
 	text := m.input.Value()
 	if text == "" {
@@ -373,8 +389,37 @@ func (m *model) handleTabCompletion() {
 		return
 	}
 
-	lastWord := words[len(words)-1]
-	completions := completeFilePath(lastWord)
+	// If text ends with a space, the user is starting a new argument.
+	// strings.Fields strips trailing whitespace, so we detect this explicitly.
+	isNewArg := text[len(text)-1] == ' '
+
+	var targetWord string
+	if isNewArg {
+		targetWord = ""
+	} else {
+		targetWord = words[len(words)-1]
+	}
+
+	// Check if we're completing arguments for /profile command
+	var completions []string
+	isProfileCmd := strings.EqualFold(words[0], profileCommand)
+	isProfileNameCompletion := isProfileCmd && (len(words) == 1 || (len(words) == 2 && !isNewArg))
+
+	if isProfileNameCompletion {
+		// Complete profile names only when still on the first argument.
+		// Handle both "/profile" (single word) and "/profile <arg>" cases.
+		if len(words) == 1 && !isNewArg {
+			// User typed "/profile" without space - treat as starting a new argument
+			targetWord = ""
+		}
+		if m.cfg != nil {
+			profiles := m.cfg.Profiles()
+			completions = completeProfileName(targetWord, profiles)
+		}
+	} else {
+		// Default to file path completion (also for /profile after the first arg)
+		completions = completeFilePath(targetWord)
+	}
 
 	if len(completions) == 0 {
 		m.hideCompletionPicker()
@@ -382,37 +427,71 @@ func (m *model) handleTabCompletion() {
 	}
 
 	if len(completions) == 1 {
-		// Single completion - replace the last word
+		// Single completion - apply it
 		completion := completions[0]
 
-		// Check if it's a directory and add separator
-		expandedPath := completion
-		if strings.HasPrefix(completion, "~") {
-			if expanded, err := expandTilde(completion); err == nil {
-				expandedPath = expanded
-			}
-		}
-		if info, err := os.Stat(expandedPath); err == nil && info.IsDir() {
-			if !strings.HasSuffix(completion, string(filepath.Separator)) {
-				completion += string(filepath.Separator)
-			}
+		// For file path completions, add trailing separator for directories
+		if !isProfileNameCompletion {
+			completion = addTrailingSeparator(completion)
 		}
 
-		words[len(words)-1] = completion
-		m.setInputValue(strings.Join(words, " "))
+		// Special case: "/profile" without space - append with space
+		if isProfileNameCompletion && len(words) == 1 && !isNewArg {
+			m.setInputValue(text + " " + completion)
+		} else if isNewArg {
+			// Append completion as a new argument
+			m.setInputValue(text + completion)
+		} else {
+			// Replace the last word with the completion
+			words[len(words)-1] = completion
+			m.setInputValue(strings.Join(words, " "))
+		}
 		m.hideCompletionPicker()
+		return
+	}
+
+	// Multiple completions - show picker
+	// First, apply common prefix if it's longer than current input
+	commonPrefix := findCommonPrefix(completions)
+
+	// Special case: "/profile" without space - treat like new argument
+	if isProfileNameCompletion && len(words) == 1 && !isNewArg {
+		if commonPrefix != "" {
+			m.setInputValue(text + " " + commonPrefix)
+		} else {
+			m.setInputValue(text + " ")
+		}
+		m.updateCompletionPicker(completions, commonPrefix)
+	} else if isNewArg {
+		// For new arguments, append common prefix to the text
+		if commonPrefix != "" {
+			m.setInputValue(text + commonPrefix)
+		}
+		m.updateCompletionPicker(completions, commonPrefix)
 	} else {
-		// Multiple completions - show picker
-		// First, apply common prefix if it's longer than current input
-		commonPrefix := findCommonPrefix(completions)
-		if commonPrefix != "" && commonPrefix != lastWord {
+		if commonPrefix != "" && commonPrefix != targetWord {
 			words[len(words)-1] = commonPrefix
 			m.setInputValue(strings.Join(words, " "))
 		}
-		// Show completion picker with all options
-		m.updateCompletionPicker(completions, lastWord)
-		m.layout()
+		m.updateCompletionPicker(completions, targetWord)
 	}
+	m.layout()
+}
+
+// addTrailingSeparator adds a trailing separator to a path if it's a directory.
+func addTrailingSeparator(path string) string {
+	expandedPath := path
+	if strings.HasPrefix(path, "~") {
+		if expanded, err := expandTilde(path); err == nil {
+			expandedPath = expanded
+		}
+	}
+	if info, err := os.Stat(expandedPath); err == nil && info.IsDir() {
+		if !strings.HasSuffix(path, string(filepath.Separator)) {
+			return path + string(filepath.Separator)
+		}
+	}
+	return path
 }
 
 // setInputValue replaces the input text, moves the cursor to the end and

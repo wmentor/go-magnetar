@@ -46,8 +46,15 @@ func (m *model) acceptCompletionPicker() bool {
 
 	completion := m.completionPicker.matches[m.completionPicker.selected]
 	text := m.input.Value()
-	words := strings.Fields(text)
 
+	// If text ends with a space, append completion as a new argument
+	if len(text) > 0 && text[len(text)-1] == ' ' {
+		m.setInputValue(text + completion)
+		m.hideCompletionPicker()
+		return true
+	}
+
+	words := strings.Fields(text)
 	if len(words) == 0 {
 		return false
 	}

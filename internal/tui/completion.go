@@ -126,6 +126,25 @@ func restoreTilde(expandedPath, originalPrefix string) string {
 	return expandedPath
 }
 
+// completeProfileName returns profile names that match the given prefix (case-insensitive).
+func completeProfileName(prefix string, profiles []string) []string {
+	if len(profiles) == 0 {
+		return nil
+	}
+
+	lowerPrefix := strings.ToLower(prefix)
+
+	var completions []string
+	for _, p := range profiles {
+		if strings.HasPrefix(strings.ToLower(p), lowerPrefix) {
+			completions = append(completions, p)
+		}
+	}
+
+	slices.Sort(completions)
+	return completions
+}
+
 // findCommonPrefix finds the longest common prefix among the given strings.
 func findCommonPrefix(strs []string) string {
 	if len(strs) == 0 {
