@@ -19,6 +19,9 @@ func ExtractGitLabRepoURL(rawURL string) (string, error) {
 	// Trim leading/trailing slashes
 	path = strings.Trim(path, "/")
 
+	// Remove .git suffix if present (clone URLs)
+	path = strings.TrimSuffix(path, ".git")
+
 	// Check if we have a valid project path (contains at least one slash for namespace/project)
 	if path == "" || !strings.Contains(path, "/") {
 		return "", fmt.Errorf("invalid GitLab repository URL format")

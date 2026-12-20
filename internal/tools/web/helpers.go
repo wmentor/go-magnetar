@@ -373,6 +373,11 @@ func ExtractGitHubRepoURL(rawURL string) (string, string, error) {
 	rawURL = strings.TrimPrefix(rawURL, "http://github.com/")
 	rawURL = strings.TrimPrefix(rawURL, "github.com/")
 
+	// Drop the query and the fragment (for example "?tab=readme-ov-file" or "#readme")
+	if idx := strings.IndexAny(rawURL, "?#"); idx != -1 {
+		rawURL = rawURL[:idx]
+	}
+
 	// Split into owner and repo
 	parts := strings.Split(strings.Trim(rawURL, "/"), "/")
 	if len(parts) < 2 {
