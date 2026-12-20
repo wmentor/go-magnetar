@@ -1509,7 +1509,8 @@ func (g *GitHubTools) formatPullRequestMarkdown(pr *PullRequest) string {
 		fmt.Fprintf(&sb, "## Reviews (%d)\n\n", len(pr.Reviews))
 		for _, review := range pr.Reviews {
 			statusEmoji := "⚪"
-			switch review.State {
+			// GitHub reports review states in upper case (APPROVED, CHANGES_REQUESTED, ...)
+			switch strings.ToLower(review.State) {
 			case "approved":
 				statusEmoji = "✅"
 			case "changes_requested":
@@ -1523,7 +1524,7 @@ func (g *GitHubTools) formatPullRequestMarkdown(pr *PullRequest) string {
 			if review.Body != "" {
 				fmt.Fprintf(&sb, "%s\n\n", review.Body)
 			}
-			fmt.Fprintf(&sb, "**Status:** %s\n", strings.Title(review.State))
+			fmt.Fprintf(&sb, "**Status:** %s\n", review.State)
 			fmt.Fprintf(&sb, "**Submitted:** %s\n\n", review.Submitted)
 			sb.WriteString("---\n\n")
 		}
