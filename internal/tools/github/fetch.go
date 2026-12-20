@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/pkg/errors"
 
@@ -1413,6 +1415,17 @@ func (g *GitHubTools) calculateChanges(files []PullRequestFile) (int, int, int) 
 	return additions, deletions, changedFiles
 }
 
+// reviewStateLabel turns a GitHub review state such as CHANGES_REQUESTED into
+// "Changes requested".
+func reviewStateLabel(state string) string {
+	label := strings.ReplaceAll(strings.ToLower(state), "_", " ")
+	if label == "" {
+		return label
+	}
+	r, size := utf8.DecodeRuneInString(label)
+	return string(unicode.ToUpper(r)) + label[size:]
+}
+
 // formatPullRequestMarkdown formats PR data as Markdown.
 func (g *GitHubTools) formatPullRequestMarkdown(pr *PullRequest) string {
 	var sb strings.Builder
@@ -1509,7 +1522,8 @@ func (g *GitHubTools) formatPullRequestMarkdown(pr *PullRequest) string {
 		fmt.Fprintf(&sb, "## Reviews (%d)\n\n", len(pr.Reviews))
 		for _, review := range pr.Reviews {
 			statusEmoji := "⚪"
-			switch review.State {
+			// GitHub reports review states in upper case (APPROVED, CHANGES_REQUESTED, ...)
+			switch strings.ToLower(review.State) {
 			case "approved":
 				statusEmoji = "✅"
 			case "changes_requested":
@@ -1523,7 +1537,7 @@ func (g *GitHubTools) formatPullRequestMarkdown(pr *PullRequest) string {
 			if review.Body != "" {
 				fmt.Fprintf(&sb, "%s\n\n", review.Body)
 			}
-			fmt.Fprintf(&sb, "**Status:** %s\n", strings.Title(review.State))
+			fmt.Fprintf(&sb, "**Status:** %s\n", reviewStateLabel(review.State))
 			fmt.Fprintf(&sb, "**Submitted:** %s\n\n", review.Submitted)
 			sb.WriteString("---\n\n")
 		}
