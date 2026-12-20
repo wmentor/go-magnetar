@@ -1,4 +1,4 @@
-name: dev-feature
+name: go-dev-feature
 description: "Standard development workflow: explore → implement → review → document → final review"
 disable: false
 
@@ -7,7 +7,7 @@ hide:
 
 transitions:
   # Step 1: Exploration
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "new"
     agent: explorer
     prompt: |
@@ -19,7 +19,7 @@ transitions:
       When done, set task state to "explored" using task_state tool.
 
   # Step 2: Implementation
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "explored"
     agent: gocoder
     prompt: |
@@ -33,7 +33,7 @@ transitions:
       When done, set task state to "implemented" using task_state tool.
 
   # Step 3: Initial review
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "implemented"
     agent: review
     max_transitions: 6
@@ -52,7 +52,7 @@ transitions:
       When done, use task_state tool to set the appropriate state.
 
   # Step 3a: Rework loop — gocoder fixes code issues found by initial review
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "needs_work"
     agent: gocoder
     max_transitions: 5
@@ -68,7 +68,7 @@ transitions:
       When done, set task state back to "implemented" using task_state tool for re-review.
 
   # Step 4: Documentation
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "reviewed"
     agent: docs-writer
     prompt: |
@@ -80,7 +80,7 @@ transitions:
       When done, set task state to "documented" using task_state tool.
 
   # Step 5: Final review
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "documented"
     agent: review
     max_transitions: 4
@@ -100,7 +100,7 @@ transitions:
       When done, use task_state tool to set the appropriate state.
 
   # Step 5a: Rework loop — docs-writer fixes documentation issues found by final review
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "needs_doc_review"
     agent: docs-writer
     max_transitions: 3
@@ -116,7 +116,7 @@ transitions:
       When done, set task state back to "documented" using task_state tool for re-review.
 
   # Step 5b: Rework loop — gocoder fixes code issues found by final review
-  - task_type: "dev-feature"
+  - task_type: "go-dev-feature"
     state: "needs_code_fix"
     agent: gocoder
     max_transitions: 3
