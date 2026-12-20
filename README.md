@@ -32,6 +32,7 @@ Most terminal AI agents are either thin API wrappers or require Python, Node.js,
 - **Index** — `/index <file|url>` adds documents to your RAG knowledge base; documents become immediately available to the AI agent for answering questions
 - **Skills** — customize [agent](./docs/agent_system.md) behavior with reusable skill files for specialized tasks
 - **Agents** — spawn specialized agents for complex tasks (exploration, research, parallel work)
+- **Flows** — declarative [workflows](./docs/flow.md) defined in YAML that let you build execution graphs of any complexity: orchestrate agents through predefined states with stage-based execution, dynamic task creation, and deterministic routing.
 - **Integrations** — Confluence, JIRA, GitHub, GitLab (all optional, disabled by default); when enabled, simply provide a URL to a page or resource, and the system automatically detects the platform and fetches the content as markdown for AI agent
 - **Smart reading** - Transparent read a wide range of file formats (`.md`, `.txt`, `.csv`, `.tsv`, `.docx`, `.pdf`, `.pages`, `.odt`, `.pptx`, `.xlsx`, `.html`, `.eml`, `.epub`, `.numbers`, `.ipynb`, `.key`) and convert into markdown. For a complete list of supported formats and their available modes, see [docs/file_codecs.md](./docs/file_codecs.md).
 - **MCP support** — go-magnetar works both as an MCP (Model Context Protocol) server and as an MCP client: expose your tools to other MCP-compatible applications, or connect to external MCP servers to extend the agent with third-party capabilities; see [docs/mcp_mode.md](./docs/mcp_mode.md) (server) and [docs/mcp_client.md](./docs/mcp_client.md) (client) for complete documentation
@@ -535,6 +536,7 @@ For more questions, see [docs/faq.md](./docs/faq.md).
 - [Chat commands](./docs/chat_command.md)
 - [Agent tools](./docs/agent_tools.md)
 - [Agent system](./docs/agent_system.md)
+- [Flow engine](./docs/flow.md)
 - [File format support](./docs/file_codecs.md)
 - [Text preprocessor](./docs/preprocessor.md)
 - [Skills](./docs/skill.md)

@@ -6,6 +6,8 @@ Status: IMPLEMENTED
 
 The flow system provides **declarative, state-driven task orchestration** as an alternative to LLM-based orchestration (like `agent_manager`). Instead of the LLM deciding what to do next, transitions are predefined in YAML configuration files. The engine (not LLM) routes tasks based on `task_type` + `state`.
 
+The state-based transition model allows you to build **execution graphs of any complexity** — from simple linear pipelines to branching workflows with parallel tasks, loops, and conditional routing. Each task moves through states based on agent decisions, enabling dynamic control flow while maintaining deterministic execution.
+
 ### Key Principles
 
 1. **Task = state + context** — a living object, not a pipeline step
