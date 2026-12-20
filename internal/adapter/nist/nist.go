@@ -35,6 +35,7 @@ type CVE struct {
 	BaseScore    float64     `json:"baseScore"`    //nolint:tagliatelle // NIST API uses camelCase
 	BaseSeverity string      `json:"baseSeverity"` //nolint:tagliatelle // NIST API uses camelCase
 	Published    string      `json:"published"`
+	Modified     string      `json:"modified"`
 	References   []Reference `json:"references"`
 }
 
@@ -57,6 +58,7 @@ type CVEData struct {
 	Metrics      Metrics       `json:"metrics"`
 	References   []Reference   `json:"references"`
 	Published    string        `json:"published"`
+	LastModified string        `json:"lastModified"` //nolint:tagliatelle // NIST API uses camelCase
 }
 
 // Description represents a CVE description.
@@ -68,6 +70,7 @@ type Description struct {
 // Metrics contains vulnerability metrics.
 type Metrics struct {
 	CvssMetricV31 []CvssMetric `json:"cvssMetricV31"` //nolint:tagliatelle // NIST API uses camelCase
+	CvssMetricV30 []CvssMetric `json:"cvssMetricV30"` //nolint:tagliatelle // NIST API uses camelCase
 	CvssMetricV40 []CvssMetric `json:"cvssMetricV40"` //nolint:tagliatelle // NIST API uses camelCase
 }
 
@@ -150,6 +153,7 @@ func (a *Adapter) extractCVE(data CVEData) *CVE {
 		ID:          data.ID,
 		Description: a.extractDescription(data.Descriptions),
 		Published:   data.Published,
+		Modified:    data.LastModified,
 		References:  data.References,
 	}
 
@@ -161,6 +165,10 @@ func (a *Adapter) extractCVE(data CVEData) *CVE {
 	} else if len(data.Metrics.CvssMetricV40) > 0 {
 		cve.BaseScore = data.Metrics.CvssMetricV40[0].CvssData.BaseScore
 		cve.BaseSeverity = data.Metrics.CvssMetricV40[0].CvssData.BaseSeverity
+	} else if len(data.Metrics.CvssMetricV30) > 0 {
+		// CVEs scored between 2016 and 2019 often only have a CVSS 3.0 score.
+		cve.BaseScore = data.Metrics.CvssMetricV30[0].CvssData.BaseScore
+		cve.BaseSeverity = data.Metrics.CvssMetricV30[0].CvssData.BaseSeverity
 	}
 
 	return cve
