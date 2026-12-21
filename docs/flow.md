@@ -592,6 +592,51 @@ Task context:
 - **Alternative workflow**: Branch to a different workflow path based on rejection
 - **Graceful degradation**: Skip the rejected step and continue with remaining steps
 
+### Transition Counter Behavior on Rejection
+
+When approval is rejected, the flow engine properly handles transition counters to ensure rejected transitions don't count against the limit:
+
+1. **Original state counter is rolled back**: The transition counter for the state the task was in before agent execution is restored to its saved value. This means rejected transitions don't increment the counter.
+
+2. **Target state counter is never incremented**: If the agent called `task_state` to transition to a target state (e.g., "implemented"), but approval is rejected, the counter for that target state is never incremented because the flow never actually reaches it.
+
+**Example scenario:**
+
+```yaml
+transitions:
+  - task_type: "dev-workflow"
+    state: "new"
+    agent: gocoder
+    human_check: true
+    reject_state: "rejected"
+    prompt: "Implement feature"
+
+  - task_type: "dev-workflow"
+    state: "rejected"
+    agent: mediator
+    prompt: "Handle rejection"
+
+  - task_type: "dev-workflow"
+    state: "implemented"
+    agent: reviewer
+    prompt: "Review implementation"
+```
+
+**Flow execution:**
+1. Task starts in "new" state, counter for "new" is 0
+2. Agent executes and calls `task_state("implemented")`
+3. Approval is requested (human_check: true)
+4. User rejects approval
+5. Counter for "new" state is rolled back to 0 (not incremented)
+6. State changes to "rejected" (via reject_state)
+7. Counter for "implemented" state remains 0 (never incremented, flow never reached it)
+8. Flow continues with the "rejected" state transition
+
+This behavior ensures that:
+- Rejected transitions don't contribute to the stuck detection limit
+- The transition limit accurately reflects only approved transitions
+- Users can reject multiple times without prematurely triggering stuck detection
+
 ### Implementation Details
 
 - Approval is checked in `Run()` after the agent completes execution
@@ -602,8 +647,10 @@ Task context:
   - User's response is saved to context with source "approval_rejected"
   - User is informed that their response will be saved as feedback
   - Flow continues (no error returned)
+  - Transition counter for the original state is rolled back
 - When `reject_state` is empty (default):
   - Rejected transitions return `ErrApprovalRejected` and stop the flow
+  - Transition counter for the original state is rolled back
 - The approval check does not count against transition limits
 
 ## Agent Tools

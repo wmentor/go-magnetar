@@ -359,6 +359,8 @@ When `reject_state` is set:
 - User's response text is added to task context with source "approval_rejected"
 - Flow continues by finding a transition for the new state
 
+**Transition counter behavior**: When approval is rejected, the transition counter for the original state is rolled back (not incremented). The target state's counter (the state the agent tried to transition to via `task_state`) is never incremented because the flow never reaches it. This ensures rejected transitions don't count against the stuck detection limit.
+
 See [docs/flow.md](./docs/flow.md) for complete human-in-the-loop documentation.
 
 ### Data Passing Between Steps
