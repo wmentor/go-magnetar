@@ -401,7 +401,7 @@ func (e *Engine) waitForApproval(task *Task, transition *Transition) (string, er
 		}
 	}
 
-	sb.WriteString("\nApprove this transition? (yes/no): ")
+	sb.WriteString("\nApprove this transition? (yes or specify adjustments): ")
 
 	// Prompt user for approval
 	response := e.printer.Ask(sb.String())
@@ -447,7 +447,11 @@ func (e *Engine) handleApproval(task *Task, transition *Transition, originalStat
 			// Return false to indicate flow should continue (no error)
 			return false, nil
 		}
-		// No reject_state set, revert state and return error
+		// No reject_state set: save user feedback to context before stopping the flow.
+		// This preserves user adjustments/clarifications even when the flow terminates.
+		if userResponse != "" {
+			e.addContextEntry(task, "approval_rejected", userResponse)
+		}
 		task.State = originalState
 		return false, err
 	}

@@ -220,6 +220,47 @@ func TestEngine_waitForApproval_WithContext(t *testing.T) {
 	assert.Contains(t, prompt, "State changed to review")
 }
 
+func TestEngine_waitForApproval_PromptText(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "test",
+				HumanCheck: true,
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := newApprovalPrinter("yes")
+	engine := NewEngine(f, store, p)
+
+	task := &Task{
+		ID:               "task-000001",
+		Type:             "test-flow",
+		State:            "new",
+		Description:      "test task",
+		Context:          []ContextEntry{},
+		TransitionCounts: make(map[string]int),
+	}
+
+	transition := &f.Transitions[0]
+
+	_, err := engine.waitForApproval(task, transition)
+	require.NoError(t, err)
+
+	// Verify prompt contains the updated text indicating users can provide adjustments
+	require.Len(t, p.askCalls, 1)
+	prompt := p.askCalls[0]
+	assert.Contains(t, prompt, "yes or specify adjustments", "prompt should indicate users can provide adjustments")
+	assert.NotContains(t, prompt, "(yes/no)", "prompt should not contain old (yes/no) text")
+}
+
 func TestEngine_waitForApproval_NoContext(t *testing.T) {
 	t.Parallel()
 
@@ -672,6 +713,120 @@ func TestEngine_Run_WithApprovalRejected(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrApprovalRejected)
 	assert.Contains(t, err.Error(), "approval rejected")
+}
+
+func TestEngine_Run_WithApprovalRejected_SavesFeedbackWithoutRejectState(t *testing.T) {
+	t.Parallel()
+
+	// This test verifies that user feedback is saved to context even when
+	// reject_state is not set (i.e., the flow stops but feedback is preserved).
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "process",
+				HumanCheck: false,
+			},
+			{
+				TaskType:   "test-flow",
+				State:      "review",
+				Agent:      "agent2",
+				Prompt:     "review",
+				HumanCheck: true,
+				// No reject_state set — flow should stop but feedback should be saved
+			},
+		},
+	}
+
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "review", "initial processing done")
+					return "processed", err
+				},
+			},
+			"agent2": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					return "reviewed and approved by agent", nil
+				},
+			},
+		},
+	}
+
+	userFeedback := "needs more error handling in edge cases"
+	p := newApprovalPrinter(userFeedback)
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrApprovalRejected)
+
+	// Verify user feedback was saved to context even without reject_state
+	task := engine.tasks["task-000001"]
+	require.NotNil(t, task)
+
+	// Find the approval_rejected entry in context
+	var foundFeedback bool
+	for _, entry := range task.Context {
+		if entry.Source == "approval_rejected" {
+			assert.Equal(t, userFeedback, entry.Data)
+			foundFeedback = true
+			break
+		}
+	}
+	assert.True(t, foundFeedback, "user feedback should be saved to context with source 'approval_rejected'")
+}
+
+func TestEngine_Run_WithApprovalRejected_EmptyFeedbackNotSaved(t *testing.T) {
+	t.Parallel()
+
+	// This test verifies that empty user responses are NOT saved to context
+	// (to avoid cluttering context with empty entries).
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "process",
+				HumanCheck: true,
+				// No reject_state set
+			},
+		},
+	}
+
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					return "agent response", nil
+				},
+			},
+		},
+	}
+
+	p := newApprovalPrinter("") // Empty response — should not be saved
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrApprovalRejected)
+
+	task := engine.tasks["task-000001"]
+	require.NotNil(t, task)
+
+	// Verify no approval_rejected entry exists for empty response
+	for _, entry := range task.Context {
+		assert.NotEqual(t, "approval_rejected", entry.Source,
+			"empty responses should not be saved to context")
+	}
 }
 
 func TestEngine_Run_WithRejectState_ContinuesFlow(t *testing.T) {

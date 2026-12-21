@@ -414,11 +414,11 @@ When a transition has `human_check: true`:
 
 1. **Agent execution**: The agent executes and performs its work
 2. **Approval prompt**: After the agent completes, the engine displays task information and prompts the user
-3. **User input**: The user can approve or reject the transition
+3. **User input**: The user can approve or provide adjustments/clarifications
 4. **Approval responses**: `yes`, `y`, `ok`, `approve` (case-insensitive) continue the flow
-5. **Rejection**: Any other response rejects the transition and stops the flow with `ErrApprovalRejected`
+5. **Rejection with feedback**: Any other response is treated as rejection, but the user's feedback is saved to the task context with source `approval_rejected`
 
-This allows the human to review the agent's actual work before approving the transition.
+This allows the human to review the agent's actual work and provide feedback before approving the transition.
 
 ### Approval Prompt
 
@@ -442,7 +442,7 @@ Task context:
 1. [explorer]: Found 3 files to modify: config.go, config_test.go, main.go
 2. [gocoder]: Implemented YAML parser with validation support
 
-Approve this transition? (yes/no):
+Approve this transition? (yes or specify adjustments):
 ```
 
 ### Use Cases
@@ -476,18 +476,28 @@ Approve this transition? (yes/no):
 
 ### Handling Approval Rejection
 
-By default, when approval is rejected, the flow stops immediately with `ErrApprovalRejected`. You can customize this behavior using the `reject_state` field to transition the task to an alternative state instead of stopping the flow.
+When approval is rejected (any response other than yes/y/ok/approve), the user's feedback is **always saved to the task context** with source `approval_rejected`. This ensures user adjustments and clarifications are preserved regardless of whether the flow continues or stops.
 
-#### Default Behavior (Stop Flow)
+#### Default Behavior (Stop Flow with Feedback Preserved)
 
-When `reject_state` is not set (or empty), rejection stops the flow:
+When `reject_state` is not set (or empty), rejection stops the flow with `ErrApprovalRejected`, but the user's feedback is saved to context before stopping:
 
 ```go
 err := engine.Run(ctx, "task")
 if errors.Is(err, flow.ErrApprovalRejected) {
-    // Handle rejection
+    // User feedback is available in task.Context with source "approval_rejected"
     log.Println("User rejected the transition")
 }
+```
+
+**Example context after rejection (without reject_state):**
+
+```
+Task context:
+
+1. **explorer**: Found 3 files to modify: config.go, config_test.go, main.go
+2. **gocoder**: Implemented YAML parser with validation support
+3. **approval_rejected**: The implementation looks incomplete, need to add error handling for edge cases
 ```
 
 #### Graceful Rejection with `reject_state`
@@ -562,6 +572,8 @@ transitions:
 4. User's response text is added to task context with source "approval_rejected"
 5. Flow continues by finding a transition for the new state
 6. The next agent can read the user's feedback via `{{task.context}}`
+
+**Note:** User feedback is always saved to context when approval is rejected, regardless of whether `reject_state` is set. This ensures feedback is preserved even when the flow stops.
 
 **Example context after rejection:**
 
