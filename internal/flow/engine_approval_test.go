@@ -120,11 +120,11 @@ func TestEngine_waitForApproval(t *testing.T) {
 				Name: "test-flow",
 				Transitions: []Transition{
 					{
-						TaskType:        "test-flow",
-						State:           "new",
-						Agent:           "agent1",
-						Prompt:          "test",
-						RequireApproval: true,
+						TaskType:   "test-flow",
+						State:      "new",
+						Agent:      "agent1",
+						Prompt:     "test",
+						HumanCheck: true,
 					},
 				},
 			}
@@ -177,11 +177,11 @@ func TestEngine_waitForApproval_WithContext(t *testing.T) {
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:        "test-flow",
-				State:           "new",
-				Agent:           "agent1",
-				Prompt:          "test",
-				RequireApproval: true,
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "test",
+				HumanCheck: true,
 			},
 		},
 	}
@@ -227,11 +227,11 @@ func TestEngine_waitForApproval_NoContext(t *testing.T) {
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:        "test-flow",
-				State:           "new",
-				Agent:           "agent1",
-				Prompt:          "test",
-				RequireApproval: true,
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "test",
+				HumanCheck: true,
 			},
 		},
 	}
@@ -261,19 +261,19 @@ func TestEngine_waitForApproval_NoContext(t *testing.T) {
 	assert.NotContains(t, prompt, "Task context:")
 }
 
-func TestEngine_waitForApproval_WithOnApprovalFailed(t *testing.T) {
+func TestEngine_waitForApproval_WithRejectState(t *testing.T) {
 	t.Parallel()
 
 	f := &Flow{
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:         "test-flow",
-				State:            "new",
-				Agent:            "agent1",
-				Prompt:           "test",
-				RequireApproval:  true,
-				OnApprovalFailed: "rejected",
+				TaskType:    "test-flow",
+				State:       "new",
+				Agent:       "agent1",
+				Prompt:      "test",
+				HumanCheck:  true,
+				RejectState: "rejected",
 			},
 		},
 	}
@@ -316,7 +316,7 @@ func TestEngine_Run_WithApproval(t *testing.T) {
 			wantErr:       false,
 		},
 		{
-			name:          "approval rejected without on_approval_failed, agent called but state reverted",
+			name:          "approval rejected without reject_state, agent called but state reverted",
 			approvalResp:  "no",
 			wantAgentCall: true, // Agent IS called now (before approval)
 			wantErr:       true,
@@ -350,11 +350,11 @@ func TestEngine_Run_WithApproval(t *testing.T) {
 				Name: "test-flow",
 				Transitions: []Transition{
 					{
-						TaskType:        "test-flow",
-						State:           "new",
-						Agent:           "agent1",
-						Prompt:          "do work: {{task.description}}",
-						RequireApproval: true,
+						TaskType:   "test-flow",
+						State:      "new",
+						Agent:      "agent1",
+						Prompt:     "do work: {{task.description}}",
+						HumanCheck: true,
 					},
 				},
 			}
@@ -378,7 +378,7 @@ func TestEngine_Run_WithApproval(t *testing.T) {
 	}
 }
 
-func TestEngine_Run_WithOnApprovalFailed(t *testing.T) {
+func TestEngine_Run_WithRejectState(t *testing.T) {
 	t.Parallel()
 
 	agentCalled := false
@@ -410,12 +410,12 @@ func TestEngine_Run_WithOnApprovalFailed(t *testing.T) {
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:         "test-flow",
-				State:            "new",
-				Agent:            "agent1",
-				Prompt:           "do work",
-				RequireApproval:  true,
-				OnApprovalFailed: "rejected",
+				TaskType:    "test-flow",
+				State:       "new",
+				Agent:       "agent1",
+				Prompt:      "do work",
+				HumanCheck:  true,
+				RejectState: "rejected",
 			},
 			{
 				TaskType: "test-flow",
@@ -439,7 +439,7 @@ func TestEngine_Run_WithOnApprovalFailed(t *testing.T) {
 	assert.True(t, mediatorCalled)
 }
 
-func TestEngine_Run_WithOnApprovalFailed_EmptyResponse(t *testing.T) {
+func TestEngine_Run_WithRejectState_EmptyResponse(t *testing.T) {
 	t.Parallel()
 
 	agentCalled := false
@@ -471,12 +471,12 @@ func TestEngine_Run_WithOnApprovalFailed_EmptyResponse(t *testing.T) {
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:         "test-flow",
-				State:            "new",
-				Agent:            "agent1",
-				Prompt:           "do work",
-				RequireApproval:  true,
-				OnApprovalFailed: "rejected",
+				TaskType:    "test-flow",
+				State:       "new",
+				Agent:       "agent1",
+				Prompt:      "do work",
+				HumanCheck:  true,
+				RejectState: "rejected",
 			},
 			{
 				TaskType: "test-flow",
@@ -519,11 +519,11 @@ func TestEngine_executeTask_WithoutApproval(t *testing.T) {
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:        "test-flow",
-				State:           "new",
-				Agent:           "agent1",
-				Prompt:          "do work",
-				RequireApproval: false, // No approval required
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "do work",
+				HumanCheck: false, // No approval required
 			},
 		},
 	}
@@ -557,25 +557,25 @@ func TestEngine_Run_WithApprovalFlow(t *testing.T) {
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:        "test-flow",
-				State:           "new",
-				Agent:           "agent1",
-				Prompt:          "process: {{task.description}}",
-				RequireApproval: false,
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "process: {{task.description}}",
+				HumanCheck: false,
 			},
 			{
-				TaskType:        "test-flow",
-				State:           "review",
-				Agent:           "agent2",
-				Prompt:          "review: {{task.context}}",
-				RequireApproval: true,
+				TaskType:   "test-flow",
+				State:      "review",
+				Agent:      "agent2",
+				Prompt:     "review: {{task.context}}",
+				HumanCheck: true,
 			},
 			{
-				TaskType:        "test-flow",
-				State:           "approved",
-				Agent:           "agent3",
-				Prompt:          "finalize",
-				RequireApproval: false,
+				TaskType:   "test-flow",
+				State:      "approved",
+				Agent:      "agent3",
+				Prompt:     "finalize",
+				HumanCheck: false,
 			},
 		},
 	}
@@ -631,18 +631,18 @@ func TestEngine_Run_WithApprovalRejected(t *testing.T) {
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:        "test-flow",
-				State:           "new",
-				Agent:           "agent1",
-				Prompt:          "process",
-				RequireApproval: false,
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "process",
+				HumanCheck: false,
 			},
 			{
-				TaskType:        "test-flow",
-				State:           "review",
-				Agent:           "agent2",
-				Prompt:          "review",
-				RequireApproval: true,
+				TaskType:   "test-flow",
+				State:      "review",
+				Agent:      "agent2",
+				Prompt:     "review",
+				HumanCheck: true,
 			},
 		},
 	}
@@ -674,26 +674,26 @@ func TestEngine_Run_WithApprovalRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "approval rejected")
 }
 
-func TestEngine_Run_WithOnApprovalFailed_ContinuesFlow(t *testing.T) {
+func TestEngine_Run_WithRejectState_ContinuesFlow(t *testing.T) {
 	t.Parallel()
 
 	f := &Flow{
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:        "test-flow",
-				State:           "new",
-				Agent:           "agent1",
-				Prompt:          "process",
-				RequireApproval: false,
+				TaskType:   "test-flow",
+				State:      "new",
+				Agent:      "agent1",
+				Prompt:     "process",
+				HumanCheck: false,
 			},
 			{
-				TaskType:         "test-flow",
-				State:            "review",
-				Agent:            "agent2",
-				Prompt:           "review",
-				RequireApproval:  true,
-				OnApprovalFailed: "rejected",
+				TaskType:    "test-flow",
+				State:       "review",
+				Agent:       "agent2",
+				Prompt:      "review",
+				HumanCheck:  true,
+				RejectState: "rejected",
 			},
 			{
 				TaskType: "test-flow",
@@ -767,7 +767,7 @@ func TestEngine_Run_ApprovalRejectionsDontCountAgainstTransitionLimit(t *testing
 	// With the new behavior, agent runs BEFORE approval, so:
 	// 1. Agent executes and does work
 	// 2. Approval is requested
-	// 3. If rejected with on_approval_failed, state changes to "rejected"
+	// 3. If rejected with reject_state, state changes to "rejected"
 	// 4. Next iteration finds transition for "rejected" state
 	// The counter for the original state should not be incremented.
 
@@ -793,12 +793,12 @@ func TestEngine_Run_ApprovalRejectionsDontCountAgainstTransitionLimit(t *testing
 		Name: "test-flow",
 		Transitions: []Transition{
 			{
-				TaskType:         "test-flow",
-				State:            "new",
-				Agent:            "agent1",
-				Prompt:           "do work",
-				RequireApproval:  true,
-				OnApprovalFailed: "rejected",
+				TaskType:    "test-flow",
+				State:       "new",
+				Agent:       "agent1",
+				Prompt:      "do work",
+				HumanCheck:  true,
+				RejectState: "rejected",
 			},
 			{
 				TaskType: "test-flow",
@@ -832,19 +832,19 @@ func TestEngine_Run_ApprovalRejectionsDontCountAgainstTransitionLimit(t *testing
 	assert.Equal(t, 0, task.TransitionCounts[key], "new state counter should not be incremented after rejection")
 }
 
-func TestTransition_RequireApproval_YAML(t *testing.T) {
+func TestTransition_HumanCheck_YAML(t *testing.T) {
 	t.Parallel()
 
-	// Test that RequireApproval field is properly tagged for YAML
+	// Test that HumanCheck field is properly tagged for YAML
 	transition := Transition{
-		TaskType:        "test",
-		State:           "new",
-		Agent:           "agent1",
-		Prompt:          "test prompt",
-		RequireApproval: true,
+		TaskType:   "test",
+		State:      "new",
+		Agent:      "agent1",
+		Prompt:     "test prompt",
+		HumanCheck: true,
 	}
 
-	assert.True(t, transition.RequireApproval)
+	assert.True(t, transition.HumanCheck)
 
 	transition2 := Transition{
 		TaskType: "test",
@@ -853,5 +853,5 @@ func TestTransition_RequireApproval_YAML(t *testing.T) {
 		Prompt:   "test prompt",
 	}
 
-	assert.False(t, transition2.RequireApproval)
+	assert.False(t, transition2.HumanCheck)
 }
