@@ -111,14 +111,14 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 		}
 
 		// Check approval AFTER execution so human can review agent's work
-		if transition.RequireApproval {
+		if transition.HumanCheck {
 			if shouldContinue, err := e.handleApproval(activeTask, transition, originalState); err != nil {
-				// Approval rejected without on_approval_failed
+				// Approval rejected without reject_state
 				// Restore counter to not count rejected approvals
 				activeTask.TransitionCounts[key] = savedCount
 				return fmt.Errorf("execute task %s: %w", activeTask.ID, err)
 			} else if !shouldContinue {
-				// Approval rejected but on_approval_failed is set, flow continues
+				// Approval rejected but reject_state is set, flow continues
 				// Restore counter to not count rejected approvals
 				activeTask.TransitionCounts[key] = savedCount
 				continue
@@ -416,8 +416,8 @@ func (e *Engine) waitForApproval(task *Task, transition *Transition) (string, er
 		return "", nil
 	default:
 		e.printer.Warn("Approval rejected", "task_id", task.ID, "response", response)
-		// If on_approval_failed is set, inform user that their response will be saved
-		if transition.OnApprovalFailed != "" {
+		// If reject_state is set, inform user that their response will be saved
+		if transition.RejectState != "" {
 			e.printer.Info("Your response will be saved as feedback for the next step", "task_id", task.ID)
 		}
 		return response, fmt.Errorf("task %s: %w", task.ID, ErrApprovalRejected)
@@ -426,14 +426,14 @@ func (e *Engine) waitForApproval(task *Task, transition *Transition) (string, er
 
 // handleApproval manages the approval workflow and handles rejection gracefully.
 // originalState is the task state before the agent executed, used to rollback on rejection.
-// Returns (shouldContinue, error): shouldContinue is true if approval granted, false if rejected with on_approval_failed set.
+// Returns (shouldContinue, error): shouldContinue is true if approval granted, false if rejected with reject_state set.
 func (e *Engine) handleApproval(task *Task, transition *Transition, originalState string) (bool, error) {
 	userResponse, err := e.waitForApproval(task, transition)
 	if err != nil {
 		// Approval rejected
-		if errors.Is(err, ErrApprovalRejected) && transition.OnApprovalFailed != "" {
-			// Transition to on_approval_failed state
-			task.State = transition.OnApprovalFailed
+		if errors.Is(err, ErrApprovalRejected) && transition.RejectState != "" {
+			// Transition to reject_state
+			task.State = transition.RejectState
 
 			// Add user's response to context
 			if userResponse != "" {
@@ -447,7 +447,7 @@ func (e *Engine) handleApproval(task *Task, transition *Transition, originalStat
 			// Return false to indicate flow should continue (no error)
 			return false, nil
 		}
-		// No on_approval_failed set, revert state and return error
+		// No reject_state set, revert state and return error
 		task.State = originalState
 		return false, err
 	}

@@ -327,19 +327,19 @@ Flow engine enables multi-step agent workflows defined in YAML files (`.go-magne
 
 ### Human-in-the-Loop
 
-Transitions can require human approval by setting `require_approval: true`. The agent executes first, then the engine pauses and prompts the user via `printer.Ask()` to review the agent's work. Accepted responses: `yes`, `y`, `ok`, `approve` (case-insensitive).
+Transitions can require human approval by setting `human_check: true`. The agent executes first, then the engine pauses and prompts the user via `printer.Ask()` to review the agent's work. Accepted responses: `yes`, `y`, `ok`, `approve` (case-insensitive).
 
 **Default behavior**: Any other response returns `ErrApprovalRejected` and stops the flow.
 
-**Graceful rejection**: Use `on_approval_failed` to specify an alternative state when approval is rejected. The user's response is saved to task context and the flow continues:
+**Graceful rejection**: Use `reject_state` to specify an alternative state when approval is rejected. The user's response is saved to task context and the flow continues:
 
 ```yaml
 transitions:
   - task_type: "dev-workflow"
     state: "implemented"
     agent: reviewer
-    require_approval: true  # Review agent runs first, then human approves
-    on_approval_failed: "rejected"  # Transition to "rejected" state if approval fails
+    human_check: true  # Review agent runs first, then human approves
+    reject_state: "rejected"  # Transition to "rejected" state if approval fails
     prompt: |
       Review: {{task.context}}
   
@@ -353,7 +353,7 @@ transitions:
       Decide next steps based on user feedback.
 ```
 
-When `on_approval_failed` is set:
+When `reject_state` is set:
 - User is informed that their response will be saved as feedback
 - Task state changes to the specified value (e.g., "rejected")
 - User's response text is added to task context with source "approval_rejected"
