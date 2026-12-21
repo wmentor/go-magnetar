@@ -3,6 +3,15 @@
 ```
 cmd/go-magnetar/main.go          — entry point; blank plugin imports
 internal/
+  acp/
+    acp.go                       — ACP (Agent Client Protocol) JSON-RPC 2.0 server: Serve, SessionBackend, dispatch
+    types.go                     — JSON-RPC + ACP request/response structs
+    errors.go                    — Err-prefixed sentinel errors
+    guardconfig.go               — minimal plugin.Config for per-session FileGuards (cwd as the only rw rule)
+    session/
+      manager.go                 — ACP session manager: Manager, NewSession/Prompt/Cancel, stop reasons
+      notify.go                  — stream.Handler → notify(kind, text) adapter (agent_message_chunk, tool_call, ...)
+      errors.go                  — ErrUnknownSession, ErrNilState sentinel errors
   config/config.go               — YAML config loading, printer initialization
   template/
     template.go                  — config directory creation and template synchronization (embed.FS)
@@ -14,6 +23,7 @@ internal/
                                     State, LLMTool, ChatCommand, ChatCommandInput, ChatCommandResponse, ErrExit types
     registry.go                  — global registry; Register, InitAll, Stop,
                                     LLMTools, ChatCommands, SetRoot, Reset
+    fileguard.go                 — FileGuard interface (sandboxed filesystem access)
     agent.go                     — Agent struct and AgentStore interface
     skill.go                     — Skill struct and SkillStore interface
   plugins/
@@ -540,7 +550,21 @@ go-magnetar implements a directory-based access control system through the `File
 
 FileGuard evaluates file paths against configurable directory rules with three access modes (`rw`, `ro`, `deny`), uses priority-based matching (longest path wins), and enforces a deny-by-default policy.
 
-See [FileGuard Documentation](./security/file-guard.md) for complete details on architecture, configuration, the `Check` API, and integration examples.
+`FileGuard` implements the `plugin.FileGuard` interface (`internal/plugin/fileguard.go`), a sandboxed-filesystem abstraction (`Name`, `Open`, `ReadFile`, `WriteFile`, `MkdirAll`, `Close`). To confine a guard to a single directory, create it with that directory as the only `rw` rule — the deny-by-default policy rejects every other path. This pattern is used by the ACP protocol core for per-session cwd sandboxing.
+
+See [FileGuard Documentation](./security/file-guard.md) for complete details on architecture, configuration, the `Check` API, single-directory confinement, and integration examples.
+
+## ACP Protocol Core (`internal/acp`)
+
+The `internal/acp` package implements a transport-agnostic [Agent Client Protocol](https://agentclientprotocol.com) server speaking JSON-RPC 2.0 over newline-delimited JSON on an `io.Reader`/`io.Writer` pair. All agent work is delegated to a `SessionBackend` interface. Filesystem access for ACP sessions goes through the `plugin.FileGuard` interface: each session gets a `security.FileGuard` bound to the session cwd with the cwd registered as the only `rw` directory rule, so the guard's deny-by-default policy rejects any path outside the cwd before a file is read or written. The package is standalone and not yet wired into the CLI.
+
+See [acp.md](./acp.md) for the public API, supported methods, streaming updates, concurrency model, and sandbox details.
+
+## ACP Session Manager (`internal/acp/session`)
+
+The `internal/acp/session` package implements the `acp.SessionBackend` contract on top of the chat agent: `NewManager(state, agentName)` spawns per-session `agent.Agent` instances (`NewSession` returns a UUID session ID), `Prompt` runs `agent.ProcessInput` + `agent.AskLoop` with a streaming handler that maps `stream.Handler` events to plain `notify(kind, text)` callbacks (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`), and `Cancel` cancels the in-flight prompt. Stop reasons: `end_turn`, `cancelled`, `refusal`. Prompts are serialized per session; different sessions run in parallel. The package does not import `internal/acp` and is independently testable; it is not yet wired into the CLI.
+
+See [acp_session.md](./acp_session.md) for the public API, notify mapping, concurrency model, and known limitations.
 
 ## Logging
 

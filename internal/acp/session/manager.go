@@ -1,0 +1,147 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/google/uuid"
+
+	chat "github.com/wmentor/go-magnetar/internal/agent"
+	"github.com/wmentor/go-magnetar/internal/plugin"
+)
+
+// Stop reasons returned by Prompt. The strings are part of the public contract
+// shared with the ACP protocol core.
+const (
+	// StopEndTurn indicates the agent finished its turn successfully.
+	StopEndTurn = "end_turn"
+	// StopCancelled indicates the prompt context was cancelled or Cancel was called.
+	StopCancelled = "cancelled"
+	// StopRefusal indicates the agent failed with an error.
+	StopRefusal = "refusal"
+)
+
+// session owns one chat agent instance and the cancellation handle of the
+// currently running prompt. mu serializes prompts within a single session.
+type session struct {
+	agent *chat.Agent
+
+	mu sync.Mutex // serializes prompts within the session
+
+	cancelMu sync.Mutex         // guards cancel independently of the prompt lock
+	cancel   context.CancelFunc // cancellation handle of the running prompt; nil when idle
+}
+
+// Manager manages multiple concurrent ACP sessions. Each session owns one
+// chat agent instance; agent output is streamed to the notify callback passed
+// to Prompt. Manager is safe for concurrent use.
+type Manager struct {
+	state     *plugin.State
+	agentName string
+
+	mu       sync.Mutex
+	sessions map[string]*session
+}
+
+// NewManager creates a session manager that spawns agents named agentName
+// using the shared plugin state.
+func NewManager(state *plugin.State, agentName string) *Manager {
+	return &Manager{
+		state:     state,
+		agentName: agentName,
+		sessions:  make(map[string]*session),
+	}
+}
+
+// NewSession creates a new agent session and returns its unique session ID.
+//
+// Limitation: cwd is accepted for contract compatibility but currently ignored.
+// Agent file tools are sandboxed by the security.FileGuard rooted at the
+// startup working directory (state.Root), so per-session chdir is not applied.
+func (m *Manager) NewSession(_ context.Context, _ string) (string, error) {
+	if m.state == nil {
+		return "", ErrNilState
+	}
+
+	a, err := chat.New(m.agentName, m.state, nil)
+	if err != nil {
+		return "", fmt.Errorf("acp/session: create agent %q: %w", m.agentName, err)
+	}
+
+	id := uuid.NewString()
+
+	m.mu.Lock()
+	m.sessions[id] = &session{agent: a}
+	m.mu.Unlock()
+
+	return id, nil
+}
+
+// Prompt runs a user prompt in the given session, streaming agent output to
+// notify, and returns the stop reason: "end_turn" on success, "cancelled" when
+// the context is cancelled or Cancel is called, "refusal" on agent error (the
+// error is returned alongside so the caller can log it).
+//
+// Prompts within one session are serialized; different sessions run in
+// parallel. The notify callback is invoked synchronously from the streaming
+// handler; the protocol layer serializes writes.
+func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error) {
+	m.mu.Lock()
+	s, ok := m.sessions[sessionID]
+	m.mu.Unlock()
+
+	if !ok {
+		return "", fmt.Errorf("acp/session: prompt %q: %w", sessionID, ErrUnknownSession)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	s.cancelMu.Lock()
+	s.cancel = cancel
+	s.cancelMu.Unlock()
+
+	defer func() {
+		s.cancelMu.Lock()
+		s.cancel = nil
+		s.cancelMu.Unlock()
+	}()
+
+	processed := s.agent.ProcessInput(runCtx, text)
+
+	_, err := s.agent.AskLoop(runCtx, processed, &chat.AskLoopConfig{
+		StreamHandler: newNotifyHandler(notify),
+	})
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return StopCancelled, nil
+		}
+		return StopRefusal, fmt.Errorf("acp/session: prompt in session %q: %w", sessionID, err)
+	}
+
+	return StopEndTurn, nil
+}
+
+// Cancel cancels the in-flight prompt of the given session, if any.
+// It is a no-op for idle or unknown sessions and safe to call repeatedly.
+func (m *Manager) Cancel(sessionID string) {
+	m.mu.Lock()
+	s, ok := m.sessions[sessionID]
+	m.mu.Unlock()
+
+	if !ok {
+		return
+	}
+
+	s.cancelMu.Lock()
+	defer s.cancelMu.Unlock()
+
+	if s.cancel != nil {
+		s.cancel()
+	}
+}

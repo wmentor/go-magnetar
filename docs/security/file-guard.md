@@ -107,9 +107,41 @@ The `internal/security` package exports the following symbols for FileGuard:
 | `ErrForbidden` | `error` | Returned when access to a path is denied |
 | `ErrInvalidAccess` | `error` | Returned when a directory rule has an unsupported access mode |
 | `Dir` | `struct` | Represents a directory with its access mode (`Path string`, `Access string`) |
-| `FileGuard` | `struct` | The main access control type; holds sorted directory rules |
-| `NewFileGuard(cfg plugin.Config) (*FileGuard, error)` | constructor | Creates a FileGuard from the `guard.directories` config map; validates access modes and expands `~` paths |
+| `FileGuard` | `struct` | The main access control type; holds sorted directory rules; implements `plugin.FileGuard` |
+| `NewFileGuard(workDir string, cfg plugin.Config) (*FileGuard, error)` | constructor | Creates a FileGuard rooted at `workDir` from the `guard.directories` config map; validates access modes and expands `~` paths; returns a permissive guard when `guard.enable` is false |
 | `(*FileGuard).Check(path string, state *plugin.State, forWrite bool) error` | method | Evaluates a path against directory rules; returns `ErrForbidden` if denied |
+| `(*FileGuard).SetState(state *plugin.State)` | method | Sets the plugin state used for global read-only mode enforcement |
+| `(*FileGuard).Name() string` | method | Returns the root directory path |
+| `(*FileGuard).Open(name string) (*os.File, error)` | method | Opens a file for reading after the access check |
+| `(*FileGuard).ReadFile(name string) ([]byte, error)` | method | Reads a file after the access check |
+| `(*FileGuard).WriteFile(name string, data []byte, perm fs.FileMode) error` | method | Writes a file after the write-access check |
+| `(*FileGuard).MkdirAll(path string, perm fs.FileMode) error` | method | Creates a directory tree after the write-access check |
+| `(*FileGuard).Close() error` | method | No-op kept for `plugin.FileGuard` interface compatibility (FileGuard holds no persistent handles) |
+
+`FileGuard` implements the `plugin.FileGuard` interface (`internal/plugin/fileguard.go`), a sandboxed-filesystem abstraction. The interface is what plugins receive via `plugin.State.Root` and what the [ACP protocol core](../acp.md) uses for per-session filesystem sandboxing.
+
+## Single-Directory Confinement
+
+To confine a guard to a single directory (e.g. an ACP session cwd), create it with that directory as the **only** `rw` rule. Since FileGuard denies every path that matches no rule, all access outside the directory is rejected with `ErrForbidden` before any file is read, created or truncated:
+
+```go
+// cfg enables the guard with guard.directories: {".": "rw"}
+// ("." is resolved to workDir by NewFileGuard)
+fg, err := security.NewFileGuard(cwd, cfg)
+if err != nil {
+    return fmt.Errorf("failed to create file guard: %w", err)
+}
+
+data, err := fg.ReadFile("notes.txt")           // resolved against cwd, allowed
+_, err = fg.ReadFile("../outside/secret.txt")   // ErrForbidden
+```
+
+Notes:
+
+- The rules are **lexical** (`filepath.Clean` based): `..` traversal and absolute paths outside the directory are denied, but symlinks inside the directory pointing outside it are followed by the OS. This matches the project-wide cooperative agent/IDE threat model.
+- The caller should canonicalize the directory (`filepath.EvalSymlinks`) when constructing the guard, as the ACP layer does.
+- `Close` is a no-op; guards hold no persistent handles and remain usable after `Close`.
+- The [ACP protocol core](../acp.md) creates one such guard per session (bound to the session cwd) to sandbox `fs/read_text_file` and `fs/write_text_file`.
 
 ## Integration Example
 
@@ -117,7 +149,7 @@ Tools use FileGuard to validate file access before performing operations:
 
 ```go
 // Initialize from config (typically done once at startup)
-fg, err := security.NewFileGuard(cfg)
+fg, err := security.NewFileGuard(workDir, cfg)
 if err != nil {
     return fmt.Errorf("failed to create file guard: %w", err)
 }
@@ -146,4 +178,6 @@ The FileGuard system replaces the previous `os.Root` sandboxing approach. While 
 - **Priority-based matching**: More specific paths override general rules
 - **Explicit defaults**: Deny-by-default ensures secure baseline
 
-The `Root` field in `plugin.State` is now of type `FileGuard` (previously `*os.Root`). All file access control should use FileGuard's `Check` method.
+The `Root` field in `plugin.State` is now of type `FileGuard` (previously `*os.Root`). All file access control should use FileGuard's `Check` method or its filesystem operations (`Open`, `ReadFile`, `WriteFile`, `MkdirAll`).
+
+Where strict single-directory confinement is required (e.g. ACP session sandboxes), create the guard with that directory as the only `rw` rule — see [Single-Directory Confinement](#single-directory-confinement).

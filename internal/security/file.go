@@ -12,6 +12,9 @@ import (
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
+// Compile-time check: FileGuard implements the sandboxed filesystem interface.
+var _ plugin.FileGuard = (*FileGuard)(nil)
+
 // ErrForbidden is returned when access to a path is denied.
 var ErrForbidden = errors.New("access forbidden")
 
@@ -25,6 +28,10 @@ type Dir struct {
 }
 
 // FileGuard checks file access based on directory rules.
+// Access control is purely rule-based: every operation is validated against
+// the configured directory rules (deny by default) before it runs. To confine
+// a guard to a single directory, create it with that directory as the only
+// "rw" rule — no other location matches any rule and is denied.
 type FileGuard struct {
 	workDir string
 	dirs    []Dir
@@ -195,8 +202,8 @@ func (fg *FileGuard) MkdirAll(path string, perm fs.FileMode) error {
 	return os.MkdirAll(absPath, perm)
 }
 
-// Close is a no-op for FileGuard.
-// Kept for interface compatibility.
+// Close releases resources held by the guard. FileGuard holds no persistent
+// handles, so it is a no-op kept for plugin.FileGuard interface compatibility.
 func (fg *FileGuard) Close() error {
 	return nil
 }

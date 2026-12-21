@@ -598,6 +598,8 @@ For more questions, see [docs/faq.md](./docs/faq.md).
 - [User manual](./docs/user_manual.md)
 - [MCP server mode](./docs/mcp_mode.md)
 - [MCP client mode](./docs/mcp_client.md)
+- [ACP protocol core](./docs/acp.md)
+- [ACP session manager](./docs/acp_session.md)
 - [Development tools](./docs/dev_tools.md)
 - [FAQ](./docs/faq.md)
 
