@@ -71,6 +71,7 @@ guard:
     "mockery *": "rw"
     "uniq *": "rw"
     "xxd *": "rw"
+    "mktemp *": "rw"
     
     # Dangerous commands - always deny
     "su *": "deny"
