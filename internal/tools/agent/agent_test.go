@@ -7,11 +7,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/plugin/testdata"
 	"github.com/wmentor/go-magnetar/internal/printer"
+	printertestdata "github.com/wmentor/go-magnetar/internal/printer/testdata"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -240,4 +242,26 @@ func TestTool_Description(t *testing.T) {
 	tool := NewTool("test-agent", state)
 	desc := tool.Description()
 	assert.Equal(t, "This is a test agent description", desc)
+}
+
+func TestTool_Exec_EmptyMessageDoesNotPrintRaw(t *testing.T) {
+	t.Parallel()
+
+	mockPrinter := printertestdata.NewPrinter(t)
+	mockPrinter.EXPECT().ToolCall(printer.IconRobot, "agent", "agent", "test-agent").Once()
+	mockPrinter.EXPECT().SetActivity("test-agent").Once()
+	mockPrinter.EXPECT().Error("agent: message is required").Once()
+	mockPrinter.EXPECT().SetActivity("").Once()
+	mockPrinter.EXPECT().ToolCall(printer.IconDone, "agent: completed", "agent", "test-agent").Once()
+
+	state := &plugin.State{
+		Printer: mockPrinter,
+	}
+
+	tool := NewTool("test-agent", state)
+	result, err := tool.Exec(context.Background(), &AgentParams{Message: ""})
+
+	assert.Nil(t, result)
+	assert.EqualError(t, err, "message is required")
+	mockPrinter.AssertNotCalled(t, "PrintRaw", mock.Anything)
 }

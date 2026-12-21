@@ -55,12 +55,12 @@ func (t *Tool) Exec(ctx context.Context, params *AgentParams) (any, error) {
 	defer t.state.Printer.SetActivity("")
 	defer t.state.Printer.ToolCall(printer.IconDone, "agent: completed", "agent", t.agentName)
 
-	t.state.Printer.PrintRaw(params.Message)
-
 	if params.Message == "" {
 		t.state.Printer.Error("agent: message is required")
 		return nil, errors.New("message is required")
 	}
+
+	t.state.Printer.PrintRaw(params.Message)
 
 	// Create subagent
 	sa, err := agent.New(t.agentName, t.state, nil)
