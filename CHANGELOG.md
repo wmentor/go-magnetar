@@ -1,5 +1,49 @@
 # CHANGELOG
 
+## [1.16.0] - 2026-12-21
+
+### 🚀 Features
+
+- *(flows)* Add human in the loop approval for transitions (#839)
+- *(tui)* Preserve user feedback when flow approval is rejected (#841)
+
+### 🐛 Bug Fixes
+
+- *(codecs)* Avoid panic in docx codec when AddTable first row is empty (#826)
+- *(markdown)* Keep multiline cells on one table row (#827)
+- *(ssh)* Wrap user.Current() error when resolving the SSH user (#828)
+- *(grep)* Keep the pattern and path from being parsed as options (#830)
+- *(cve)* Read CVSS 3.0 scores and the modified date from NVD (#831)
+- *(github)* Show PR review states as GitHub reports them (#829)
+- *(web)* Ignore the query, fragment and .git suffix in github repository URLs (#832)
+- *(jira)* Do not put a blank line after a nested list (#833)
+- *(csv)* Read rows with a different number of fields, byte order marks and stray quotes (#834)
+- *(eml)* Decode encoded headers, base64/quoted-printable bodies and charsets (#835)
+- *(odt)* Keep headings, runs of spaces, tabs and line breaks (#837)
+- *(excel)* Read sheets whose data starts below the first row (#836)
+- *(pptx)* Read slides in numeric order (#838)
+- *(agents)* Handle tool calls when finish_reason is not tool_calls (#844)
+
+### 📚 Documentation
+
+- *(flows)* Add flow composition documentation and update go-dev-feature config (#843)
+
+### 🧹 Refactor
+
+- *(tools)* Replace deprecated strings.Title in Gitlab MR fetch (#825)
+- *(flows)* Rename approval fields to human_check and reject_state (#840)
+- *(test)* Improve ssh test
+
+### 🧪 Testing
+
+- *(flows)* Add test for transition counter behavior on rejection (#842)
+
+### 👥 Contributors
+
+<div align="left" style="padding-left: 20px;">
+<a href="https://github.com/wmentor" data-hovercard-type="user" data-hovercard-url="/users/wmentor/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/wmentor?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@wmentor" title="@wmentor" style="border-radius: 50% !important;"></a> <a href="https://github.com/MeHalogen" data-hovercard-type="user" data-hovercard-url="/users/MeHalogen/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/MeHalogen?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@MeHalogen" title="@MeHalogen" style="border-radius: 50% !important;"></a> <a href="https://github.com/rajvveer" data-hovercard-type="user" data-hovercard-url="/users/rajvveer/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/rajvveer?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@rajvveer" title="@rajvveer" style="border-radius: 50% !important;"></a> <a href="https://github.com/aditya0si" data-hovercard-type="user" data-hovercard-url="/users/aditya0si/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/aditya0si?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@aditya0si" title="@aditya0si" style="border-radius: 50% !important;"></a> 
+</div><br/><br/>
+
 ## [1.15.0] - 2026-12-20
 
 Release v1.15.0 is a significant milestone headlined by the **Flow Engine** — a YAML-based multi-step workflow system with stage-based task execution, dynamic task creation, result aggregation, and real-time progress tracking in the TUI. The release also brings **7zip archive support** alongside existing ZIP/TAR codecs, a new **IMAP plugin** for reading email directly from the agent, and a wave of **TUI improvements** including real-time streaming of local and SSH command output, tab completion enhancements, and cursor navigation shortcuts. On the stability front, the release includes extensive bug fixes across streaming, archive read limits (128KB cap to prevent memory exhaustion), Bearer token auth for MCP HTTP servers, expanded guard permissions, and a bump to **Go 1.27.5** — making this release a solid step toward a more capable and reliable platform.
