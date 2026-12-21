@@ -2,16 +2,11 @@ name: go-dev-feature
 description: "Standard development workflow: explore → implement → review → document → final review"
 disable: false
 
-hide:
-   tool: true
-
 transitions:
   # Step 1: Exploration
   - task_type: "go-dev-feature"
     state: "new"
     agent: explorer
-    human_check: true
-    reject_state: new
     prompt: |
       Explore the task and gather all necessary information.
 
@@ -24,6 +19,7 @@ transitions:
   - task_type: "go-dev-feature"
     state: "explored"
     agent: gocoder
+    max_transitions: 6
     prompt: |
       Implement the task based on exploration results.
 
@@ -86,6 +82,8 @@ transitions:
     state: "documented"
     agent: review
     max_transitions: 4
+    human_check: true
+    reject_state: "explored"
     prompt: |
       Conduct final review of all changes (code + documentation).
 
