@@ -987,6 +987,92 @@ func TestEngine_Run_ApprovalRejectionsDontCountAgainstTransitionLimit(t *testing
 	assert.Equal(t, 0, task.TransitionCounts[key], "new state counter should not be incremented after rejection")
 }
 
+func TestEngine_Run_AgentTaskStateRejectedDoesNotIncrementTargetCounter(t *testing.T) {
+	t.Parallel()
+
+	// This test verifies that when an agent calls task_state to transition to a target state,
+	// but approval is rejected, the target state's counter is never incremented.
+	// The agent tries to move to "implemented" state, but user rejects, so:
+	// 1. Counter for "new" state is rolled back (not incremented)
+	// 2. State is set to "rejected" (via reject_state)
+	// 3. Counter for "implemented" state is never incremented (flow never reaches it)
+
+	callCount := 0
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					callCount++
+					eng := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					if eng == nil || taskID == "" {
+						return "no engine context", nil
+					}
+
+					// Determine current state from the task
+					task := eng.tasks[taskID]
+					switch task.State {
+					case "new":
+						// Agent tries to transition to "implemented" state via task_state
+						_ = eng.ChangeState(taskID, "implemented", "agent work done")
+					case "rejected":
+						// Complete the task after rejection
+						_ = eng.ChangeState(taskID, "completed", "rejection handled")
+					}
+					return "agent response", nil
+				},
+			},
+		},
+	}
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:    "test-flow",
+				State:       "new",
+				Agent:       "agent1",
+				Prompt:      "do work",
+				HumanCheck:  true,
+				RejectState: "rejected",
+			},
+			{
+				TaskType: "test-flow",
+				State:    "rejected",
+				Agent:    "agent1",
+				Prompt:   "handle rejection",
+			},
+			{
+				TaskType: "test-flow",
+				State:    "implemented",
+				Agent:    "agent1",
+				Prompt:   "continue with implementation",
+			},
+		},
+	}
+
+	// Reject approval - agent tried to go to "implemented" but user rejected
+	p := newApprovalPrinter("no", "yes")
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	task := engine.tasks["task-000001"]
+
+	// Verify the "new" state counter was not incremented (rolled back)
+	keyNew := "test-flow:new:agent1"
+	assert.Equal(t, 0, task.TransitionCounts[keyNew], "new state counter should not be incremented after rejection")
+
+	// Verify the "implemented" state counter was never incremented
+	// (agent tried to transition there, but approval was rejected before flow reached it)
+	keyImplemented := "test-flow:implemented:agent1"
+	assert.Equal(t, 0, task.TransitionCounts[keyImplemented], "implemented state counter should never be incremented when approval is rejected")
+
+	// Task should have gone through "rejected" state, not "implemented"
+	assert.Equal(t, "completed", task.State)
+}
+
 func TestTransition_HumanCheck_YAML(t *testing.T) {
 	t.Parallel()
 
