@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -531,7 +532,14 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 			return choice.Message.Content, nil
 		}
 
-		if choice.FinishReason == openai.FinishReasonToolCalls { //nolint:nestif // later.
+		if b.printer != nil && strings.TrimSpace(choice.Message.Content) == "" && len(choice.Message.ToolCalls) == 0 {
+			b.printer.Warn(b.logPrefix + ": LLM returned an empty response (no content and no tool calls)")
+		}
+
+		// Some OpenAI-compatible providers (e.g. GLM) return finish_reason
+		// "stop" together with tool calls, so branch on the presence of tool
+		// calls rather than on finish_reason alone.
+		if len(choice.Message.ToolCalls) > 0 || choice.FinishReason == openai.FinishReasonToolCalls { //nolint:nestif // later.
 			type toolResult struct {
 				toolCall openai.ToolCall
 				result   string
@@ -753,7 +761,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 			response, err := stream.Recv()
 			if err != nil {
 				stream.Close()
-				if err.Error() == "EOF" {
+				if errors.Is(err, io.EOF) {
 					break
 				}
 				// Check if context was cancelled
@@ -775,7 +783,12 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 
 			choice := response.Choices[0]
 			delta := choice.Delta
-			finishReason = choice.FinishReason
+			// Some OpenAI-compatible providers send extra chunks with an empty
+			// finish_reason after the chunk that carries it. Keep the last
+			// non-empty value so tool calls are not silently dropped.
+			if choice.FinishReason != "" {
+				finishReason = choice.FinishReason
+			}
 
 			// Accumulate text content
 			if delta.Content != "" {
@@ -872,7 +885,14 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 			return fullContent.String(), nil
 		}
 
-		if finishReason == openai.FinishReasonToolCalls { //nolint:nestif // later
+		if b.printer != nil && strings.TrimSpace(fullContent.String()) == "" && len(toolCalls) == 0 {
+			b.printer.Warn(b.logPrefix + ": LLM returned an empty response (no content and no tool calls)")
+		}
+
+		// Some OpenAI-compatible providers (e.g. GLM) return finish_reason
+		// "stop" together with tool calls, so branch on the presence of tool
+		// calls rather than on finish_reason alone.
+		if len(toolCalls) > 0 || finishReason == openai.FinishReasonToolCalls { //nolint:nestif // later
 			type toolResult struct {
 				toolCall openai.ToolCall
 				result   string
