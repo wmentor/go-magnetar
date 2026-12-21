@@ -1,0 +1,857 @@
+package flow
+
+import (
+	"context"
+	"io"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wmentor/go-magnetar/internal/printer"
+)
+
+// approvalPrinter records Ask calls and returns predefined responses.
+type approvalPrinter struct {
+	printer.Printer
+	askResponses []string
+	askCalls     []string
+	askIndex     int
+}
+
+func newApprovalPrinter(responses ...string) *approvalPrinter {
+	return &approvalPrinter{
+		Printer:      printer.New(io.Discard, false),
+		askResponses: responses,
+		askCalls:     make([]string, 0),
+	}
+}
+
+func (p *approvalPrinter) Ask(question string) string {
+	p.askCalls = append(p.askCalls, question)
+	if p.askIndex < len(p.askResponses) {
+		response := p.askResponses[p.askIndex]
+		p.askIndex++
+		return response
+	}
+	return "no"
+}
+
+func TestEngine_waitForApproval(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		response     string
+		wantErr      bool
+		wantResponse string
+		errContains  string
+	}{
+		{
+			name:         "approve with yes",
+			response:     "yes",
+			wantErr:      false,
+			wantResponse: "",
+		},
+		{
+			name:         "approve with y",
+			response:     "y",
+			wantErr:      false,
+			wantResponse: "",
+		},
+		{
+			name:         "approve with ok",
+			response:     "ok",
+			wantErr:      false,
+			wantResponse: "",
+		},
+		{
+			name:         "approve with approve",
+			response:     "approve",
+			wantErr:      false,
+			wantResponse: "",
+		},
+		{
+			name:         "approve with YES (case insensitive)",
+			response:     "YES",
+			wantErr:      false,
+			wantResponse: "",
+		},
+		{
+			name:         "approve with Yes (case insensitive)",
+			response:     "Yes",
+			wantErr:      false,
+			wantResponse: "",
+		},
+		{
+			name:         "approve with leading/trailing spaces",
+			response:     "  yes  ",
+			wantErr:      false,
+			wantResponse: "",
+		},
+		{
+			name:         "reject with no",
+			response:     "no",
+			wantErr:      true,
+			wantResponse: "no",
+			errContains:  "approval rejected",
+		},
+		{
+			name:         "reject with random text",
+			response:     "maybe",
+			wantErr:      true,
+			wantResponse: "maybe",
+			errContains:  "approval rejected",
+		},
+		{
+			name:         "reject with empty string",
+			response:     "",
+			wantErr:      true,
+			wantResponse: "",
+			errContains:  "approval rejected",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+
+			f := &Flow{
+				Name: "test-flow",
+				Transitions: []Transition{
+					{
+						TaskType:        "test-flow",
+						State:           "new",
+						Agent:           "agent1",
+						Prompt:          "test",
+						RequireApproval: true,
+					},
+				},
+			}
+
+			store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+			p := newApprovalPrinter(tt.response)
+			engine := NewEngine(f, store, p)
+
+			task := &Task{
+				ID:          "task-000001",
+				Type:        "test-flow",
+				State:       "new",
+				Description: "test task",
+				Context: []ContextEntry{
+					{Source: "agent1", Data: "previous result"},
+				},
+				TransitionCounts: make(map[string]int),
+			}
+
+			transition := &f.Transitions[0]
+
+			userResponse, err := engine.waitForApproval(task, transition)
+
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.ErrorIs(t, err, ErrApprovalRejected)
+				if tt.errContains != "" {
+					assert.Contains(t, err.Error(), tt.errContains)
+				}
+			} else {
+				require.NoError(t, err)
+			}
+
+			assert.Equal(t, tt.wantResponse, userResponse)
+
+			// Verify Ask was called
+			require.Len(t, p.askCalls, 1)
+			assert.Contains(t, p.askCalls[0], "task-000001")
+			assert.Contains(t, p.askCalls[0], "test-flow")
+			assert.Contains(t, p.askCalls[0], "test task")
+			assert.Contains(t, p.askCalls[0], "previous result")
+		})
+	}
+}
+
+func TestEngine_waitForApproval_WithContext(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:        "test-flow",
+				State:           "new",
+				Agent:           "agent1",
+				Prompt:          "test",
+				RequireApproval: true,
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := newApprovalPrinter("yes")
+	engine := NewEngine(f, store, p)
+
+	task := &Task{
+		ID:          "task-000001",
+		Type:        "test-flow",
+		State:       "review",
+		Description: "implement feature X",
+		Context: []ContextEntry{
+			{Source: "explorer", Data: "Found 3 files to modify"},
+			{Source: "coder", Data: "Implemented feature X in main.go"},
+			{Source: "task_state", Data: "State changed to review"},
+		},
+		TransitionCounts: make(map[string]int),
+	}
+
+	transition := &f.Transitions[0]
+
+	userResponse, err := engine.waitForApproval(task, transition)
+	require.NoError(t, err)
+	assert.Empty(t, userResponse)
+
+	// Verify all context is included in the prompt
+	require.Len(t, p.askCalls, 1)
+	prompt := p.askCalls[0]
+	assert.Contains(t, prompt, "explorer")
+	assert.Contains(t, prompt, "Found 3 files to modify")
+	assert.Contains(t, prompt, "coder")
+	assert.Contains(t, prompt, "Implemented feature X in main.go")
+	assert.Contains(t, prompt, "task_state")
+	assert.Contains(t, prompt, "State changed to review")
+}
+
+func TestEngine_waitForApproval_NoContext(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:        "test-flow",
+				State:           "new",
+				Agent:           "agent1",
+				Prompt:          "test",
+				RequireApproval: true,
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := newApprovalPrinter("yes")
+	engine := NewEngine(f, store, p)
+
+	task := &Task{
+		ID:               "task-000001",
+		Type:             "test-flow",
+		State:            "new",
+		Description:      "simple task",
+		Context:          []ContextEntry{},
+		TransitionCounts: make(map[string]int),
+	}
+
+	transition := &f.Transitions[0]
+
+	userResponse, err := engine.waitForApproval(task, transition)
+	require.NoError(t, err)
+	assert.Empty(t, userResponse)
+
+	// Verify prompt doesn't contain context section
+	require.Len(t, p.askCalls, 1)
+	prompt := p.askCalls[0]
+	assert.NotContains(t, prompt, "Task context:")
+}
+
+func TestEngine_waitForApproval_WithOnApprovalFailed(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:         "test-flow",
+				State:            "new",
+				Agent:            "agent1",
+				Prompt:           "test",
+				RequireApproval:  true,
+				OnApprovalFailed: "rejected",
+			},
+		},
+	}
+
+	store := &mockAgentStore{agents: make(map[string]*mockAgent)}
+	p := newApprovalPrinter("needs more work on error handling")
+	engine := NewEngine(f, store, p)
+
+	task := &Task{
+		ID:               "task-000001",
+		Type:             "test-flow",
+		State:            "new",
+		Description:      "test task",
+		Context:          []ContextEntry{},
+		TransitionCounts: make(map[string]int),
+	}
+
+	transition := &f.Transitions[0]
+
+	userResponse, err := engine.waitForApproval(task, transition)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrApprovalRejected)
+	assert.Equal(t, "needs more work on error handling", userResponse)
+}
+
+func TestEngine_Run_WithApproval(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		approvalResp  string
+		wantAgentCall bool
+		wantErr       bool
+		errContains   string
+	}{
+		{
+			name:          "approval granted, agent called",
+			approvalResp:  "yes",
+			wantAgentCall: true,
+			wantErr:       false,
+		},
+		{
+			name:          "approval rejected without on_approval_failed, agent called but state reverted",
+			approvalResp:  "no",
+			wantAgentCall: true, // Agent IS called now (before approval)
+			wantErr:       true,
+			errContains:   "approval rejected",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+
+			agentCalled := false
+			store := &mockAgentStore{
+				agents: map[string]*mockAgent{
+					"agent1": {
+						askFunc: func(ctx context.Context, input string) (string, error) {
+							agentCalled = true
+							// Simulate agent calling task_state to complete the task
+							if eng := EngineFromContext(ctx); eng != nil {
+								if taskID := TaskIDFromContext(ctx); taskID != "" {
+									_ = eng.ChangeState(taskID, "completed", "")
+								}
+							}
+							return "agent response", nil
+						},
+					},
+				},
+			}
+
+			f := &Flow{
+				Name: "test-flow",
+				Transitions: []Transition{
+					{
+						TaskType:        "test-flow",
+						State:           "new",
+						Agent:           "agent1",
+						Prompt:          "do work: {{task.description}}",
+						RequireApproval: true,
+					},
+				},
+			}
+
+			p := newApprovalPrinter(tt.approvalResp)
+			engine := NewEngine(f, store, p)
+
+			err := engine.Run(context.Background(), "test input")
+
+			if tt.wantErr {
+				require.Error(t, err)
+				if tt.errContains != "" {
+					assert.Contains(t, err.Error(), tt.errContains)
+				}
+			} else {
+				require.NoError(t, err)
+			}
+
+			assert.Equal(t, tt.wantAgentCall, agentCalled)
+		})
+	}
+}
+
+func TestEngine_Run_WithOnApprovalFailed(t *testing.T) {
+	t.Parallel()
+
+	agentCalled := false
+	mediatorCalled := false
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					agentCalled = true
+					return "agent response", nil
+				},
+			},
+			"mediator": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					mediatorCalled = true
+					// Simulate agent calling task_state to complete the task
+					if eng := EngineFromContext(ctx); eng != nil {
+						if taskID := TaskIDFromContext(ctx); taskID != "" {
+							_ = eng.ChangeState(taskID, "completed", "")
+						}
+					}
+					return "mediator response", nil
+				},
+			},
+		},
+	}
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:         "test-flow",
+				State:            "new",
+				Agent:            "agent1",
+				Prompt:           "do work",
+				RequireApproval:  true,
+				OnApprovalFailed: "rejected",
+			},
+			{
+				TaskType: "test-flow",
+				State:    "rejected",
+				Agent:    "mediator",
+				Prompt:   "handle rejection",
+			},
+		},
+	}
+
+	p := newApprovalPrinter("needs more work")
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	// Agent IS called (approval happens AFTER agent work)
+	assert.True(t, agentCalled)
+
+	// Mediator agent should be called (flow continues to "rejected" state)
+	assert.True(t, mediatorCalled)
+}
+
+func TestEngine_Run_WithOnApprovalFailed_EmptyResponse(t *testing.T) {
+	t.Parallel()
+
+	agentCalled := false
+	mediatorCalled := false
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					agentCalled = true
+					return "agent response", nil
+				},
+			},
+			"mediator": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					mediatorCalled = true
+					// Simulate agent calling task_state to complete the task
+					if eng := EngineFromContext(ctx); eng != nil {
+						if taskID := TaskIDFromContext(ctx); taskID != "" {
+							_ = eng.ChangeState(taskID, "completed", "")
+						}
+					}
+					return "mediator response", nil
+				},
+			},
+		},
+	}
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:         "test-flow",
+				State:            "new",
+				Agent:            "agent1",
+				Prompt:           "do work",
+				RequireApproval:  true,
+				OnApprovalFailed: "rejected",
+			},
+			{
+				TaskType: "test-flow",
+				State:    "rejected",
+				Agent:    "mediator",
+				Prompt:   "handle rejection",
+			},
+		},
+	}
+
+	p := newApprovalPrinter("") // Empty response
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	// Agent IS called (approval happens AFTER agent work)
+	assert.True(t, agentCalled)
+
+	// Mediator should be called (flow continues to "rejected" state)
+	assert.True(t, mediatorCalled)
+}
+
+func TestEngine_executeTask_WithoutApproval(t *testing.T) {
+	t.Parallel()
+
+	agentCalled := false
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					agentCalled = true
+					return "agent response", nil
+				},
+			},
+		},
+	}
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:        "test-flow",
+				State:           "new",
+				Agent:           "agent1",
+				Prompt:          "do work",
+				RequireApproval: false, // No approval required
+			},
+		},
+	}
+
+	p := newApprovalPrinter() // No responses needed
+	engine := NewEngine(f, store, p)
+
+	task := &Task{
+		ID:               "task-000001",
+		Type:             "test-flow",
+		State:            "new",
+		Description:      "test input",
+		Context:          []ContextEntry{},
+		TransitionCounts: make(map[string]int),
+	}
+
+	transition := &f.Transitions[0]
+
+	err := engine.executeTask(context.Background(), task, transition)
+	require.NoError(t, err)
+
+	// Agent should be called without approval prompt
+	assert.True(t, agentCalled)
+	assert.Empty(t, p.askCalls) // No Ask calls made
+}
+
+func TestEngine_Run_WithApprovalFlow(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:        "test-flow",
+				State:           "new",
+				Agent:           "agent1",
+				Prompt:          "process: {{task.description}}",
+				RequireApproval: false,
+			},
+			{
+				TaskType:        "test-flow",
+				State:           "review",
+				Agent:           "agent2",
+				Prompt:          "review: {{task.context}}",
+				RequireApproval: true,
+			},
+			{
+				TaskType:        "test-flow",
+				State:           "approved",
+				Agent:           "agent3",
+				Prompt:          "finalize",
+				RequireApproval: false,
+			},
+		},
+	}
+
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "review", "processed data")
+					return "processed", err
+				},
+			},
+			"agent2": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "approved", "reviewed")
+					return "reviewed", err
+				},
+			},
+			"agent3": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "completed", "finalized")
+					return "finalized", err
+				},
+			},
+		},
+	}
+
+	p := newApprovalPrinter("yes")
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	// Verify approval was requested once
+	require.Len(t, p.askCalls, 1)
+	assert.Contains(t, p.askCalls[0], "review")
+
+	// Verify task completed
+	task := engine.tasks["task-000001"]
+	assert.Equal(t, "completed", task.State)
+}
+
+func TestEngine_Run_WithApprovalRejected(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:        "test-flow",
+				State:           "new",
+				Agent:           "agent1",
+				Prompt:          "process",
+				RequireApproval: false,
+			},
+			{
+				TaskType:        "test-flow",
+				State:           "review",
+				Agent:           "agent2",
+				Prompt:          "review",
+				RequireApproval: true,
+			},
+		},
+	}
+
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "review", "")
+					return "processed", err
+				},
+			},
+			"agent2": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					return "reviewed", nil
+				},
+			},
+		},
+	}
+
+	p := newApprovalPrinter("no") // Reject approval
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrApprovalRejected)
+	assert.Contains(t, err.Error(), "approval rejected")
+}
+
+func TestEngine_Run_WithOnApprovalFailed_ContinuesFlow(t *testing.T) {
+	t.Parallel()
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:        "test-flow",
+				State:           "new",
+				Agent:           "agent1",
+				Prompt:          "process",
+				RequireApproval: false,
+			},
+			{
+				TaskType:         "test-flow",
+				State:            "review",
+				Agent:            "agent2",
+				Prompt:           "review",
+				RequireApproval:  true,
+				OnApprovalFailed: "rejected",
+			},
+			{
+				TaskType: "test-flow",
+				State:    "rejected",
+				Agent:    "mediator",
+				Prompt:   "handle rejection: {{task.context}}",
+			},
+		},
+	}
+
+	mediatorCalled := false
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "review", "")
+					return "processed", err
+				},
+			},
+			"agent2": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					return "reviewed", nil
+				},
+			},
+			"mediator": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					mediatorCalled = true
+					engine := EngineFromContext(ctx)
+					taskID := TaskIDFromContext(ctx)
+					err := engine.ChangeState(taskID, "completed", "handled rejection")
+					return "mediated", err
+				},
+			},
+		},
+	}
+
+	p := newApprovalPrinter("needs more work on error handling")
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	// Mediator should be called
+	assert.True(t, mediatorCalled)
+
+	// Verify task completed
+	task := engine.tasks["task-000001"]
+	assert.Equal(t, "completed", task.State)
+
+	// Verify user feedback was added to context
+	// Context should have: agent1 response, agent2 response (before approval), approval_rejected feedback, task_state, mediator response
+	require.Len(t, task.Context, 5)
+	assert.Equal(t, "agent1", task.Context[0].Source)
+	assert.Equal(t, "processed", task.Context[0].Data)
+	assert.Equal(t, "agent2", task.Context[1].Source)
+	assert.Equal(t, "reviewed", task.Context[1].Data)
+	assert.Equal(t, "approval_rejected", task.Context[2].Source)
+	assert.Equal(t, "needs more work on error handling", task.Context[2].Data)
+	assert.Equal(t, "task_state", task.Context[3].Source)
+	assert.Equal(t, "handled rejection", task.Context[3].Data)
+	assert.Equal(t, "mediator", task.Context[4].Source)
+	assert.Equal(t, "mediated", task.Context[4].Data)
+}
+
+func TestEngine_Run_ApprovalRejectionsDontCountAgainstTransitionLimit(t *testing.T) {
+	t.Parallel()
+
+	// This test verifies that approval rejections don't increment the transition counter.
+	// With the new behavior, agent runs BEFORE approval, so:
+	// 1. Agent executes and does work
+	// 2. Approval is requested
+	// 3. If rejected with on_approval_failed, state changes to "rejected"
+	// 4. Next iteration finds transition for "rejected" state
+	// The counter for the original state should not be incremented.
+
+	agentCallCount := 0
+	store := &mockAgentStore{
+		agents: map[string]*mockAgent{
+			"agent1": {
+				askFunc: func(ctx context.Context, input string) (string, error) {
+					agentCallCount++
+					// Complete the task
+					if eng := EngineFromContext(ctx); eng != nil {
+						if taskID := TaskIDFromContext(ctx); taskID != "" {
+							_ = eng.ChangeState(taskID, "completed", "")
+						}
+					}
+					return "agent response", nil
+				},
+			},
+		},
+	}
+
+	f := &Flow{
+		Name: "test-flow",
+		Transitions: []Transition{
+			{
+				TaskType:         "test-flow",
+				State:            "new",
+				Agent:            "agent1",
+				Prompt:           "do work",
+				RequireApproval:  true,
+				OnApprovalFailed: "rejected",
+			},
+			{
+				TaskType: "test-flow",
+				State:    "rejected",
+				Agent:    "agent1",
+				Prompt:   "handle rejection",
+			},
+		},
+	}
+
+	// Reject approval once, then the flow moves to "rejected" state
+	// The "new" state transition counter should not be incremented
+	p := newApprovalPrinter("no", "yes")
+	engine := NewEngine(f, store, p)
+
+	err := engine.Run(context.Background(), "test input")
+	require.NoError(t, err)
+
+	// Agent should be called twice:
+	// 1. For "new" state (approval rejected)
+	// 2. For "rejected" state (task completed)
+	assert.Equal(t, 2, agentCallCount)
+
+	// Task should be completed, not stuck
+	task := engine.tasks["task-000001"]
+	assert.Equal(t, "completed", task.State)
+	assert.NotEqual(t, "stuck", task.State)
+
+	// Verify the "new" state transition counter was not incremented
+	key := "test-flow:new:agent1"
+	assert.Equal(t, 0, task.TransitionCounts[key], "new state counter should not be incremented after rejection")
+}
+
+func TestTransition_RequireApproval_YAML(t *testing.T) {
+	t.Parallel()
+
+	// Test that RequireApproval field is properly tagged for YAML
+	transition := Transition{
+		TaskType:        "test",
+		State:           "new",
+		Agent:           "agent1",
+		Prompt:          "test prompt",
+		RequireApproval: true,
+	}
+
+	assert.True(t, transition.RequireApproval)
+
+	transition2 := Transition{
+		TaskType: "test",
+		State:    "new",
+		Agent:    "agent1",
+		Prompt:   "test prompt",
+	}
+
+	assert.False(t, transition2.RequireApproval)
+}

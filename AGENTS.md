@@ -325,6 +325,42 @@ See [docs/agent_tools.md](./docs/agent_tools.md) for a complete list of availabl
 
 Flow engine enables multi-step agent workflows defined in YAML files (`.go-magnetar/flows/*.yml`). Each flow consists of tasks that transition through states, with agents processing each step.
 
+### Human-in-the-Loop
+
+Transitions can require human approval by setting `require_approval: true`. The agent executes first, then the engine pauses and prompts the user via `printer.Ask()` to review the agent's work. Accepted responses: `yes`, `y`, `ok`, `approve` (case-insensitive).
+
+**Default behavior**: Any other response returns `ErrApprovalRejected` and stops the flow.
+
+**Graceful rejection**: Use `on_approval_failed` to specify an alternative state when approval is rejected. The user's response is saved to task context and the flow continues:
+
+```yaml
+transitions:
+  - task_type: "dev-workflow"
+    state: "implemented"
+    agent: reviewer
+    require_approval: true  # Review agent runs first, then human approves
+    on_approval_failed: "rejected"  # Transition to "rejected" state if approval fails
+    prompt: |
+      Review: {{task.context}}
+  
+  - task_type: "dev-workflow"
+    state: "rejected"
+    agent: mediator
+    prompt: |
+      User rejected the review. Feedback:
+      {{task.context}}
+      
+      Decide next steps based on user feedback.
+```
+
+When `on_approval_failed` is set:
+- User is informed that their response will be saved as feedback
+- Task state changes to the specified value (e.g., "rejected")
+- User's response text is added to task context with source "approval_rejected"
+- Flow continues by finding a transition for the new state
+
+See [docs/flow.md](./docs/flow.md) for complete human-in-the-loop documentation.
+
 ### Data Passing Between Steps
 
 **CRITICAL**: Understanding how data flows between steps is essential for writing correct flow prompts.

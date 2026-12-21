@@ -21,11 +21,13 @@ type FlowHide struct {
 
 // Transition represents a single transition rule within a flow.
 type Transition struct {
-	TaskType       string `yaml:"task_type"`
-	State          string `yaml:"state"`
-	Agent          string `yaml:"agent"`
-	Prompt         string `yaml:"prompt"`
-	MaxTransitions int    `yaml:"max_transitions"`
+	TaskType         string `yaml:"task_type"`
+	State            string `yaml:"state"`
+	Agent            string `yaml:"agent"`
+	Prompt           string `yaml:"prompt"`
+	MaxTransitions   int    `yaml:"max_transitions"`
+	RequireApproval  bool   `yaml:"require_approval"`
+	OnApprovalFailed string `yaml:"on_approval_failed"`
 }
 
 // Task represents a running task within a flow execution.

@@ -357,6 +357,243 @@ Agent: [Uses flow_code_review tool to invoke the code-review flow]
 - **Execution**: `FlowTool.Exec()` calls `FlowStore.Exec()` which runs the complete flow engine
 - **Activity tracking**: The TUI spinner shows the flow name during execution
 
+## Human-in-the-Loop
+
+The flow engine supports human-in-the-loop workflows through the `require_approval` field on transitions. When enabled, the engine prompts the user for approval after the agent completes, before finalizing the state transition.
+
+### Configuration
+
+Add `require_approval: true` to any transition that requires human approval:
+
+```yaml
+name: dev-workflow
+description: "Development workflow with human approval"
+
+transitions:
+  - task_type: "dev-workflow"
+    state: "new"
+    agent: explorer
+    prompt: |
+      Research the task:
+      {{task.description}}
+      
+      Use task_state to update state.
+
+  - task_type: "dev-workflow"
+    state: "explored"
+    agent: gocoder
+    prompt: |
+      Implement the feature:
+      {{task.context}}
+      
+      Use task_state to update state.
+
+  - task_type: "dev-workflow"
+    state: "implemented"
+    agent: reviewer
+    require_approval: true  # Human approves after reviewer completes
+    prompt: |
+      Review the implementation:
+      {{task.context}}
+      
+      Use task_state to set state to "approved" or "needs_fix".
+
+  - task_type: "dev-workflow"
+    state: "approved"
+    agent: gocoder
+    prompt: |
+      Finalize:
+      {{task.context}}
+      
+      Use task_state to mark complete.
+```
+
+### How It Works
+
+When a transition has `require_approval: true`:
+
+1. **Agent execution**: The agent executes and performs its work
+2. **Approval prompt**: After the agent completes, the engine displays task information and prompts the user
+3. **User input**: The user can approve or reject the transition
+4. **Approval responses**: `yes`, `y`, `ok`, `approve` (case-insensitive) continue the flow
+5. **Rejection**: Any other response rejects the transition and stops the flow with `ErrApprovalRejected`
+
+This allows the human to review the agent's actual work before approving the transition.
+
+### Approval Prompt
+
+The approval prompt includes:
+- Task ID
+- Task type
+- Current state
+- Agent name
+- Task description
+- Task context (if available)
+
+Example prompt:
+```
+Human approval required for task task-000001
+Task type: dev-workflow
+Current state: implemented
+Agent: reviewer
+Description: Implement YAML config support
+
+Task context:
+1. [explorer]: Found 3 files to modify: config.go, config_test.go, main.go
+2. [gocoder]: Implemented YAML parser with validation support
+
+Approve this transition? (yes/no):
+```
+
+### Use Cases
+
+**Code Review Approval**: Require human approval after the reviewer agent completes
+```yaml
+- task_type: "dev-workflow"
+  state: "implemented"
+  agent: reviewer
+  require_approval: true
+  prompt: "Review: {{task.context}}"
+```
+
+**Deployment Approval**: Require human approval after the deployer agent completes
+```yaml
+- task_type: "deploy-workflow"
+  state: "ready"
+  agent: deployer
+  require_approval: true
+  prompt: "Deploy to production: {{task.context}}"
+```
+
+**Budget Approval**: Require human approval for expensive operations
+```yaml
+- task_type: "analysis-workflow"
+  state: "estimated"
+  agent: executor
+  require_approval: true
+  prompt: "Estimated cost: $500. Proceed? {{task.context}}"
+```
+
+### Handling Approval Rejection
+
+By default, when approval is rejected, the flow stops immediately with `ErrApprovalRejected`. You can customize this behavior using the `on_approval_failed` field to transition the task to an alternative state instead of stopping the flow.
+
+#### Default Behavior (Stop Flow)
+
+When `on_approval_failed` is not set (or empty), rejection stops the flow:
+
+```go
+err := engine.Run(ctx, "task")
+if errors.Is(err, flow.ErrApprovalRejected) {
+    // Handle rejection
+    log.Println("User rejected the transition")
+}
+```
+
+#### Graceful Rejection with `on_approval_failed`
+
+Set `on_approval_failed` to specify an alternative state when approval is rejected. The flow continues, and the user's response is saved to the task context:
+
+```yaml
+name: dev-workflow
+description: "Development workflow with graceful approval rejection"
+
+transitions:
+  - task_type: "dev-workflow"
+    state: "new"
+    agent: explorer
+    prompt: |
+      Research the task:
+      {{task.description}}
+      
+      Use task_state to update state.
+
+  - task_type: "dev-workflow"
+    state: "explored"
+    agent: gocoder
+    prompt: |
+      Implement the feature:
+      {{task.context}}
+      
+      Use task_state to update state.
+
+  - task_type: "dev-workflow"
+    state: "implemented"
+    agent: reviewer
+    require_approval: true
+    on_approval_failed: "rejected"  # Transition to "rejected" state if approval fails
+    prompt: |
+      Review the implementation:
+      {{task.context}}
+      
+      Use task_state to set state to "approved" or "needs_fix".
+
+  - task_type: "dev-workflow"
+    state: "rejected"
+    agent: mediator
+    prompt: |
+      The user rejected the review transition.
+      
+      User feedback:
+      {{task.context}}
+      
+      Analyze the feedback and decide:
+      - Should we proceed with review anyway? Set state to "implemented".
+      - Should we skip review? Set state to "approved".
+      - Should we abort? Set state to "aborted".
+      
+      Use task_state to update state.
+
+  - task_type: "dev-workflow"
+    state: "approved"
+    agent: gocoder
+    prompt: |
+      Finalize:
+      {{task.context}}
+      
+      Use task_state to mark complete.
+```
+
+**How it works:**
+
+1. User rejects approval (any response other than yes/y/ok/approve)
+2. User is informed: "Your response will be saved as feedback for the next step"
+3. Task state changes to the value of `on_approval_failed` (e.g., "rejected")
+4. User's response text is added to task context with source "approval_rejected"
+5. Flow continues by finding a transition for the new state
+6. The next agent can read the user's feedback via `{{task.context}}`
+
+**Example context after rejection:**
+
+```
+Task context:
+
+1. **explorer**: Found 3 files to modify: config.go, config_test.go, main.go
+2. **gocoder**: Implemented YAML parser with validation support
+3. **approval_rejected**: The implementation looks incomplete, need to add error handling for edge cases
+```
+
+**Use cases:**
+
+- **Mediator agent**: An agent analyzes user feedback and decides the next step
+- **Retry with modifications**: Allow user to provide feedback before retrying
+- **Alternative workflow**: Branch to a different workflow path based on rejection
+- **Graceful degradation**: Skip the rejected step and continue with remaining steps
+
+### Implementation Details
+
+- Approval is checked in `Run()` after the agent completes execution
+- The `printer.Ask()` method is used to get user input from the terminal
+- Approval prompts include full task context for informed decision-making
+- When `on_approval_failed` is set:
+  - Task state changes to the specified value
+  - User's response is saved to context with source "approval_rejected"
+  - User is informed that their response will be saved as feedback
+  - Flow continues (no error returned)
+- When `on_approval_failed` is empty (default):
+  - Rejected transitions return `ErrApprovalRejected` and stop the flow
+- The approval check does not count against transition limits
+
 ## Agent Tools
 
 ### `task_state` — change current task state
@@ -649,6 +886,7 @@ When executing a task:
 5. The flow progress (completed tasks / total tasks) is reported via `printer.SetFlowProgress(done, total)` and displayed in the TUI spinner as `agent_name (3/7)`
 6. The agent's `Ask` method is called with the rendered prompt
 7. The agent's response is added to the task's context with the agent name as source
+8. If the transition has `require_approval: true`, the engine prompts the user for approval AFTER the agent completes, allowing the human to review the agent's work before accepting the transition
 
 **Flow Progress Display:**
 
@@ -895,6 +1133,7 @@ Invalid flows are logged and skipped during loading.
 | `ErrTaskStuck` | Task exceeded its transition limit |
 | `ErrNoActiveFlow` | `task_state` called outside a flow execution |
 | `ErrNoInitialTransition` | No transition found for initial state |
+| `ErrApprovalRejected` | Human-in-the-loop approval was rejected by the user |
 
 ## Comparison: Manager vs Flow Table
 

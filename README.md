@@ -270,6 +270,7 @@ go-magnetar includes a declarative flow engine for multi-step agent workflows. D
 - **Progress tracking** — TUI spinner shows real-time progress: `agent_name (3/7)`
 - **Stuck detection** — Automatic loop prevention with configurable transition limits
 - **Context passing** — Task context flows between steps automatically
+- **Human-in-the-loop** — Require user approval for critical transitions with `require_approval: true`; gracefully handle rejections with `on_approval_failed` to continue flows with user feedback
 
 ### Example Flow
 
