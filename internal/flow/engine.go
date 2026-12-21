@@ -88,6 +88,10 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 			continue
 		}
 
+		// Save counter value before incrementing (for potential rollback on approval rejection)
+		key := fmt.Sprintf("%s:%s:%s", activeTask.Type, activeTask.State, transition.Agent)
+		savedCount := activeTask.TransitionCounts[key]
+
 		// Check transition limit (stuck detection)
 		if err := e.checkTransitionLimit(activeTask, transition); err != nil {
 			if errors.Is(err, ErrTaskStuck) {
@@ -98,9 +102,27 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 			return err
 		}
 
-		// Execute task
+		// Save original state before execution (for potential rollback on approval rejection)
+		originalState := activeTask.State
+
+		// Execute task (agent does work)
 		if err := e.executeTask(ctx, activeTask, transition); err != nil {
 			return fmt.Errorf("execute task %s: %w", activeTask.ID, err)
+		}
+
+		// Check approval AFTER execution so human can review agent's work
+		if transition.RequireApproval {
+			if shouldContinue, err := e.handleApproval(activeTask, transition, originalState); err != nil {
+				// Approval rejected without on_approval_failed
+				// Restore counter to not count rejected approvals
+				activeTask.TransitionCounts[key] = savedCount
+				return fmt.Errorf("execute task %s: %w", activeTask.ID, err)
+			} else if !shouldContinue {
+				// Approval rejected but on_approval_failed is set, flow continues
+				// Restore counter to not count rejected approvals
+				activeTask.TransitionCounts[key] = savedCount
+				continue
+			}
 		}
 	}
 }
@@ -157,14 +179,7 @@ func (e *Engine) ChangeState(taskID, newState string, contextData string) error 
 
 	// Add context data if provided
 	if contextData != "" {
-		// Trim old entries if context is at capacity
-		if len(task.Context) >= maxContextEntries {
-			task.Context = task.Context[len(task.Context)-maxContextEntries+1:]
-		}
-		task.Context = append(task.Context, ContextEntry{
-			Source: "task_state",
-			Data:   contextData,
-		})
+		e.addContextEntry(task, "task_state", contextData)
 	}
 
 	// Update spinner progress to reflect the state change
@@ -277,6 +292,7 @@ func (e *Engine) checkTransitionLimit(task *Task, transition *Transition) error 
 }
 
 // executeTask runs a single task by launching the appropriate agent.
+// Note: Approval checks are handled in Run() after this method completes.
 func (e *Engine) executeTask(ctx context.Context, task *Task, transition *Transition) error {
 	// Get agent from store
 	agent, err := e.agentStore.Get(transition.Agent)
@@ -307,14 +323,7 @@ func (e *Engine) executeTask(ctx context.Context, task *Task, transition *Transi
 	}
 
 	// Add agent response to task context
-	// Trim old entries if context is at capacity
-	if len(task.Context) >= maxContextEntries {
-		task.Context = task.Context[len(task.Context)-maxContextEntries+1:]
-	}
-	task.Context = append(task.Context, ContextEntry{
-		Source: transition.Agent,
-		Data:   response,
-	})
+	e.addContextEntry(task, transition.Agent, response)
 
 	return nil
 }
@@ -359,4 +368,89 @@ func (e *Engine) flowProgress() (int, int) {
 		}
 	}
 	return done, total
+}
+
+// addContextEntry adds a context entry to a task, trimming old entries if at capacity.
+func (e *Engine) addContextEntry(task *Task, source, data string) {
+	if len(task.Context) >= maxContextEntries {
+		task.Context = task.Context[len(task.Context)-maxContextEntries+1:]
+	}
+	task.Context = append(task.Context, ContextEntry{
+		Source: source,
+		Data:   data,
+	})
+}
+
+// waitForApproval prompts the user for approval after the agent completes execution.
+// The prompt includes task context (including the agent's response) for informed decision-making.
+// Returns (response, error): response contains user's raw input, error is ErrApprovalRejected if rejected.
+func (e *Engine) waitForApproval(task *Task, transition *Transition) (string, error) {
+	// Build approval prompt with task context
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Human approval required for task %s\n", task.ID)
+	fmt.Fprintf(&sb, "Task type: %s\n", task.Type)
+	fmt.Fprintf(&sb, "Current state: %s\n", task.State)
+	fmt.Fprintf(&sb, "Agent: %s\n", transition.Agent)
+	fmt.Fprintf(&sb, "Description: %s\n", task.Description)
+
+	// Add context if available
+	if len(task.Context) > 0 {
+		sb.WriteString("\nTask context:\n")
+		for i, entry := range task.Context {
+			fmt.Fprintf(&sb, "%d. [%s]: %s\n", i+1, entry.Source, entry.Data)
+		}
+	}
+
+	sb.WriteString("\nApprove this transition? (yes/no): ")
+
+	// Prompt user for approval
+	response := e.printer.Ask(sb.String())
+
+	// Normalize response for comparison
+	normalizedResponse := strings.ToLower(strings.TrimSpace(response))
+
+	// Check for approval
+	switch normalizedResponse {
+	case "yes", "y", "ok", "approve":
+		e.printer.Info("Approval granted", "task_id", task.ID)
+		return "", nil
+	default:
+		e.printer.Warn("Approval rejected", "task_id", task.ID, "response", response)
+		// If on_approval_failed is set, inform user that their response will be saved
+		if transition.OnApprovalFailed != "" {
+			e.printer.Info("Your response will be saved as feedback for the next step", "task_id", task.ID)
+		}
+		return response, fmt.Errorf("task %s: %w", task.ID, ErrApprovalRejected)
+	}
+}
+
+// handleApproval manages the approval workflow and handles rejection gracefully.
+// originalState is the task state before the agent executed, used to rollback on rejection.
+// Returns (shouldContinue, error): shouldContinue is true if approval granted, false if rejected with on_approval_failed set.
+func (e *Engine) handleApproval(task *Task, transition *Transition, originalState string) (bool, error) {
+	userResponse, err := e.waitForApproval(task, transition)
+	if err != nil {
+		// Approval rejected
+		if errors.Is(err, ErrApprovalRejected) && transition.OnApprovalFailed != "" {
+			// Transition to on_approval_failed state
+			task.State = transition.OnApprovalFailed
+
+			// Add user's response to context
+			if userResponse != "" {
+				e.addContextEntry(task, "approval_rejected", userResponse)
+			}
+
+			// Update spinner progress
+			done, total := e.flowProgress()
+			e.printer.SetFlowProgress(done, total)
+
+			// Return false to indicate flow should continue (no error)
+			return false, nil
+		}
+		// No on_approval_failed set, revert state and return error
+		task.State = originalState
+		return false, err
+	}
+	// Approval granted - keep the new state
+	return true, nil
 }

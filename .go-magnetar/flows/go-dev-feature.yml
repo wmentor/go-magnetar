@@ -10,6 +10,8 @@ transitions:
   - task_type: "go-dev-feature"
     state: "new"
     agent: explorer
+    require_approval: true
+    on_approval_failed: new
     prompt: |
       Explore the task and gather all necessary information.
 

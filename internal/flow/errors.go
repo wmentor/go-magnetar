@@ -23,4 +23,7 @@ var (
 
 	// ErrNoInitialTransition is returned when a flow has no transition matching the initial task state.
 	ErrNoInitialTransition = errors.New("no transition found for initial state")
+
+	// ErrApprovalRejected is returned when a human-in-the-loop approval is rejected by the user.
+	ErrApprovalRejected = errors.New("approval rejected by user")
 )
