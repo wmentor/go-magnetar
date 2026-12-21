@@ -150,8 +150,7 @@ func TestSSHExecCurrentUserErrorWrapsCause(t *testing.T) {
 		t.Fatal("Exec() should return error when the current user cannot be resolved")
 	}
 
-	var unknown user.UnknownUserIdError
-	if !errors.As(err, &unknown) {
+	if _, ok := errors.AsType[user.UnknownUserIdError](err); !ok {
 		t.Fatalf("Exec() error = %q, want it to wrap the user.Current() error", err)
 	}
 }
