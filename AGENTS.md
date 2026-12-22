@@ -1155,6 +1155,18 @@ No code changes required. The MCP client plugin is always active and loads confi
 
 See [docs/mcp_client.md](./docs/mcp_client.md) for complete MCP client documentation, including examples and troubleshooting.
 
+## ACP Server
+
+go-magnetar can run as an ACP (Agent Client Protocol, https://agentclientprotocol.com) server, letting ACP-compatible editors and clients (Zed, Neovim plugins, JetBrains plugins) drive the chat agent as an external agent process.
+
+- **Launch**: `go-magnetar --acp` (`Globals.ACP` in `internal/cmd/cmd.go`). The agent is selected with `-a/--agent` (default `generic`), the profile with `-p`, the config dir with `--config-dir` / `MAGNETAR_CONFIG_DIR` (default `~/.go-magnetar`).
+- **Configuration**: `acp.*` keys in `<config_dir>/plugins/acp.yml` (template: `internal/template/templates/plugins/acp.yml`): `acp.mode` (`stdio` default, or `http`), `acp.server.host` (template: `localhost`), `acp.server.port` (default `12124`, distinct from MCP's `8080`), `acp.server.tls`/`cert`/`key`, `acp.server.endpoint` (default `/acp`).
+- **Transports**: stdio — newline-delimited JSON-RPC 2.0 on stdin/stdout (stdout carries only protocol traffic); http — ndjson JSON-RPC over POST (no WebSocket). Daemon mode (`-d`) is allowed only with `acp.mode: http`.
+- **Packages**: `internal/acp` (protocol core), `internal/acp/session` (session manager bridging `internal/agent`), `internal/cmd/acp.go` (`acpFlow`, mirrors `internal/cmd/mcp.go`).
+- **Security caveats**: `session/request_permission` auto-approves the first allow option; `fs/read_text_file` / `fs/write_text_file` are restricted to the session cwd; no `session/load`, no image/audio prompt content.
+
+See [docs/acp_mode.md](./docs/acp_mode.md) for launch examples, the full config reference, IDE connection examples, and limitations; [docs/acp.md](./docs/acp.md) and [docs/acp_session.md](./docs/acp_session.md) cover the protocol core and session manager.
+
 ## Skills
 
 Skills are reusable files that customize the agent's behavior for specific tasks. They allow you to define specialized instructions, enforce output formats, and tailor the agent to project-specific conventions.
