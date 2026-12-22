@@ -2,7 +2,7 @@
 
 The `internal/acp` package implements a transport-agnostic [ACP (Agent Client Protocol)](https://agentclientprotocol.com) server speaking JSON-RPC 2.0 over newline-delimited JSON on an `io.Reader`/`io.Writer` pair (stdio-ready). All agent work is delegated to a `SessionBackend` interface implemented elsewhere; the package itself has no dependency on the agent or CLI code. Filesystem access is delegated to the project's `plugin.FileGuard` interface, implemented by `internal/security.FileGuard`.
 
-> **Status:** The protocol core and the concrete backend ([ACP session manager](./acp_session.md), `internal/acp/session`) are implemented, but not yet wired into the CLI — there is no `--acp` flag or ACP mode command yet. Wiring is a separate feature.
+> **Status:** The protocol core, the concrete backend ([ACP session manager](./acp_session.md), `internal/acp/session`) and the CLI wiring are implemented. Launch with `go-magnetar --acp` (stdio or ndjson HTTP transport); see [ACP server mode](./acp_mode.md).
 
 ## Package layout
 
@@ -154,4 +154,5 @@ Example wire exchange (one JSON object per line):
 - After context cancellation, the reader goroutine may linger on a blocked `Read` until the next read completes or the stream owner closes it.
 - `backend.Cancel` runs on the dispatch loop; a slow `Cancel` implementation delays subsequent messages.
 - Only protocol version 1 is supported; `loadSession`, image and audio prompt content are not supported.
+- Session state (guard map used by `session/prompt` and `fs/*` validation) is kept **per `Serve` instance**, not in the backend. Over the HTTP transport each POST runs its own `Serve`, so requests referencing a session created in a previous POST are rejected with `ErrUnknownSession` — each POST body must be self-contained. See [ACP server mode](./acp_mode.md#http-session-caveat-important).
 - Filesystem containment is lexical (directory rules): symlinks inside the session cwd pointing outside it are followed by the OS, consistent with the project-wide FileGuard security model.

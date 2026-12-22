@@ -1,0 +1,9 @@
+acp:
+  mode: stdio  # acp mode: stdio | http (default: stdio)
+  server:
+    host: localhost  # host for HTTP server (default: localhost)
+    port: 12124  # port for HTTP server (default: 12124)
+    cert: ""  # path to TLS certificate (empty for HTTP, required for HTTPS)
+    key: ""  # path to TLS private key (empty for HTTP, required for HTTPS)
+    tls: false  # enable TLS encryption (default: false)
+    endpoint: "/acp"  # HTTP endpoint path (default: /acp)
