@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"testing"
 	"time"
@@ -247,5 +248,28 @@ profiles:
 	}
 	if got := cfg.ProfileParamDuration("llm.request_timeout"); got != 45*time.Second {
 		t.Errorf("ProfileParamDuration(\"llm.request_timeout\") = %v, want %v", got, 45*time.Second)
+	}
+}
+
+func TestDefaultSSHUserIsUsername(t *testing.T) {
+	t.Parallel()
+
+	currentUser, err := user.Current()
+	if err != nil {
+		t.Skipf("user.Current() failed: %v", err)
+	}
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("version: \"1.0\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := cfg.String("ssh.user"); got != currentUser.Username {
+		t.Errorf("String(\"ssh.user\") = %q, want current username %q", got, currentUser.Username)
 	}
 }

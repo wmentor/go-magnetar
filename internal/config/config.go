@@ -82,7 +82,7 @@ func defaultValues() map[string]any {
 	}
 
 	if currentUser, err := user.Current(); err == nil {
-		defaults["ssh.user"] = currentUser
+		defaults["ssh.user"] = currentUser.Username
 	}
 
 	return defaults
