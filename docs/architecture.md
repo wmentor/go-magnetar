@@ -556,15 +556,15 @@ See [FileGuard Documentation](./security/file-guard.md) for complete details on 
 
 ## ACP Protocol Core (`internal/acp`)
 
-The `internal/acp` package implements a transport-agnostic [Agent Client Protocol](https://agentclientprotocol.com) server speaking JSON-RPC 2.0 over newline-delimited JSON on an `io.Reader`/`io.Writer` pair. All agent work is delegated to a `SessionBackend` interface. Filesystem access for ACP sessions goes through the `plugin.FileGuard` interface: each session gets a `security.FileGuard` bound to the session cwd with the cwd registered as the only `rw` directory rule, so the guard's deny-by-default policy rejects any path outside the cwd before a file is read or written. The package is standalone and not yet wired into the CLI.
+The `internal/acp` package implements a transport-agnostic [Agent Client Protocol](https://agentclientprotocol.com) server speaking JSON-RPC 2.0 over newline-delimited JSON on an `io.Reader`/`io.Writer` pair. All agent work is delegated to a `SessionBackend` interface. Filesystem access for ACP sessions goes through the `plugin.FileGuard` interface: each session gets a `security.FileGuard` bound to the session cwd with the cwd registered as the only `rw` directory rule, so the guard's deny-by-default policy rejects any path outside the cwd before a file is read or written. The package is standalone; the CLI wiring lives in `internal/cmd/acp.go` (`acpFlow`, launched with `--acp`), which serves the protocol over stdio or newline-delimited JSON-RPC over HTTP POST.
 
-See [acp.md](./acp.md) for the public API, supported methods, streaming updates, concurrency model, and sandbox details.
+See [acp.md](./acp.md) for the public API, supported methods, streaming updates, concurrency model, and sandbox details, and [acp_mode.md](./acp_mode.md) for the CLI transports and configuration.
 
 ## ACP Session Manager (`internal/acp/session`)
 
-The `internal/acp/session` package implements the `acp.SessionBackend` contract on top of the chat agent: `NewManager(state, agentName)` spawns per-session `agent.Agent` instances (`NewSession` returns a UUID session ID), `Prompt` runs `agent.ProcessInput` + `agent.AskLoop` with a streaming handler that maps `stream.Handler` events to plain `notify(kind, text)` callbacks (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`), and `Cancel` cancels the in-flight prompt. Stop reasons: `end_turn`, `cancelled`, `refusal`. Prompts are serialized per session; different sessions run in parallel. The package does not import `internal/acp` and is independently testable; it is not yet wired into the CLI.
+The `internal/acp/session` package implements the `acp.SessionBackend` contract on top of the chat agent: `NewManager(state, agentName)` spawns per-session `agent.Agent` instances (`NewSession` returns a UUID session ID), `Prompt` runs `agent.ProcessInput` + `agent.AskLoop` with a streaming handler that maps `stream.Handler` events to plain `notify(kind, text)` callbacks (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`), and `Cancel` cancels the in-flight prompt. Stop reasons: `end_turn`, `cancelled`, `refusal`. Prompts are serialized per session; different sessions run in parallel. The package does not import `internal/acp` and is independently testable. `acpFlow` (`internal/cmd/acp.go`) constructs the manager via `session.NewManager(state, agentName)` and passes it to `acp.Serve` as the backend; a compile-time assertion in that file enforces the contract.
 
-See [acp_session.md](./acp_session.md) for the public API, notify mapping, concurrency model, and known limitations.
+See [acp_session.md](./acp_session.md) for the public API, notify mapping, concurrency model, and known limitations, and [acp_mode.md](./acp_mode.md) for CLI usage.
 
 ## Logging
 

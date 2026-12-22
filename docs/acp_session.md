@@ -4,7 +4,7 @@ The `internal/acp/session` package bridges the existing chat agent (`internal/ag
 
 The package does **not** import `internal/acp` — it is independently compilable and testable. The protocol core defines the backend interface; `*session.Manager` satisfies it method-for-method (verified by a compile-time assertion in `manager_test.go`).
 
-> **Status:** The session manager is implemented and unit-tested, but not yet wired into the CLI — there is no `--acp` flag or ACP mode command yet. Wiring the manager to `acp.Serve` is a separate feature.
+> **Status:** The session manager is implemented, unit-tested and wired into the CLI: `acpFlow` (`internal/cmd/acp.go`) constructs it via `session.NewManager(state, agentName)` and passes it to `acp.Serve` when launched with `--acp`. See [ACP server mode](./acp_mode.md).
 
 ## Package layout
 
@@ -125,7 +125,7 @@ func run(state *plugin.State) error {
 }
 ```
 
-`*session.Manager` can be passed directly as the `backend` argument of `acp.Serve` once the wiring feature lands.
+`*session.Manager` is passed directly as the `backend` argument of `acp.Serve` by `acpFlow` (`internal/cmd/acp.go`); a compile-time assertion `var _ acp.SessionBackend = (*session.Manager)(nil)` in that file enforces the contract.
 
 ## Testing
 

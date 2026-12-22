@@ -50,6 +50,7 @@ go-magnetar -p production
 | `profile` | string | Default profile name to use |
 | `profiles` | object | Profile definitions for multi-environment support |
 | `mcp` | object | MCP server configuration (stdio or HTTP mode) |
+| `acp` | object | ACP server configuration (stdio or ndjson HTTP mode) |
 | `beep` | object | Interactive chat beep configuration (notification on long response times) |
 
 **Note:** Plugin configuration files are automatically loaded from `<config_dir>/plugins/*.yml`. The `include` directive is no longer supported.
@@ -345,6 +346,51 @@ mcp:
 
 See [mcp_mode.md](./mcp_mode.md) for detailed information about MCP mode and client connection examples.
 
+#### ACP (`acp`)
+
+The `acp` block configures the Agent Client Protocol server launched with `--acp`. It supports two transport modes: `stdio` (default) and `http` (newline-delimited JSON-RPC over POST).
+
+| Key | Type | Description |
+|---|---|---|
+| `mode` | string | Transport mode: `stdio` (default) or `http`. Invalid values cause an error exit. |
+| `server.host` | string | Listen host for HTTP mode. Code default: `""` (all interfaces); the generated template sets `localhost`. |
+| `server.port` | integer | Listen port for HTTP mode (default: `12124`) |
+| `server.cert` | string | Path to TLS certificate file (empty for HTTP, required for HTTPS) |
+| `server.key` | string | Path to TLS private key file (empty for HTTP, required for HTTPS) |
+| `server.tls` | boolean | Enable TLS encryption for HTTP (default: `false`) |
+| `server.endpoint` | string | HTTP endpoint path (default: `/acp`) |
+
+**Stdio Mode** (default, no additional configuration required):
+```yaml
+acp:
+  mode: stdio
+```
+
+**HTTP Mode**:
+```yaml
+acp:
+  mode: http
+  server:
+    host: localhost
+    port: 12124
+    endpoint: "/acp"
+```
+
+**HTTPS Mode** (requires TLS certificate and key):
+```yaml
+acp:
+  mode: http
+  server:
+    host: localhost
+    port: 12124
+    cert: "/path/to/certificate.pem"
+    key: "/path/to/private.key"
+    tls: true
+    endpoint: "/acp"
+```
+
+See [acp_mode.md](./acp_mode.md) for detailed information about ACP mode, including the HTTP per-request session caveat and daemon usage.
+
 ### Beep Configuration
 
 The `beep` block enables an audio notification when interactive chat message processing exceeds a specified timeout. This is useful for receiving an audible alert when waiting for long-running responses in the interactive REPL.
@@ -498,6 +544,7 @@ All YAML files matching the pattern `<config_dir>/plugins/*.yml` are automatical
 - `plugins/gitlab.yml` — GitLab integration
 - `plugins/mask.yml` — Sensitive data masking
 - `plugins/mcp.yml` — Model Context Protocol
+- `plugins/acp.yml` — Agent Client Protocol server
 - `plugins/rag.yml` — Retrieval-Augmented Generation
 - `plugins/guard.yml` — Command guard
 - `plugins/smtp.yml` — SMTP email sending
@@ -518,6 +565,7 @@ All YAML files matching the pattern `<config_dir>/plugins/*.yml` are automatical
     ├── gitlab.yml      # GitLab settings
     ├── mask.yml        # Masking settings
     ├── mcp.yml         # MCP settings
+    ├── acp.yml         # ACP server settings
     ├── rag.yml         # RAG settings
     ├── guard.yml       # Guard settings
     ├── smtp.yml        # SMTP settings

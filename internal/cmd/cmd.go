@@ -46,6 +46,7 @@ type Globals struct {
 	Session   string   `type:"path" help:"Load conversation session from file"`
 	ReadOnly  bool     `long:"read-only" help:"Run in read-only mode"`
 	MCP       bool     `help:"launch in MCP server mode"`
+	ACP       bool     `help:"launch in ACP (Agent Client Protocol) server mode"`
 	Server    bool     `help:"launch in HTTP server mode"`
 	Daemon    bool     `long:"daemon" short:"d" help:"Run as daemon"`
 	NoStream  bool     `long:"no-stream" help:"Disable streaming"`
@@ -101,8 +102,9 @@ func Execute() error {
 	}
 
 	if root.Daemon {
-		if !root.MCP && !root.Server && cfg.String("mcp.mode") != "http" {
-			return errors.New("Daemon mode is only available for MCP servers running over HTTP/HTTPS.")
+		if !root.MCP && !root.Server && cfg.String("mcp.mode") != "http" &&
+			(!root.ACP || cfg.String("acp.mode") != "http") {
+			return errors.New("Daemon mode is only available for MCP or ACP servers running over HTTP/HTTPS.")
 		}
 		fork.Fork()
 	}
@@ -111,7 +113,7 @@ func Execute() error {
 		_ = cfg.SetProfile(root.Profile)
 	}
 
-	if root.MCP || root.Server || isPipe || prompt.Len() > 0 {
+	if root.MCP || root.ACP || root.Server || isPipe || prompt.Len() > 0 {
 		printer.SetDefault(printer.New(io.Discard, false))
 	} else {
 		printer.SetDefault(printer.New(os.Stderr, false))
@@ -160,14 +162,14 @@ func Execute() error {
 	}
 	defer rootFS.Close()
 
-	printer.Verbose(cfg.Bool("verbose") && root.File == "" && !root.MCP && prompt.Len() == 0 && !isPipe)
+	printer.Verbose(cfg.Bool("verbose") && root.File == "" && !root.MCP && !root.ACP && prompt.Len() == 0 && !isPipe)
 
 	maskService := mask.NewService(cfg)
 	toolStore := tools.NewStore(maskService)
 
 	// For interactive TUI mode, we'll use a special printer that sends messages to the TUI
 	// For non-interactive modes, use the standard printer
-	isInteractive := root.File == "" && !isPipe && prompt.Len() == 0 && !root.MCP && !root.Server
+	isInteractive := root.File == "" && !isPipe && prompt.Len() == 0 && !root.MCP && !root.ACP && !root.Server
 
 	var currentPrinter printer.Printer
 	if isInteractive {
@@ -256,6 +258,11 @@ func Execute() error {
 
 	if root.MCP {
 		mcpFlow(state)
+		return nil
+	}
+
+	if root.ACP {
+		acpFlow(state, root.Agent)
 		return nil
 	}
 

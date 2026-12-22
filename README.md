@@ -500,8 +500,9 @@ See [docs/security.md](./docs/security.md) for complete security information.
 | `--session <file>` | Load a previously saved conversation session |
 | `--read-only` | Run in read-only mode (disable file writes and shell modifications) |
 | `--config-dir <path>` | Set the configuration directory (default: `~/.go-magnetar`) |
-| `-d, --daemon` | Run as a background daemon (requires `--mcp` with `mcp.mode: http`) |
+| `-d, --daemon` | Run as a background daemon (requires `--mcp` with `mcp.mode: http` or `--acp` with `acp.mode: http`) |
 | `--mcp` | Launch in MCP server mode |
+| `--acp` | Launch in ACP (Agent Client Protocol) server mode |
 | `-h, --help` | Show help and exit |
 | `-v, --version` | Show version information and exit |
 
@@ -545,11 +546,19 @@ go-magnetar --mcp
 
 # Run as background daemon (requires mcp.mode: http)
 go-magnetar --daemon --mcp
+
+# Launch in ACP server mode (stdio by default)
+go-magnetar --acp
+
+# ACP HTTP server as a background daemon (requires acp.mode: http)
+go-magnetar --daemon --acp
 ```
 
 > **Note:** In `-f` mode, chat commands (`/index`, `/fetch`, etc.) are not available. Text preprocessor placeholders like `{{date}}`, `{{uuid}}`, `{{file:path}}` are expanded.
 
 > **Note:** In `--mcp` mode, the agent runs as a console-based MCP server exposing all available tools to compatible MCP clients. Chat REPL functionality is disabled. For detailed information about MCP modes (stdio/HTTP), configuration, and client integration, see [docs/mcp_mode.md](./docs/mcp_mode.md).
+
+> **Note:** In `--acp` mode, go-magnetar runs as an Agent Client Protocol server for ACP-compatible editors and clients; stdout carries only JSON-RPC protocol messages. Transports: stdio (default) and ndjson over HTTP POST. See [docs/acp_mode.md](./docs/acp_mode.md).
 
 ## Contributing
 
@@ -598,6 +607,7 @@ For more questions, see [docs/faq.md](./docs/faq.md).
 - [User manual](./docs/user_manual.md)
 - [MCP server mode](./docs/mcp_mode.md)
 - [MCP client mode](./docs/mcp_client.md)
+- [ACP server mode](./docs/acp_mode.md)
 - [ACP protocol core](./docs/acp.md)
 - [ACP session manager](./docs/acp_session.md)
 - [Development tools](./docs/dev_tools.md)
