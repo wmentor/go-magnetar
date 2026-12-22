@@ -39,6 +39,8 @@ import (
 
 type Globals struct {
 	ConfigDir string   `help:"config directory" env:"MAGNETAR_CONFIG_DIR" type:"path" default:"~/.go-magnetar"`
+	Backup    fileFlag `placeholder:"[FILE]" xor:"backup" help:"Save the config directory to a ZIP archive and exit"`
+	Restore   string   `placeholder:"FILE" type:"path" xor:"backup" help:"Restore the config directory from a ZIP archive and exit"`
 	File      string   `short:"f" type:"path" help:"Input file"`
 	Profile   string   `short:"p" help:"Profile name to use"`
 	Agent     string   `long:"agent" short:"a" default:"generic" help:"Agent name"`
@@ -71,6 +73,11 @@ func Execute() error {
 	if root.Version {
 		fmt.Println(versionString())
 		return nil
+	}
+
+	// Must run before the config directory is created or synced with the templates.
+	if root.Backup.Given || root.Restore != "" {
+		return backupFlow(&root.Globals, os.Stdout, printer.New(os.Stderr, false))
 	}
 
 	var prompt strings.Builder
