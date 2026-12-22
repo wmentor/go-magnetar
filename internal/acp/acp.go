@@ -212,13 +212,9 @@ func (s *server) dispatch(ctx context.Context, wg *sync.WaitGroup, line []byte) 
 	// Prompts are long-running: handle them concurrently so that other
 	// messages on the stream (cancel, fs, permission) are not blocked.
 	if req.Method == "session/prompt" {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s.handle(ctx, &req)
-		}()
-
+		})
 		return
 	}
 

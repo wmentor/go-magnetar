@@ -125,7 +125,7 @@ func decodeMessages(t *testing.T, raw string) []decodedMsg {
 
 	var msgs []decodedMsg
 
-	for _, line := range strings.Split(strings.TrimSpace(raw), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
