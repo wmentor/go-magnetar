@@ -462,11 +462,11 @@ This ensures the spinner always reflects the current state of the flow, even whe
 
 ### Flow Composition
 
-Flows can invoke other flows, enabling hierarchical workflow composition. The `go-dev-epic` flow demonstrates this pattern by decomposing large epics into individual features, each executed via the `go-dev-feature` flow:
+A single flow can orchestrate hierarchical workflows via multiple task types with priority ordering. The `go-dev-epic` flow demonstrates this pattern: it explores the epic once, decomposes it into feature sub-tasks, and inlines the `go-dev-feature` pipeline under the `epic-feature` task type (no per-feature exploration, no `flow_go_dev_feature` invocation):
 
 ```yaml
 name: go-dev-epic
-description: "Epic development workflow: explore → decompose into features → execute each feature"
+description: "Epic development workflow: explore → decompose into features → implement/review/document each feature (no per-feature exploration)"
 
 task_types:
   - go-dev-epic      # Priority 0: epic-level tasks
@@ -481,6 +481,7 @@ transitions:
     reject_state: "new"
     prompt: |
       Explore the epic: {{task.description}}
+      Summarize findings in your text response (saved to task context).
       Set task state to "explored" using task_state tool.
 
   - task_type: "go-dev-epic"
@@ -490,27 +491,45 @@ transitions:
     reject_state: "decomposition_rejected"
     prompt: |
       Decompose the epic into feature tasks.
+      Exploration findings: {{task.context}}
       For each feature, use task_create with:
         - task_type: "epic-feature"
-        - description: detailed feature description
-        - state: "new"
+        - state: "explored" (skips per-feature exploration — analysis done at epic level)
+        - description: fully self-contained; embed ALL exploration findings
+          (sub-tasks start with an EMPTY context — task_create has no context param)
       Then set this task state to "decomposed".
 
-  # Feature execution (priority 1)
+  # decomposition_rejected → explorer adjusts plan from {{task.context}} feedback,
+  # returns to "explored"; decomposed → explorer marks "completed".
+
+  # Feature execution (priority 1): inlined go-dev-feature pipeline starting at "explored"
   - task_type: "epic-feature"
-    state: "new"
+    state: "explored"
     agent: gocoder
+    max_transitions: 6
     prompt: |
-      Execute the feature development flow.
-      Use the flow_go_dev_feature tool with the task description.
-      After completion, set task state to "completed".
+      Implement the feature using the exploration findings embedded in the task description.
+      Task: {{task.description}}
+      Context: {{task.context}}
+      When done, set task state to "implemented" using task_state tool.
+
+  # implemented → review(6) → reviewed | needs_work
+  # needs_work → gocoder(5) → implemented
+  # reviewed → docs-writer → documented
+  # documented → review(4, human_check, reject_state "explored")
+  #              → completed | needs_doc_review | needs_code_fix
+  # needs_doc_review → docs-writer(3) → documented
+  # needs_code_fix → gocoder(3) → documented
 ```
 
 **Key patterns:**
 - **Task type priority**: `task_types` ensures epic tasks (priority 0) complete before feature tasks (priority 1)
-- **Flow tool invocation**: Sub-tasks invoke other flows via `flow_<name>` tools (e.g., `flow_go_dev_feature`)
-- **Graceful rejection**: `reject_state` handles human feedback and allows retry
-- **Flow visibility**: Flows used in composition should have `hide.tool: false` (default) to be invocable as tools
+- **Inlined pipeline**: `epic-feature` transitions mirror the `go-dev-feature` pipeline starting at `"explored"` — no child-flow tool invocation, so gocoder does not need `flow_go_dev_feature` in its frontmatter
+- **Skip redundant exploration**: Sub-tasks are created directly with `state: "explored"` since analysis is done at epic level
+- **Description as data carrier**: `task_create` has no `context` parameter and sub-task context starts empty, so all exploration findings must be embedded in each sub-task description
+- **Graceful rejection**: `reject_state` handles human feedback and allows retry (`decomposition_rejected` at epic level; final feature review rejects straight back to `"explored"` → gocoder)
+
+Invoking child flows via `flow_<name>` tools remains a valid alternative composition pattern, but the calling agent needs the flow tool in its frontmatter and the child flow always starts at state `"new"` (re-running exploration).
 
 See [docs/flow.md](./docs/flow.md) for complete flow composition documentation.
 

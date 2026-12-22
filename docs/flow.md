@@ -1226,23 +1226,27 @@ But for repeatable workflows (refactoring, features, fixes) — use declarative 
 
 ## Flow Composition
 
-Flows can invoke other flows, enabling hierarchical workflow composition. This pattern is useful for breaking down complex tasks into reusable sub-workflows.
+A single flow can orchestrate hierarchical workflows by combining multiple task types with priority ordering. This pattern is useful for breaking down complex tasks into manageable sub-tasks that share one transition table.
 
 ### Example: Epic → Feature Decomposition
 
-The `go-dev-epic` flow demonstrates flow composition by decomposing large epics into individual features, each executed via the `go-dev-feature` flow:
+The `go-dev-epic` flow (`.go-magnetar/flows/go-dev-epic.yml`) decomposes large epics into individual features. Exploration happens **once at the epic level**; feature sub-tasks are created directly in state `"explored"` with self-contained descriptions, and the `go-dev-feature` pipeline is **inlined** under the `epic-feature` task type (no per-feature exploration step, no `flow_go_dev_feature` invocation):
 
 ```yaml
 name: go-dev-epic
-description: "Epic development workflow: explore → decompose into features → execute each feature"
+description: "Epic development workflow: explore → decompose into features → implement/review/document each feature (no per-feature exploration)"
 disable: false
 
 task_types:
-  - go-dev-epic      # Stage 1: Epic-level tasks (priority 0)
-  - epic-feature     # Stage 2: Feature sub-tasks (priority 1)
+  - go-dev-epic      # priority 0: epic-level tasks
+  - epic-feature     # priority 1: feature sub-tasks
 
 transitions:
-  # Step 1: Exploration
+  # ============================================================
+  # Epic-level stages (task_type: go-dev-epic)
+  # ============================================================
+
+  # Stage 1: Epic exploration
   - task_type: "go-dev-epic"
     state: "new"
     agent: explorer
@@ -1251,77 +1255,309 @@ transitions:
     prompt: |
       Explore the epic and gather all necessary information.
 
-      Task: {{task.description}}
+      Epic: {{task.description}}
 
-      Find all relevant files, interfaces, and patterns. Identify the scope of the epic.
-      When done, set task state to "explored" using task_state tool.
+      Steps:
+      1. Find all relevant files, interfaces, and patterns.
+      2. Identify the overall scope of the epic, where changes are needed,
+         and how the work can be split into independent features.
+      3. Summarize your findings in your text response — it is automatically
+         saved to the task context and will be used in the decomposition step.
+         Include ALL relevant file paths, interfaces, conventions, and edge cases.
+      4. Your LAST action MUST be the tool call: task_state(state="explored").
 
-  # Step 2: Decomposition (with human approval)
+      CRITICAL RULES:
+      - task_create and task_state are flow-engine tools and ARE permitted;
+        the read-only restriction applies to files and shell commands only.
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="explored").
+
+  # Stage 2: Decomposition into feature sub-tasks
   - task_type: "go-dev-epic"
     state: "explored"
     agent: explorer
     human_check: true
     reject_state: "decomposition_rejected"
     prompt: |
-      Decompose the epic into smaller feature tasks.
+      Decompose the epic into independent feature sub-tasks.
 
       Epic: {{task.description}}
-      Context: {{task.context}}
 
-      For each feature/subtask identified:
-      1. Use task_create to create a new task with:
-         - task_type: "epic-feature"
-         - description: detailed description of the feature
-         - state: "new"
-      2. After creating all tasks, set this epic task state to "decomposed"
+      Exploration findings: {{task.context}}
 
-  # Step 3: Handle decomposition rejection
+      Steps:
+      1. Plan the features from the exploration findings above.
+      2. For EACH feature, call task_create with EXACTLY these parameters:
+         task_create(task_type="epic-feature", state="explored", description="<self-contained feature spec>").
+      3. In your text response, list the description of EVERY sub-task you
+         created in this step (this list is your record for future retries).
+      4. ONLY AFTER every task_create call has succeeded, your LAST action
+         MUST be the tool call: task_state(state="decomposed").
+
+      CRITICAL RULES:
+      - state="explored" is MANDATORY in every task_create call. Any other
+        value (or omitting it) permanently breaks the sub-task — it will
+        never be implemented.
+      - Sub-tasks start with an EMPTY context. The description is the ONLY
+        information the implementer receives. Embed ALL relevant file paths,
+        interfaces, conventions, edge cases, and acceptance criteria in EACH
+        description. Features must be independent of each other.
+      - Do NOT call task_state before ALL sub-tasks are created.
+      - Sub-tasks persist even if the human rejects the decomposition (they
+        cannot be deleted). There is no task-listing tool: your own previous
+        text responses in the context above are the record of what was already
+        created. Check them BEFORE creating anything; NEVER create duplicates
+        of sub-tasks that already exist from a previous attempt.
+      - task_create and task_state are flow-engine tools and ARE permitted;
+        the read-only restriction applies to files and shell commands only.
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="decomposed").
+
+  # Stage 2a: Decomposition rejected — adjust the plan based on human feedback
   - task_type: "go-dev-epic"
     state: "decomposition_rejected"
     agent: explorer
     prompt: |
-      The decomposition was rejected by the reviewer.
+      The user rejected the proposed decomposition.
 
-      Task: {{task.description}}
-      Feedback: {{task.context}}
+      Epic: {{task.description}}
 
-      Review the feedback and adjust your decomposition plan accordingly.
-      When ready, set task state back to "explored" using task_state tool to retry decomposition.
+      User feedback and your previous responses: {{task.context}}
 
-  # Step 4: Mark epic as completed after decomposition
+      In THIS step do NOT call task_create. Task creation happens in the next
+      step, where you must create ONLY the missing features, never duplicates.
+
+      Steps:
+      1. Read the rejection feedback and your previous responses in the context.
+         Sub-tasks you already created still exist and CANNOT be deleted —
+         the flow engine has no task-delete tool, and they will be executed.
+      2. Output a revised plan in your text response listing:
+         (a) already-created sub-tasks to keep (they cannot be deleted);
+         (b) features still missing or needing adjustment.
+      3. Your LAST action MUST be the tool call: task_state(state="explored").
+
+      CRITICAL RULES:
+      - Do NOT call task_create in this step.
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="explored").
+
+  # Stage 3: All feature sub-tasks created — complete the epic task
   - task_type: "go-dev-epic"
     state: "decomposed"
     agent: explorer
     prompt: |
-      Epic has been decomposed into feature tasks.
+      All feature sub-tasks have been created.
+      Do NOT create any new tasks and do NOT explore files.
+      Your LAST action MUST be the tool call: task_state(state="completed").
+      A text-only response does NOT advance the workflow.
 
-      Context: {{task.context}}
+  # ============================================================
+  # Feature sub-task stages (task_type: epic-feature)
+  # Mirrors go-dev-feature pipeline starting at "explored":
+  # exploration findings are embedded in the task description.
+  # ============================================================
 
-      All feature sub-tasks have been created. Set task state to "completed" using task_state tool.
-
-  # Step 5: Feature tasks execute the go-dev-feature flow
+  # Step 2: Implementation (exploration already done at epic level)
   - task_type: "epic-feature"
-    state: "new"
+    state: "explored"
     agent: gocoder
+    max_transitions: 6
     prompt: |
-      Execute the feature development flow for this task.
+      Implement the feature based on the exploration findings embedded in the task description.
+      There is no separate exploration step — the description contains all analysis
+      (file paths, interfaces, patterns, conventions, edge cases, test requirements).
 
       Task: {{task.description}}
 
-      Use the flow_go_dev_feature tool to execute the complete feature development workflow.
-      Pass the task description as the message parameter.
+      Context: {{task.context}}
 
-      After the flow completes successfully, set task state to "completed" using task_state tool.
+      Steps:
+      1. Read the relevant files listed in the description.
+      2. Implement the feature following existing project patterns.
+      3. Write tests. Run tests and linters; fix any failures.
+      4. Your text response is automatically saved and is the reviewer's record
+         of your changes. List every modified file and the test/lint results.
+      5. Your LAST action MUST be the tool call: task_state(state="implemented").
 
+      CRITICAL RULES:
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="implemented").
+
+  # Step 3: Initial review
+  - task_type: "epic-feature"
+    state: "implemented"
+    agent: review
+    max_transitions: 6
+    prompt: |
+      Conduct code review of the implementation.
+
+      Task (requirements and acceptance criteria): {{task.description}}
+
+      Context: {{task.context}}
+
+      Steps:
+      1. Check correctness, security, concurrency, and compliance with project style.
+      2. Verify the implementation satisfies the requirements and acceptance
+         criteria in the task description, and that required tests exist.
+      3. Write your review as your text response: document every issue or concern
+         (it becomes part of the context for subsequent steps).
+      4. Decide the outcome:
+         - Any correctness/security/concurrency bug or missing required tests
+           → "needs_work".
+         - Style-only or minor concerns → "reviewed" (list them as notes in your
+           review, do NOT block on them).
+      5. Your LAST action MUST be the tool call task_state with exactly one of
+         the states below.
+
+      Available states you can set:
+      - "reviewed" — if the code passes review with no blocking issues.
+      - "needs_work" — if code issues are found that gocoder must fix.
+
+      CRITICAL RULES:
+      - Use ONLY these exact state strings, copied verbatim. Any other value
+        silently terminates this task.
+      - After writing your review, you MUST call task_state with exactly one of
+        the states above — a text-only review does NOT advance the workflow.
+
+  # Step 3a: Rework loop — gocoder fixes code issues found by initial review
+  - task_type: "epic-feature"
+    state: "needs_work"
+    agent: gocoder
+    max_transitions: 5
+    prompt: |
+      Fix the issues found during review.
+
+      Task: {{task.description}}
+
+      Review feedback: {{task.context}}
+
+      Steps:
+      1. Address all issues mentioned in the review feedback.
+      2. Follow existing project patterns. Ensure tests pass.
+      3. Summarize the fixes in your text response (it is automatically saved
+         for the re-review).
+      4. Your LAST action MUST be the tool call: task_state(state="implemented").
+
+      CRITICAL RULES:
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="implemented") for re-review.
+
+  # Step 4: Documentation
+  - task_type: "epic-feature"
+    state: "reviewed"
+    agent: docs-writer
+    prompt: |
+      Update documentation for the implemented changes.
+
+      Task: {{task.description}}
+
+      Context: {{task.context}}
+
+      Steps:
+      1. Update README, docs/, or other relevant files to reflect the changes.
+      2. If no documentation changes are needed, say so in your text response
+         and still call task_state(state="documented"). Do NOT invent changes.
+      3. Your LAST action MUST be the tool call: task_state(state="documented").
+
+      CRITICAL RULES:
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="documented").
+
+  # Step 5: Final review
+  # Note: reject_state "explored" sends the task straight back to gocoder
+  # for re-implementation with human feedback in context (no explorer step).
+  - task_type: "epic-feature"
+    state: "documented"
+    agent: review
+    max_transitions: 4
+    human_check: true
+    reject_state: "explored"
+    prompt: |
+      Conduct final review of all changes (code + documentation).
+
+      Task (requirements and acceptance criteria): {{task.description}}
+
+      Context: {{task.context}}
+
+      Steps:
+      1. Ensure the code and documentation are correct and complete against
+         the task requirements and acceptance criteria.
+      2. Write your review as your text response: document any remaining concerns.
+      3. Decide the outcome:
+         - Blocking code issues (correctness/security bugs, missing required
+           tests) → "needs_code_fix".
+         - Blocking documentation issues (inaccurate or missing required docs)
+           → "needs_doc_review".
+         - If BOTH code and documentation issues exist, choose "needs_code_fix".
+         - Nitpicks do NOT block: if only minor concerns remain → "completed"
+           (list them as notes).
+      4. Your LAST action MUST be the tool call task_state with exactly one of
+         the states below.
+
+      Available states you can set:
+      - "completed" — if everything (code and documentation) passes review.
+      - "needs_doc_review" — if documentation issues are found that docs-writer must fix.
+      - "needs_code_fix" — if code issues are found that gocoder must fix.
+
+      CRITICAL RULES:
+      - Use ONLY these exact state strings, copied verbatim. Any other value
+        silently terminates this task.
+      - After writing your review, you MUST call task_state — a text-only
+        review does NOT advance the workflow.
+
+  # Step 5a: Rework loop — docs-writer fixes documentation issues found by final review
+  - task_type: "epic-feature"
+    state: "needs_doc_review"
+    agent: docs-writer
+    max_transitions: 3
+    prompt: |
+      Fix the documentation issues found during final review.
+
+      Task: {{task.description}}
+
+      Review feedback: {{task.context}}
+
+      Steps:
+      1. Address all documentation issues mentioned in the review feedback.
+      2. Ensure accuracy, completeness, and consistency with project style.
+      3. Your LAST action MUST be the tool call: task_state(state="documented").
+
+      CRITICAL RULES:
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="documented") for re-review.
+
+  # Step 5b: Rework loop — gocoder fixes code issues found by final review
+  - task_type: "epic-feature"
+    state: "needs_code_fix"
+    agent: gocoder
+    max_transitions: 3
+    prompt: |
+      Fix the code issues found during final review.
+
+      Task: {{task.description}}
+
+      Review feedback: {{task.context}}
+
+      Steps:
+      1. Address all code issues mentioned in the review feedback.
+      2. Follow existing project patterns. Ensure tests pass.
+      3. Your LAST action MUST be the tool call: task_state(state="documented").
+
+      CRITICAL RULES:
+      - A text-only response does NOT advance the workflow. You MUST end with
+        task_state(state="documented") so documentation can be updated if needed.
+
+# Optional: transition limit per rule (protection against loops)
 max_transitions_per_rule: 3
 ```
 
 ### How Flow Composition Works
 
-1. **Parent flow creates sub-tasks**: The epic flow uses `task_create` to spawn `epic-feature` tasks
-2. **Sub-tasks invoke child flows**: Each `epic-feature` task uses the `flow_go_dev_feature` tool to execute the complete feature development workflow
-3. **Priority ordering**: `task_types` ensures epic-level tasks (priority 0) complete before feature tasks (priority 1) execute
-4. **Human approval gates**: Both exploration and decomposition steps require human approval with graceful rejection handling
+1. **Epic-level analysis**: The explorer agent explores the epic once; findings are saved to the epic task's context via its text response
+2. **Parent flow creates sub-tasks**: The explorer uses `task_create` to spawn `epic-feature` tasks directly in state `"explored"`. Since `task_create` has no `context` parameter and sub-tasks start with an empty context, all exploration findings must be embedded in each sub-task's **description**
+3. **Inlined feature pipeline**: `epic-feature` transitions mirror the `go-dev-feature` pipeline starting at `"explored"` — implement → review → document → final review — with rework loops (`needs_work`, `needs_doc_review`, `needs_code_fix`)
+4. **Priority ordering**: `task_types` ensures epic-level tasks (priority 0) complete before feature tasks (priority 1) execute
+5. **Human approval gates**: Epic exploration and decomposition require human approval with graceful rejection handling; the feature-level final review also has `human_check` with `reject_state: "explored"` (straight back to gocoder, no explorer step)
 
 ### Key Design Patterns
 
@@ -1332,12 +1568,14 @@ task_types:
   - epic-feature     # Priority 1: executes after epic tasks complete
 ```
 
-**Flow tool invocation**: Sub-tasks invoke other flows via `flow_<name>` tools:
+**Skip redundant exploration via initial state**: Create sub-tasks in a non-initial state when the analysis is already done upstream:
 ```yaml
 prompt: |
-  Use the flow_go_dev_feature tool to execute the complete feature development workflow.
-  Pass the task description as the message parameter.
+  For EACH feature, call task_create with EXACTLY these parameters:
+  task_create(task_type="epic-feature", state="explored", description="<self-contained feature spec>").
 ```
+
+**Description as data carrier**: Sub-tasks start with an empty context (`task_create` has no `context` parameter), so the description is the only channel for passing epic-level analysis to the implementer.
 
 **Graceful rejection**: Use `reject_state` to handle human feedback:
 ```yaml
@@ -1347,6 +1585,10 @@ prompt: |
   human_check: true
   reject_state: "decomposition_rejected"  # Branch to rejection handler
 ```
+
+Sub-tasks created before a rejection persist (there is no task-delete tool), so the rejection handler instructs the explorer to reconcile the revised plan with existing sub-tasks — creating only missing or genuinely new features, never duplicates. The rejection step itself is forbidden from calling `task_create`; creation happens only in the retried decomposition step.
+
+**Prompt hardening for weak models**: All transition prompts in `go-dev-epic` use numbered Steps ending with a mandatory literal tool call (e.g., `task_state(state="explored")`) plus a CRITICAL RULES block, because a text-only response does not advance the workflow. Review prompts list the exact allowed state strings and warn that any other value silently auto-completes the task (`internal/flow/engine.go:84-87` — a state with no matching transition is marked `"completed"`), and give explicit decision rules with tie-breakers (blocking bugs → rework, nitpicks → pass, code issues take priority over doc issues). The task description is the sole requirements carrier and is passed to every implement/review/docs step; the docs step has an explicit no-op path (state `"documented"` even when no doc changes are needed).
 
 ### Execution Flow
 
@@ -1359,36 +1601,38 @@ prompt: |
 
 3. Epic decomposition (priority 0):
    - Explorer agent breaks down into features
-   - Creates epic-feature tasks via task_create
+   - Creates epic-feature tasks via task_create with state "explored"
+     and self-contained descriptions embedding all exploration findings
    - Human reviews and approves decomposition
+     (rejection → decomposition_rejected → adjusted plan → retry)
+   - Epic task marked as "decomposed", then "completed"
 
 4. Feature execution (priority 1):
-   - Each epic-feature task invokes flow_go_dev_feature
-   - Feature flow runs: explore → implement → review → document → final review
+   - Each epic-feature task starts at "explored" (no exploration step)
+   - Inlined pipeline: gocoder implements → review → docs-writer documents
+     → final review (human_check) → completed
+   - Rework loops: needs_work → gocoder; needs_doc_review → docs-writer;
+     needs_code_fix → gocoder
    - Features execute sequentially in alphabetical order by task ID
-
-5. Epic completion:
-   - All feature tasks complete
-   - Epic task marked as completed
 ```
 
 ### Benefits of Flow Composition
 
-- **Reusability**: Feature flow can be used standalone or as part of epic workflow
-- **Hierarchical decomposition**: Break complex tasks into manageable sub-workflows
+- **Single exploration**: Analysis is done once at the epic level and reused by all features
+- **Hierarchical decomposition**: Break complex tasks into manageable sub-tasks
 - **Deterministic execution**: Priority system ensures correct ordering
 - **Human oversight**: Approval gates at critical decision points
-- **Context preservation**: Task context flows between parent and child workflows
+- **Self-contained sub-tasks**: Each feature description carries everything the implementer needs
+
+### Alternative: Invoking Child Flows via Tools
+
+Invoking another flow via its `flow_<name>` tool remains a valid composition pattern — a transition prompt can instruct the agent to call, for example, `flow_go_dev_feature`. Two caveats apply:
+
+- The calling agent must have the flow tool (e.g., `flow_go_dev_feature`) enabled in its frontmatter
+- The child flow always starts its task at state `"new"`, so per-feature exploration would run again
+
+The implemented `go-dev-epic` avoids both issues by inlining the feature pipeline under `epic-feature` and creating sub-tasks directly in state `"explored"`.
 
 ### Flow Visibility
 
-Flows used in composition should be visible as tools (not hidden):
-
-```yaml
-name: go-dev-feature
-description: "Standard development workflow: explore → implement → review → document → final review"
-disable: false
-# hide.tool: false  # Default: visible as flow_go_dev_feature tool
-```
-
-If a flow is only used internally and should not be invoked directly, set `hide.tool: true` to exclude it from the tool registry.
+`go-dev-epic` has no `hide` section, so it is registered as the `flow_go_dev_epic` tool and listed in `/flow`. If a flow is only used internally and should not be invoked directly, set `hide.tool: true` to exclude it from the tool registry. Flows invoked as tools by other flows must remain visible (`hide.tool: false`, the default).
