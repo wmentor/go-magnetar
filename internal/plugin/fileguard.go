@@ -5,9 +5,8 @@ import (
 	"os"
 )
 
-// FileGuard provides sandboxed filesystem access.
-// It mirrors the os.Root API, allowing implementations to add
-// access control or other security checks internally.
+// FileGuard provides sandboxed filesystem access, allowing implementations
+// to add access control or other security checks internally.
 type FileGuard interface {
 	// Name returns the root directory path.
 	Name() string

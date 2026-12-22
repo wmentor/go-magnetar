@@ -68,7 +68,7 @@ func IsSafePath(state *plugin.State, filename string) bool {
 	return true
 }
 
-// NormalizePath normalizes a file path for use with os.Root.
+// NormalizePath normalizes a file path for use with the sandboxed file guard.
 // If state.Root is nil, returns the original filename.
 // If filename is absolute, converts it to a relative path from state.Root.Name().
 // If filename is relative, returns it as-is.

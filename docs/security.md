@@ -67,7 +67,7 @@ The application **cannot be run as root user**. If the current user is `root` (u
 
 ## FileGuard: Directory-Based Access Control
 
-go-magnetar provides directory-based access control through the `FileGuard` component. See [FileGuard Documentation](./security/file-guard.md) for complete details on configuration, access modes, priority rules, and the `Check` API.
+go-magnetar provides directory-based access control through the `FileGuard` component. See [FileGuard Documentation](./security/file-guard.md) for complete details on configuration, access modes, priority rules, the `Check` API, and single-directory confinement (creating a guard with one `rw` directory rule, used by the [ACP protocol core](./acp.md) for per-session cwd sandboxing).
 
 ## IsSafePath Security Function
 

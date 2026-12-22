@@ -1,0 +1,157 @@
+# ACP Protocol Core (`internal/acp`)
+
+The `internal/acp` package implements a transport-agnostic [ACP (Agent Client Protocol)](https://agentclientprotocol.com) server speaking JSON-RPC 2.0 over newline-delimited JSON on an `io.Reader`/`io.Writer` pair (stdio-ready). All agent work is delegated to a `SessionBackend` interface implemented elsewhere; the package itself has no dependency on the agent or CLI code. Filesystem access is delegated to the project's `plugin.FileGuard` interface, implemented by `internal/security.FileGuard`.
+
+> **Status:** The protocol core and the concrete backend ([ACP session manager](./acp_session.md), `internal/acp/session`) are implemented, but not yet wired into the CLI — there is no `--acp` flag or ACP mode command yet. Wiring is a separate feature.
+
+## Package layout
+
+| File | Responsibility |
+|---|---|
+| `internal/acp/acp.go` | `SessionBackend` interface, `Serve` entry point, request dispatch and method handlers |
+| `internal/acp/types.go` | JSON-RPC 2.0 and ACP request/response structs (unexported) |
+| `internal/acp/errors.go` | `Err`-prefixed sentinel errors |
+| `internal/acp/guardconfig.go` | Minimal `plugin.Config` used to construct per-session file guards |
+| `internal/acp/acp_test.go` | End-to-end tests over `io.Pipe`/`bytes.Buffer` with a fake backend |
+
+## Public API
+
+```go
+package acp
+
+// SessionBackend abstracts agent sessions. Implemented by *session.Manager
+// (internal/acp/session); uses only plain types.
+type SessionBackend interface {
+    // NewSession creates a new agent session rooted at cwd and returns its sessionID.
+    NewSession(ctx context.Context, cwd string) (string, error)
+    // Prompt runs a user prompt and returns the stop reason:
+    // "end_turn", "cancelled" or "refusal".
+    Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error)
+    // Cancel cancels the in-flight prompt of the given session, if any.
+    Cancel(sessionID string)
+}
+
+// Serve reads newline-delimited JSON-RPC 2.0 requests from in and writes
+// responses and notifications to out. version is reported in the initialize
+// response. Blocks until ctx is cancelled or in reaches EOF.
+func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBackend, version string) error
+```
+
+### Sentinel errors (`errors.go`)
+
+| Error | When returned |
+|---|---|
+| `ErrNilBackend` | `Serve` called with a nil backend |
+| `ErrNilStream` | `Serve` called with a nil input or output stream |
+| `ErrInvalidParams` | Request parameters missing or malformed (JSON-RPC `-32602`) |
+| `ErrUnknownSession` | Request references a session not created via `session/new` |
+| `ErrPathOutsideCwd` | Filesystem request targets a path outside the session cwd |
+
+### Termination semantics
+
+- **EOF on `in`** → clean return `nil` (after awaiting in-flight handlers).
+- **Context cancellation** → returns `ctx.Err()`. Latency depends on the backend honoring `ctx` in `Prompt`: a backend that ignores `ctx` keeps `Serve` blocked until `Prompt` returns.
+- **Non-EOF read errors** and **output write errors** (e.g. broken pipe) are returned wrapped with `%w`; a broken output stream terminates `Serve` instead of running forever. Late write failures from prompt goroutines are re-checked after in-flight handlers finish.
+- Empty lines are skipped; large messages are supported (`bufio.Reader.ReadBytes('\n')`, no scanner buffer limit).
+
+## Supported ACP methods
+
+| Method | Kind | Behavior |
+|---|---|---|
+| `initialize` | request | Returns `protocolVersion: 1`, `agentCapabilities: {loadSession: false, promptCapabilities: {image: false, audio: false, embeddedContext: true}}`, `authMethods: []`, and `agentInfo: {name: "go-magnetar", version: <version>}`. If the client requests a different protocol version, the server responds with its own version `1` (ACP version negotiation). |
+| `authenticate` | request | Returns success `{}` — no authentication required. |
+| `session/new` | request | Params `{cwd, mcpServers}`. Canonicalizes `cwd` (`filepath.Abs` + `EvalSymlinks`), creates a `security.FileGuard` bound to it with the cwd registered as the only `rw` directory rule (see [Filesystem sandbox](#filesystem-sandbox)), calls `backend.NewSession(ctx, cwd)`, returns `{sessionId}`. `mcpServers` is accepted but ignored. |
+| `session/prompt` | request | Params `{sessionId, prompt: [...]}`. Concatenates `text` blocks and embedded `resource` text (joined with newlines), calls `backend.Prompt` with a notify closure bound to the session, returns `{stopReason}`. Runs in its own goroutine. |
+| `session/cancel` | notification | Calls `backend.Cancel(sessionId)`. No response is written. The backend performs the cancellation; the prompt result then carries `stopReason: "cancelled"`. |
+| `fs/read_text_file` | request | Reads a text file restricted to the session cwd via the session's `plugin.FileGuard`. Returns `{content}`. |
+| `fs/write_text_file` | request | Writes a text file (mode `0600`) restricted to the session cwd via the session's `plugin.FileGuard`. Returns `{}`. |
+| `session/request_permission` | request | **Auto-approves**: selects the first option whose `kind` starts with `"allow"` (e.g. `allow_once`, `allow_always`). If no allow option exists, returns outcome `cancelled`. A production implementation would ask the human user. |
+
+Unknown methods return JSON-RPC error `-32601`; malformed JSON returns `-32700`; invalid params return `-32602`; backend failures return `-32603`. Errors never crash `Serve`.
+
+## Streaming updates (`session/update`)
+
+Every backend `notify(kind, text)` callback is forwarded as a JSON-RPC **notification** with method `session/update` and params `{sessionId, update}`:
+
+| Notify kind | `text` meaning | `update` shape |
+|---|---|---|
+| `agent_message_chunk` | answer text delta | `{"sessionUpdate": kind, "content": {"type": "text", "text": ...}}` |
+| `agent_thought_chunk` | reasoning text delta | same chunk shape |
+| `tool_call` | tool name | `{"sessionUpdate": "tool_call", "toolCallId": "tool-N", "title": <name>, "status": "pending"}` |
+| `tool_call_update` | status string | `{"sessionUpdate": "tool_call_update", "toolCallId": "tool-N", "title": ..., "status": <status>}` |
+| other kinds | text | forwarded as a text chunk (forward-compatible) |
+
+A fresh `toolCallId` (`tool-N`, monotonic counter) is generated per `tool_call` event. Because the `SessionBackend` notify contract carries no tool call identifier, only the **last** tool call per session is tracked: interleaved updates for multiple concurrent tool calls within one session are attributed to the most recent `tool_call`. An orphan `tool_call_update` (no preceding `tool_call`) gets a synthesized id so the notification never carries an empty `toolCallId`.
+
+## Concurrency model
+
+- A reader goroutine decouples blocking reads from context cancellation.
+- `session/prompt` requests run in their own goroutines, so multiple sessions can be prompted in parallel and client messages arriving mid-prompt (`session/cancel`, `fs/*`, `session/request_permission`) are handled without blocking.
+- All other methods are handled sequentially in dispatch order, guaranteeing `session/new` completes before a subsequent `session/prompt` on the same stream.
+- All writes to `out` are serialized by a mutex — concurrent prompts never interleave output. The stream on `out` contains **only** JSON-RPC messages; `Serve` never logs anywhere (no global printer usage).
+- Filesystem and permission requests are handled purely as **incoming** client requests. This server never issues outgoing agent-to-client requests, so no pending-request map exists. Messages without a `method` field (responses) are silently ignored.
+
+## Filesystem sandbox
+
+Each session's filesystem access goes through the project's `plugin.FileGuard` interface, implemented by `internal/security.FileGuard`. At `session/new` time a guard is created bound to the canonicalized cwd with the cwd registered as the **only directory rule** (`{".": "rw"}` via `sessionGuardConfig`, resolved to the cwd by `NewFileGuard`):
+
+- `fs/read_text_file` / `fs/write_text_file` first perform a lexical containment pre-check (`filepath.Rel`) in the ACP layer, then call `guard.ReadFile` / `guard.WriteFile`.
+- The guard enforces its directory rules with a **deny-by-default** policy: any path outside the cwd matches no rule and is rejected with `security.ErrForbidden` **before** any file is read, created or truncated. `..` traversal and absolute paths outside the cwd are denied.
+- Escape rejections (`security.ErrForbidden`) are mapped to JSON-RPC `-32602` with `ErrPathOutsideCwd`; other filesystem failures are internal errors (`-32603`).
+- **Symlink limitation:** the guard's rules are lexical (`filepath.Clean` based). Symlinks inside the cwd that point outside it are followed by the OS and are not resolved by the guard. This matches the project-wide FileGuard security model (cooperative agent/IDE threat model); see [file-guard.md](./security/file-guard.md).
+- Guards are closed when `Serve` returns, when `backend.NewSession` fails, and defensively if a backend reuses a session id (`Close` is a no-op for `security.FileGuard`, kept for interface compatibility).
+
+See [security.md](./security.md) for the project-wide security model and the `FileGuard` access-control rules.
+
+## Example
+
+Minimal embedding of the protocol core over stdio:
+
+```go
+package main
+
+import (
+    "context"
+    "os"
+
+    "github.com/wmentor/go-magnetar/internal/acp"
+)
+
+type backend struct{}
+
+func (b *backend) NewSession(ctx context.Context, cwd string) (string, error) {
+    return "session-1", nil
+}
+
+func (b *backend) Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error) {
+    notify("agent_message_chunk", "echo: "+text)
+    return "end_turn", nil
+}
+
+func (b *backend) Cancel(sessionID string) {}
+
+func main() {
+    _ = acp.Serve(context.Background(), os.Stdin, os.Stdout, &backend{}, "0.1.0")
+}
+```
+
+Example wire exchange (one JSON object per line):
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"promptCapabilities":{"image":false,"audio":false,"embeddedContext":true}},"authMethods":[],"agentInfo":{"name":"go-magnetar","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/tmp/project","mcpServers":[]}}
+{"jsonrpc":"2.0","id":2,"result":{"sessionId":"session-1"}}
+{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"session-1","prompt":[{"type":"text","text":"hello"}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"echo: hello"}}}}
+{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}
+```
+
+## Known limitations
+
+- The `jsonrpc: "2.0"` field of incoming messages is not validated.
+- A message with `id: null` is treated as a request (JSON-RPC notifications must omit `id` entirely).
+- After context cancellation, the reader goroutine may linger on a blocked `Read` until the next read completes or the stream owner closes it.
+- `backend.Cancel` runs on the dispatch loop; a slow `Cancel` implementation delays subsequent messages.
+- Only protocol version 1 is supported; `loadSession`, image and audio prompt content are not supported.
+- Filesystem containment is lexical (directory rules): symlinks inside the session cwd pointing outside it are followed by the OS, consistent with the project-wide FileGuard security model.
