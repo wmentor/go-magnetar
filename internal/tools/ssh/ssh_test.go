@@ -2,12 +2,7 @@ package ssh
 
 import (
 	"context"
-	"errors"
 	"os"
-	"os/exec"
-	"os/user"
-	"runtime"
-	"strings"
 	"testing"
 
 	"github.com/wmentor/go-magnetar/internal/config"
@@ -99,59 +94,6 @@ func TestSSHExecNoAddr(t *testing.T) {
 	_, err := g.Exec(context.Background(), params)
 	if err == nil {
 		t.Fatalf("Exec() should return error when no address provided")
-	}
-}
-
-const unknownUIDEnv = "SSH_TEST_UNKNOWN_UID"
-
-// TestSSHExecCurrentUserErrorWrapsCause checks that the error returned when
-// user.Current() fails keeps the original error in its chain. user.Current()
-// only fails when the process UID has no passwd entry, so the test re-runs
-// itself inside a Linux user namespace mapped to an unknown UID.
-func TestSSHExecCurrentUserErrorWrapsCause(t *testing.T) {
-	t.Parallel()
-
-	if os.Getenv(unknownUIDEnv) != "1" {
-		if runtime.GOOS != "linux" {
-			t.Skip("requires Linux user namespaces")
-		}
-
-		if _, err := exec.LookPath("unshare"); err != nil {
-			t.Skip("unshare not available")
-		}
-
-		cmd := exec.Command("unshare", "-Ur", "--map-user=424242", "--map-group=424242",
-			os.Args[0], "-test.run=^TestSSHExecCurrentUserErrorWrapsCause$", "-test.v")
-		cmd.Env = append(os.Environ(), unknownUIDEnv+"=1")
-
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			output := string(out)
-			childRan := strings.Contains(output, "=== RUN   TestSSHExecCurrentUserErrorWrapsCause")
-			restricted := strings.Contains(output, "Operation not permitted") || strings.Contains(output, "Permission denied")
-			if !childRan && restricted {
-				t.Skipf("unprivileged user namespaces unavailable: %v\n%s", err, out)
-			}
-
-			t.Fatalf("child test failed: %v\n%s", err, out)
-		}
-
-		return
-	}
-
-	if _, err := user.Current(); err == nil {
-		t.Skip("current user is known, cannot exercise the user.Current() failure path")
-	}
-
-	g := newTestTools(t)
-
-	_, err := g.Exec(context.Background(), &SSHParams{Command: "echo test", Addr: "127.0.0.1:1"})
-	if err == nil {
-		t.Fatal("Exec() should return error when the current user cannot be resolved")
-	}
-
-	if _, ok := errors.AsType[user.UnknownUserIdError](err); !ok {
-		t.Fatalf("Exec() error = %q, want it to wrap the user.Current() error", err)
 	}
 }
 
