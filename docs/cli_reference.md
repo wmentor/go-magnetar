@@ -14,6 +14,8 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `--read-only` | Run in read-only mode. Disables file write operations and shell modifications. |
 | `--audit-log` | Enable audit logging to file. Creates a timestamped log file in `<config-dir>/logs/` with all agent output. |
 | `--config-dir <path>` | Set the configuration directory. Default: `~/.go-magnetar`. Can also be set via `MAGNETAR_CONFIG_DIR` environment variable. |
+| `--backup [file]` | Save the configuration directory to a ZIP archive and exit. Without a file name, creates a timestamped archive in the current directory. See [Backup and Restore](#backup-and-restore). |
+| `--restore <file>` | Restore the configuration directory from a ZIP archive and exit. See [Backup and Restore](#backup-and-restore). |
 | `<prompt>` | Direct prompt argument(s). When provided, runs in non-interactive mode and executes the prompt(s) as input. Multiple arguments are joined with newlines. |
 | `-d, --daemon` | Run as a background daemon. Requires `--mcp` with `mcp.mode: http` or `--acp` with `acp.mode: http` configuration. Starts go-magnetar in detached mode, suitable for long-running server processes. |
 | `--mcp` | Launch in MCP (Model Context Protocol) server mode. For detailed configuration options (stdio/HTTP modes) and usage examples, see [docs/mcp_mode.md](./mcp_mode.md). |
@@ -86,6 +88,12 @@ go-magnetar --config-dir /custom/path
 # Set config directory via environment variable
 export MAGNETAR_CONFIG_DIR=/custom/path
 go-magnetar
+
+# Back up the config directory
+go-magnetar --backup config-backup.zip
+
+# Restore the config directory from a backup
+go-magnetar --restore config-backup.zip
 
 # Direct prompt arguments
 go-magnetar "What is go-magnetar?"
@@ -173,6 +181,39 @@ go-magnetar
 ```
 
 All paths for config files, skills, and agents are relative to the configured directory.
+
+## Backup and Restore
+
+`--backup` saves the configuration directory to a ZIP archive, and `--restore` extracts such an archive into it. Both exit without starting the agent and respect `--config-dir` and `MAGNETAR_CONFIG_DIR`. Archive paths can be absolute or relative to the current directory.
+
+```bash
+# Create go-magnetar-backup-<timestamp>.zip in the current directory
+go-magnetar --backup
+
+# Choose the archive name
+go-magnetar --backup config-backup.zip
+
+# Restore from an archive
+go-magnetar --restore config-backup.zip
+
+# Use a custom config directory
+go-magnetar --config-dir /custom/path --backup custom-backup.zip
+go-magnetar --config-dir /custom/path --restore custom-backup.zip
+```
+
+Backup:
+
+- The archive contains everything in the directory, which can include API keys, so it is created with mode `0600`.
+- An existing file is never overwritten.
+- The directory must contain `config.yml`.
+- Linked files are saved as regular files. Links to directories, broken links and special files are skipped with a warning.
+- The vector store is included only if it is inside the directory. `rag.chromem.data_dir` defaults to `~/.go-magnetar/store`, regardless of `--config-dir`.
+
+Restore:
+
+- The whole archive is checked first: it must be a valid ZIP with `config.yml` at the top level, and without links or paths outside the directory. If a check fails, nothing is changed.
+- Files that will be overwritten are listed in a warning on stderr. There is no confirmation prompt.
+- Files that aren't in the archive are kept.
 
 ## Sessions
 

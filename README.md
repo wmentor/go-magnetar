@@ -500,6 +500,8 @@ See [docs/security.md](./docs/security.md) for complete security information.
 | `--session <file>` | Load a previously saved conversation session |
 | `--read-only` | Run in read-only mode (disable file writes and shell modifications) |
 | `--config-dir <path>` | Set the configuration directory (default: `~/.go-magnetar`) |
+| `--backup [file]` | Save the configuration directory to a ZIP archive and exit |
+| `--restore <file>` | Restore the configuration directory from a ZIP archive and exit |
 | `-d, --daemon` | Run as a background daemon (requires `--mcp` with `mcp.mode: http`) |
 | `--mcp` | Launch in MCP server mode |
 | `-h, --help` | Show help and exit |
@@ -539,6 +541,10 @@ go-magnetar --read-only
 
 # Use custom config directory
 go-magnetar --config-dir ~/.custom-config
+
+# Back up the config directory and restore it
+go-magnetar --backup config-backup.zip
+go-magnetar --restore config-backup.zip
 
 # Launch in MCP server mode
 go-magnetar --mcp

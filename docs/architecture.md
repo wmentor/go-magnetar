@@ -12,6 +12,10 @@ internal/
       manager.go                 — ACP session manager: Manager, NewSession/Prompt/Cancel, stop reasons
       notify.go                  — stream.Handler → notify(kind, text) adapter (agent_message_chunk, tool_call, ...)
       errors.go                  — ErrUnknownSession, ErrNilState sentinel errors
+  backup/
+    backup.go                    — Create: ZIP archive of the config directory (--backup)
+    restore.go                   — Restore: archive checks and extraction (--restore)
+    errors.go                    — Err-prefixed sentinel errors
   config/config.go               — YAML config loading, printer initialization
   template/
     template.go                  — config directory creation and template synchronization (embed.FS)

@@ -250,6 +250,15 @@ export MAGNETAR_CONFIG_DIR=~/.custom-config
 go-magnetar
 ```
 
+### `--backup` / `--restore` — back up and restore the configuration directory
+
+```
+go-magnetar --backup [file]
+go-magnetar --restore <file>
+```
+
+`--backup` saves the configuration directory to a ZIP archive, and `--restore` extracts such an archive into it. Both exit without starting the agent. Without a file name, `--backup` creates a timestamped archive in the current directory. The archive can contain API keys, so store it safely. See [CLI Reference](./cli_reference.md#backup-and-restore) for details.
+
 ## Commands
 
 ### Interactive chat
