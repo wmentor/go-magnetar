@@ -343,7 +343,7 @@ func (t *Tool) FetchMergeRequests(ctx context.Context, params *FetchMergeRequest
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# Merge Requests (%s)\n\n", cases.Title(language.Und).String(params.State))
-	sb.WriteString(fmt.Sprintf("Project: %s\n\n", params.ProjectPath))
+	fmt.Fprintf(&sb, "Project: %s\n\n", params.ProjectPath)
 
 	if len(mrList) == 0 {
 		sb.WriteString("No merge requests found.\n")
@@ -353,31 +353,31 @@ func (t *Tool) FetchMergeRequests(ctx context.Context, params *FetchMergeRequest
 		}, nil
 	}
 
-	sb.WriteString(fmt.Sprintf("Total: %d\n\n", len(mrList)))
+	fmt.Fprintf(&sb, "Total: %d\n\n", len(mrList))
 
 	for i, mr := range mrList {
 		if i > 0 {
 			sb.WriteString("\n---\n\n")
 		}
 
-		sb.WriteString(fmt.Sprintf("## MR !%d\n\n", mr.IID))
-		sb.WriteString(fmt.Sprintf("**Number:** %d\n\n", mr.IID))
-		sb.WriteString(fmt.Sprintf("**URL:** %s\n\n", mr.WebURL))
-		sb.WriteString(fmt.Sprintf("**Author:** %s\n\n", mr.Author.Username))
-		sb.WriteString(fmt.Sprintf("**Title:** %s\n\n", mr.Title))
-		sb.WriteString(fmt.Sprintf("**Description:** %s\n\n", mr.Description))
-		sb.WriteString(fmt.Sprintf("**Created:** %s\n\n", mr.Created))
-		sb.WriteString(fmt.Sprintf("**State:** %s\n", mr.State))
-		sb.WriteString(fmt.Sprintf("**Source Branch:** %s\n", mr.SourceBranch))
-		sb.WriteString(fmt.Sprintf("**Target Branch:** %s\n", mr.TargetBranch))
+		fmt.Fprintf(&sb, "## MR !%d\n\n", mr.IID)
+		fmt.Fprintf(&sb, "**Number:** %d\n\n", mr.IID)
+		fmt.Fprintf(&sb, "**URL:** %s\n\n", mr.WebURL)
+		fmt.Fprintf(&sb, "**Author:** %s\n\n", mr.Author.Username)
+		fmt.Fprintf(&sb, "**Title:** %s\n\n", mr.Title)
+		fmt.Fprintf(&sb, "**Description:** %s\n\n", mr.Description)
+		fmt.Fprintf(&sb, "**Created:** %s\n\n", mr.Created)
+		fmt.Fprintf(&sb, "**State:** %s\n", mr.State)
+		fmt.Fprintf(&sb, "**Source Branch:** %s\n", mr.SourceBranch)
+		fmt.Fprintf(&sb, "**Target Branch:** %s\n", mr.TargetBranch)
 		if mr.WorkInProgress {
 			sb.WriteString("**WIP:** true\n")
 		}
 		if len(mr.Labels) > 0 {
-			sb.WriteString(fmt.Sprintf("**Labels:** %s\n", strings.Join(mr.Labels, ", ")))
+			fmt.Fprintf(&sb, "**Labels:** %s\n", strings.Join(mr.Labels, ", "))
 		}
 		if mr.ChangesCount != "" {
-			sb.WriteString(fmt.Sprintf("**Changes:** %s\n", mr.ChangesCount))
+			fmt.Fprintf(&sb, "**Changes:** %s\n", mr.ChangesCount)
 		}
 	}
 
