@@ -10,11 +10,17 @@ Use the `--acp` flag:
 ./bin/go-magnetar --acp
 ```
 
-All sessions use the agent selected with `-a/--agent` (the default agent when the flag is omitted):
+All sessions use the agent selected with `-a/--agent` (default: `generic`):
 
 ```bash
-./bin/go-magnetar -a gocoder --acp
+# Explicit agent selection
+./bin/go-magnetar --acp -a gocoder
+
+# Combine with a configuration profile
+./bin/go-magnetar --acp -p production -a generic
 ```
+
+The configuration directory is selected with `--config-dir <path>` or the `MAGNETAR_CONFIG_DIR` environment variable (default: `~/.go-magnetar`), exactly as in normal chat mode.
 
 In ACP mode the default printer is silenced (`internal/cmd/cmd.go`), so **stdout carries only JSON-RPC protocol messages**; diagnostics go to stderr or are discarded.
 
@@ -29,7 +35,7 @@ An invalid `acp.mode` value prints `invalid value of acp.mode` to stderr and exi
 
 ## Configuration
 
-ACP settings live in the `acp` section, created on first run in `<config-dir>/plugins/acp.yml` (template: `internal/template/templates/plugins/acp.yml`):
+ACP settings live in the `acp` section, created on first run in `<config-dir>/plugins/acp.yml` (template: `internal/template/templates/plugins/acp.yml`). A ready-to-use example is also available in the repository at `configs/plugins/acp.yml`:
 
 ```yaml
 acp:
@@ -115,6 +121,102 @@ Otherwise the CLI rejects daemon mode with: `Daemon mode is only available for M
 - The HTTP endpoint is **unauthenticated**. The code default for `acp.server.host` is empty (all interfaces); the generated config template sets `localhost`. Bind to `localhost` or enable TLS when exposing the endpoint beyond the local machine.
 - Filesystem access via `fs/read_text_file` / `fs/write_text_file` is sandboxed per session to the `cwd` passed in `session/new` (deny-by-default `FileGuard`); see [acp.md](./acp.md#filesystem-sandbox).
 - `session/request_permission` is **auto-approved** by the protocol core (first `allow*` option); see [acp.md](./acp.md#supported-acp-methods).
+
+## Protocol Capabilities and Limitations
+
+The `initialize` response advertises the following capabilities:
+
+- `protocolVersion: 1` — only ACP protocol version 1 is supported (the server responds with its own version if the client requests another one).
+- `promptCapabilities.embeddedContext: true` — embedded text resources in prompts are supported.
+- `promptCapabilities.image: false`, `promptCapabilities.audio: false` — **image and audio prompt content are not supported**.
+- `loadSession: false` — **`session/load` is not implemented**; sessions cannot be resumed after the process exits.
+- `authenticate` is a no-op that always succeeds (no authentication required).
+
+Supported methods: `initialize`, `authenticate`, `session/new`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`, `session/request_permission`. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.
+
+Further limitations:
+
+- **Permission requests are auto-approved**: `session/request_permission` automatically selects the first `allow*` option instead of asking the human user (see Security Notes above).
+- **Filesystem access is cwd-restricted**: `fs/read_text_file` / `fs/write_text_file` only work inside the `cwd` passed to `session/new` (deny-by-default guard).
+- **HTTP transport is ndjson request/response, not WebSocket**: each POST body is a self-contained stream of JSON-RPC messages (see the HTTP session caveat above).
+- `mcpServers` passed to `session/new` is accepted but ignored.
+
+See [acp.md](./acp.md) for the complete method table, streaming update shapes and known protocol limitations.
+
+## Connecting IDEs and ACP Clients
+
+Any ACP-compatible client works over stdio: it spawns go-magnetar as a subprocess and speaks newline-delimited JSON-RPC 2.0 on its stdin/stdout. The generic command line is:
+
+```
+go-magnetar --acp
+```
+
+(Use the absolute path to the binary if it is not on the client's `PATH`; add `-p <profile>` / `-a <agent>` / `--config-dir <path>` as needed.)
+
+### Zed
+
+Zed supports external ACP agents via the `agent_servers` setting. Add to your Zed `settings.json`:
+
+```json
+{
+  "agent_servers": {
+    "go-magnetar": {
+      "command": "go-magnetar",
+      "args": ["--acp"]
+    }
+  }
+}
+```
+
+The agent then appears in Zed's agent panel. Replace `"go-magnetar"` with the absolute binary path if needed. Verify the exact settings shape against the current [Zed external agents documentation](https://zed.dev/docs/ai/external-agents), as it may evolve.
+
+### Neovim
+
+Use any Neovim plugin that acts as an ACP client (for example, ACP support in CodeCompanion.nvim or similar assistant plugins — check the plugin's current documentation for ACP availability and configuration syntax). The essential configuration is the stdio command:
+
+- **command**: `go-magnetar`
+- **args**: `["--acp"]`
+- **transport**: stdio (the plugin spawns the process and communicates over stdin/stdout)
+
+Example (illustrative — verify against your plugin's docs):
+
+```lua
+-- Example for an ACP-capable Neovim assistant plugin
+require("your-acp-plugin").setup({
+  agents = {
+    ["go-magnetar"] = {
+      command = "go-magnetar",
+      args = { "--acp" },
+    },
+  },
+})
+```
+
+### JetBrains IDEs
+
+Connect via an ACP-compatible plugin from the JetBrains AI/assistant ecosystem or a generic ACP client plugin (availability and configuration differ per plugin — verify against the plugin's current documentation). Configure it to launch an external agent over stdio with:
+
+- **command**: `go-magnetar` (absolute path recommended)
+- **arguments**: `--acp`
+
+No HTTP configuration is needed for IDE integrations: stdio is the default transport and the recommended one for editor subprocess agents.
+
+### Manual Smoke Test
+
+You can verify the server without any IDE by piping an `initialize` request into it:
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}' \
+  | ./bin/go-magnetar --acp
+```
+
+Expected response (one JSON object per line; `version` reflects the build):
+
+```json
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"promptCapabilities":{"image":false,"audio":false,"embeddedContext":true}},"authMethods":[],"agentInfo":{"name":"go-magnetar","version":"<version>"}}}
+```
+
+The process exits cleanly when stdin reaches EOF. Stdout contains only protocol messages — any diagnostics go to stderr.
 
 ## Related Documentation
 
