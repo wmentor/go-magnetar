@@ -107,6 +107,15 @@ type sessionNewResult struct {
 	SessionID string `json:"sessionId"`
 }
 
+// sessionLoadParams are the params of the "session/load" request.
+// McpServers is accepted and ignored: go-magnetar manages its MCP
+// connections itself.
+type sessionLoadParams struct {
+	SessionID  string          `json:"sessionId"`
+	Cwd        string          `json:"cwd"`
+	McpServers json.RawMessage `json:"mcpServers,omitempty"`
+}
+
 // contentBlock is a single ACP prompt content block.
 type contentBlock struct {
 	Type     string         `json:"type"`

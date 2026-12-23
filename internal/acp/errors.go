@@ -18,3 +18,9 @@ var ErrUnknownSession = errors.New("acp: unknown session")
 
 // ErrPathOutsideCwd is returned when a filesystem request targets a path outside the session working directory.
 var ErrPathOutsideCwd = errors.New("acp: path outside session cwd")
+
+// ErrInvalidSessionID is returned when session/load receives a session ID that is not a canonical UUID.
+var ErrInvalidSessionID = errors.New("acp: invalid session id")
+
+// ErrSessionBusy is returned when session/load targets a session that is already registered on this connection.
+var ErrSessionBusy = errors.New("acp: session already loaded")

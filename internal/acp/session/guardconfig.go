@@ -11,6 +11,11 @@ import (
 // the session cwd (resolved from "." by NewFileGuard) with "rw" access.
 // Since FileGuard denies every path that matches no rule, this confines all
 // agent filesystem access for the session to the cwd.
+//
+// It intentionally mirrors acp.sessionGuardConfig (internal/acp/guardconfig.go),
+// which builds the protocol-layer fs/* guard for the same cwd: both guards
+// must enforce identical rules. The types cannot be shared directly because
+// the session package imports acp; keep the two definitions in sync.
 type sessionGuardConfig struct{}
 
 func (sessionGuardConfig) Bool(key string) bool { return key == "guard.enable" }

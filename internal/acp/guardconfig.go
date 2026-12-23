@@ -12,6 +12,12 @@ import (
 // Since FileGuard denies every path that matches no rule, this confines all
 // filesystem access for the session to the cwd. Wiring the guard to the
 // application configuration is the responsibility of the integration layer.
+//
+// It intentionally mirrors session.sessionGuardConfig
+// (internal/acp/session/guardconfig.go), which builds the agent-side guard
+// for the same cwd: both guards must enforce identical rules. The types
+// cannot be shared directly because the session package imports acp; keep
+// the two definitions in sync.
 type sessionGuardConfig struct{}
 
 func (sessionGuardConfig) Bool(key string) bool { return key == "guard.enable" }
