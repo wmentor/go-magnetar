@@ -23,6 +23,7 @@ guard:
     "file *": "ro"
     "find *": "ro"
     "hexdump *": "ro"
+    "od *": "ro"
     "wc *": "ro"
     "echo *": "ro"
     "which *": "ro"
