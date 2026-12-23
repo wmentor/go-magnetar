@@ -155,11 +155,35 @@ type chunkUpdate struct {
 }
 
 // toolCallUpdate is a session update describing a tool call or its status change.
+// Kind maps the tool to an ACP tool kind (read/edit/delete/move/search/execute/
+// think/fetch/other); RawInput carries the raw JSON arguments; Content carries
+// tool output blocks; Locations lists file paths touched by the call.
 type toolCallUpdate struct {
-	SessionUpdate string `json:"sessionUpdate"`
-	ToolCallID    string `json:"toolCallId"`
-	Title         string `json:"title,omitempty"`
-	Status        string `json:"status,omitempty"`
+	SessionUpdate string             `json:"sessionUpdate"`
+	ToolCallID    string             `json:"toolCallId"`
+	Title         string             `json:"title,omitempty"`
+	Kind          string             `json:"kind,omitempty"`
+	Status        string             `json:"status,omitempty"`
+	RawInput      json.RawMessage    `json:"rawInput,omitempty"`
+	Content       []toolCallContent  `json:"content,omitempty"`
+	Locations     []toolCallLocation `json:"locations,omitempty"`
+}
+
+// toolCallContent is a content block attached to a tool call update.
+// Type is "content" (Content holds the text) or "diff" (Path/OldText/NewText
+// describe a file change).
+type toolCallContent struct {
+	Type    string      `json:"type"`
+	Content textContent `json:"content"`
+	Path    string      `json:"path,omitempty"`
+	OldText string      `json:"oldText,omitempty"`
+	NewText string      `json:"newText,omitempty"`
+}
+
+// toolCallLocation references a file path touched by a tool call.
+type toolCallLocation struct {
+	Path string `json:"path"`
+	Line int    `json:"line,omitempty"`
 }
 
 // fsReadParams are the params of the "fs/read_text_file" request.

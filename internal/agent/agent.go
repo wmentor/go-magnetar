@@ -448,8 +448,6 @@ func (b *Agent) AskLoop(ctx context.Context, userInput string, loopCfg *AskLoopC
 }
 
 // askLoopNonStreaming executes the ask loop using non-streaming API calls.
-//
-//nolint:dupl // Similar structure to askLoopStreaming is intentional for clarity
 func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
@@ -694,8 +692,6 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 }
 
 // askLoopStreaming executes the ask loop using streaming API calls.
-//
-//nolint:dupl // Similar structure to askLoopNonStreaming is intentional for clarity
 func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
 	defer cancel()
@@ -723,6 +719,17 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 	allToolCallStat := map[ToolRecord]int{}
 	var agentCounter atomic.Int64
 
+	// Optional per-tool lifecycle events (start/finish) for handlers that
+	// need precise tool attribution (e.g. the ACP backend). Captured here
+	// because the package name stream is shadowed by a local variable below.
+	lifecycle, _ := loopCfg.StreamHandler.(stream.ToolLifecycleHandler)
+
+	notifyToolStart := func(ctx context.Context, tc openai.ToolCall, result stream.ToolStartResult) {
+		if lifecycle != nil {
+			lifecycle.OnToolStart(ctx, tc, result)
+		}
+	}
+
 	for range MaxAskLoopIteration {
 		// Check for context cancellation before starting new iteration
 		if err := ctx.Err(); err != nil {
@@ -738,7 +745,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 
 		activeTools := tools
 
-		stream, err := b.llm.CreateChatCompletionStream(ctx, openai.ChatCompletionRequest{
+		llmStream, err := b.llm.CreateChatCompletionStream(ctx, openai.ChatCompletionRequest{
 			Model:           b.cfg.ProfileParamString("llm.model"),
 			Messages:        trimmed,
 			Tools:           activeTools,
@@ -758,9 +765,9 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 		toolCallsMap := make(map[int]*openai.ToolCall) // index -> tool call accumulator
 
 		for {
-			response, err := stream.Recv()
+			response, err := llmStream.Recv()
 			if err != nil {
-				stream.Close()
+				llmStream.Close()
 				if errors.Is(err, io.EOF) {
 					break
 				}
@@ -794,7 +801,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 			if delta.Content != "" {
 				fullContent.WriteString(delta.Content)
 				if err := loopCfg.StreamHandler.OnContent(ctx, delta.Content); err != nil {
-					stream.Close()
+					llmStream.Close()
 					// Check if handler error is due to context cancellation
 					if ctx.Err() != nil {
 						loopCfg.StreamHandler.OnError(ctx, ctx.Err())
@@ -808,7 +815,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 			// Handle reasoning content
 			if strings.TrimSpace(delta.ReasoningContent) != "" {
 				if err := loopCfg.StreamHandler.OnReasoning(ctx, delta.ReasoningContent); err != nil {
-					stream.Close()
+					llmStream.Close()
 					if ctx.Err() != nil {
 						loopCfg.StreamHandler.OnError(ctx, ctx.Err())
 						return "", fmt.Errorf("%s: context cancelled in handler: %w", b.logPrefix, ctx.Err())
@@ -860,7 +867,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 			}
 		}
 
-		stream.Close()
+		llmStream.Close()
 
 		// Convert tool calls map to slice
 		toolCalls := make([]openai.ToolCall, 0, len(toolCallsMap))
@@ -932,7 +939,10 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 					} else {
 						if err := WaitCanRun(ctx, &agentCounter, false); err != nil {
 							result = fmt.Sprintf("run agent error: %s", err.Error())
-							results <- toolResult{toolCall: tc, result: result}
+							if lifecycle != nil {
+								lifecycle.OnToolFinish(ctx, tc, result, err)
+							}
+							results <- toolResult{toolCall: tc, result: result, err: err}
 							return
 						}
 						defer func() {
@@ -942,6 +952,10 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 					result = tool.Execute(ctx, []byte(args))
 				} else {
 					result = "error: unknown tool " + name
+				}
+
+				if lifecycle != nil {
+					lifecycle.OnToolFinish(ctx, tc, result, nil)
 				}
 
 				results <- toolResult{toolCall: tc, result: result}
@@ -960,6 +974,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 						ToolCallID: toolCall.ID,
 					})
 					b.printer.Error("unknown tool call", "tool", toolKey.Name, "args", toolKey.Args)
+					notifyToolStart(ctx, toolCall, stream.ToolStartUnknown)
 					continue
 				}
 
@@ -971,6 +986,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 							ToolCallID: toolCall.ID,
 						})
 						b.printer.Warn("llm require double tool call", "tool", toolKey.Name, "args", toolKey.Args)
+						notifyToolStart(ctx, toolCall, stream.ToolStartDuplicate)
 						continue
 					}
 					alreadyDoneToolCalls[toolKey] = struct{}{}
@@ -989,10 +1005,12 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 						ToolCallID: toolCall.ID,
 					})
 					b.printer.Warn("tool call limit reached", "tool", toolKey.Name, "args", toolKey.Args)
+					notifyToolStart(ctx, toolCall, stream.ToolStartRateLimited)
 					continue
 				}
 
 				filteredToolCalls = append(filteredToolCalls, toolCall)
+				notifyToolStart(ctx, toolCall, stream.ToolStartExecute)
 			}
 
 			noProgressCount++

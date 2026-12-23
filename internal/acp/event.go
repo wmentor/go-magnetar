@@ -1,0 +1,35 @@
+package acp
+
+import "encoding/json"
+
+// NotifyEvent is a single streaming update emitted by a SessionBackend during
+// a prompt. It uses only plain types so the protocol core stays decoupled from
+// agent internals.
+//
+// Kind is one of "agent_message_chunk", "agent_thought_chunk", "tool_call",
+// "tool_call_update".
+//
+// For chunk kinds, Text carries the incremental text delta.
+//
+// For tool kinds, ToolCallID identifies the tool call end-to-end (the LLM tool
+// call ID); Title is the tool name, Kind maps the tool to an ACP tool kind
+// (read/edit/execute/...), Status is the ACP tool call status
+// (pending/in_progress/completed/failed), RawInput carries the raw JSON
+// arguments, Locations lists file paths touched by the call and Content
+// carries the tool output text (on completion).
+type NotifyEvent struct {
+	Kind       string
+	Text       string
+	ToolCallID string
+	Title      string
+	ToolKind   string
+	Status     string
+	RawInput   json.RawMessage
+	Locations  []string
+	Content    string
+}
+
+// NotifyFunc receives streaming updates during a prompt. It may be invoked
+// concurrently from multiple tool execution goroutines; implementations must
+// be safe for concurrent use.
+type NotifyFunc func(ev NotifyEvent)

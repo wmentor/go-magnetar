@@ -23,7 +23,9 @@ type SessionBackend interface {
 	// Prompt runs a user prompt in the given session and returns the stop reason:
 	// "end_turn", "cancelled" or "refusal". notify receives streaming updates with
 	// kinds "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update".
-	Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error)
+	// Tool events carry a per-call ToolCallID so concurrent tool calls are
+	// attributed correctly; notify may be invoked concurrently.
+	Prompt(ctx context.Context, sessionID, text string, notify NotifyFunc) (string, error)
 	// Cancel cancels the in-flight prompt of the given session, if any.
 	Cancel(sessionID string)
 }
@@ -88,7 +90,7 @@ func ServeWithBinder(ctx context.Context, in io.Reader, out io.Writer, backend S
 		version:  version,
 		out:      out,
 		sessions: make(map[string]*sessionState),
-		tools:    make(map[string]*toolState),
+		tools:    make(map[string]map[string]*toolState),
 		pending:  make(map[uint64]chan *rpcInResponse),
 	}
 
@@ -205,7 +207,7 @@ type server struct {
 	sessions map[string]*sessionState // sessionID -> session state
 
 	toolMu sync.Mutex
-	tools  map[string]*toolState // sessionID -> last tool call state
+	tools  map[string]map[string]*toolState // sessionID -> toolCallID -> tool call state
 
 	toolSeq atomic.Uint64
 
@@ -229,12 +231,11 @@ type sessionState struct {
 	guard plugin.FileGuard
 }
 
-// toolState tracks the last tool call of a session so that tool_call_update
-// notifications can reuse the toolCallId generated for the tool_call event.
-// Note: the SessionBackend notify contract carries no tool call identifier,
-// so only the LAST tool call per session can be tracked; interleaved updates
-// for multiple concurrent tool calls within one session are attributed to
-// the most recent tool_call event.
+// toolState tracks a single tool call of a session so that tool_call_update
+// notifications can reuse the toolCallId and title reported by the tool_call
+// event. Tool calls are keyed by the backend-provided ToolCallID, so
+// interleaved updates for multiple concurrent tool calls within one session
+// are attributed to the correct call.
 type toolState struct {
 	id    string
 	title string
@@ -446,6 +447,11 @@ func (s *server) closeSessions() {
 		_ = st.guard.Close()
 		delete(s.sessions, id)
 	}
+
+	// Release per-session tool call tracking as well.
+	s.toolMu.Lock()
+	clear(s.tools)
+	s.toolMu.Unlock()
 }
 
 // handleSessionPrompt concatenates the prompt content blocks and runs the
@@ -467,8 +473,8 @@ func (s *server) handleSessionPrompt(ctx context.Context, raw json.RawMessage) (
 
 	text := promptText(params.Prompt)
 
-	notify := func(kind, chunk string) {
-		s.sendUpdate(params.SessionID, kind, chunk)
+	notify := func(ev NotifyEvent) {
+		s.sendUpdate(params.SessionID, ev)
 	}
 
 	stopReason, err := s.backend.Prompt(ctx, params.SessionID, text, notify)
@@ -510,54 +516,25 @@ func promptText(blocks []contentBlock) string {
 	return sb.String()
 }
 
-// sendUpdate forwards a backend notify callback as a session/update notification.
-func (s *server) sendUpdate(sessionID, kind, text string) {
+// sendUpdate forwards a backend notify event as a session/update notification.
+// Tool events are keyed by the backend-provided ToolCallID so concurrent tool
+// calls within one session are attributed correctly.
+func (s *server) sendUpdate(sessionID string, ev NotifyEvent) {
 	var update any
 
-	switch kind {
+	switch ev.Kind {
 	case "agent_message_chunk", "agent_thought_chunk":
 		update = chunkUpdate{
-			SessionUpdate: kind,
-			Content:       textContent{Type: "text", Text: text},
+			SessionUpdate: ev.Kind,
+			Content:       textContent{Type: "text", Text: ev.Text},
 		}
-	case "tool_call":
-		// Generate a fresh toolCallId per tool_call event and remember it so
-		// that subsequent tool_call_update events reference the same call.
-		id := fmt.Sprintf("tool-%d", s.toolSeq.Add(1))
-
-		s.toolMu.Lock()
-		s.tools[sessionID] = &toolState{id: id, title: text}
-		s.toolMu.Unlock()
-
-		update = toolCallUpdate{
-			SessionUpdate: kind,
-			ToolCallID:    id,
-			Title:         text,
-			Status:        "pending",
-		}
-	case "tool_call_update":
-		id, title := s.lastTool(sessionID)
-		if id == "" {
-			// Orphan update without a preceding tool_call: synthesize an id
-			// so the notification never carries an empty toolCallId.
-			id = fmt.Sprintf("tool-%d", s.toolSeq.Add(1))
-
-			s.toolMu.Lock()
-			s.tools[sessionID] = &toolState{id: id}
-			s.toolMu.Unlock()
-		}
-
-		update = toolCallUpdate{
-			SessionUpdate: kind,
-			ToolCallID:    id,
-			Title:         title,
-			Status:        text,
-		}
+	case "tool_call", "tool_call_update":
+		update = s.toolUpdate(sessionID, ev)
 	default:
 		// Unknown kinds are forwarded as text chunks to stay forward-compatible.
 		update = chunkUpdate{
-			SessionUpdate: kind,
-			Content:       textContent{Type: "text", Text: text},
+			SessionUpdate: ev.Kind,
+			Content:       textContent{Type: "text", Text: ev.Text},
 		}
 	}
 
@@ -568,16 +545,68 @@ func (s *server) sendUpdate(sessionID, kind, text string) {
 	})
 }
 
-// lastTool returns the id and title of the last tool call of a session.
-func (s *server) lastTool(sessionID string) (string, string) {
-	s.toolMu.Lock()
-	defer s.toolMu.Unlock()
-
-	if st, ok := s.tools[sessionID]; ok {
-		return st.id, st.title
+// toolUpdate builds a tool_call/tool_call_update session update from a notify
+// event, tracking per-call state so that updates reuse the id and title of
+// the originating tool_call event.
+func (s *server) toolUpdate(sessionID string, ev NotifyEvent) toolCallUpdate {
+	id := ev.ToolCallID
+	if id == "" {
+		// Backend did not provide an id: synthesize one so the notification
+		// never carries an empty toolCallId.
+		id = fmt.Sprintf("tool-%d", s.toolSeq.Add(1))
 	}
 
-	return "", ""
+	s.toolMu.Lock()
+
+	calls, ok := s.tools[sessionID]
+	if !ok {
+		calls = make(map[string]*toolState)
+		s.tools[sessionID] = calls
+	}
+
+	st, ok := calls[id]
+	if !ok {
+		st = &toolState{id: id}
+		calls[id] = st
+	}
+
+	if ev.Title != "" {
+		st.title = ev.Title
+	}
+
+	title := st.title
+
+	s.toolMu.Unlock()
+
+	up := toolCallUpdate{
+		SessionUpdate: ev.Kind,
+		ToolCallID:    id,
+		Title:         title,
+		Kind:          ev.ToolKind,
+		Status:        ev.Status,
+		RawInput:      ev.RawInput,
+	}
+
+	if up.Status == "" {
+		if ev.Kind == "tool_call" {
+			up.Status = "pending"
+		} else {
+			up.Status = "completed"
+		}
+	}
+
+	for _, path := range ev.Locations {
+		up.Locations = append(up.Locations, toolCallLocation{Path: path})
+	}
+
+	if ev.Content != "" {
+		up.Content = []toolCallContent{{
+			Type:    "content",
+			Content: textContent{Type: "text", Text: ev.Content},
+		}}
+	}
+
+	return up
 }
 
 // handleSessionCancel cancels the in-flight prompt of a session. This is a

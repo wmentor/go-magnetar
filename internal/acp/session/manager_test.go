@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/wmentor/go-magnetar/internal/acp"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -350,6 +351,6 @@ func TestManagerPromptHistoryPersists(t *testing.T) {
 // Compile-time check that Manager exposes the exact backend contract methods.
 var _ interface {
 	NewSession(ctx context.Context, cwd string) (string, error)
-	Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error)
+	Prompt(ctx context.Context, sessionID, text string, notify acp.NotifyFunc) (string, error)
 	Cancel(sessionID string)
 } = (*Manager)(nil)

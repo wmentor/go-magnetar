@@ -2,7 +2,7 @@
 
 The `internal/acp/session` package bridges the existing chat agent (`internal/agent`) to the plain-typed `SessionBackend` interface defined by the [ACP protocol core](./acp.md). It manages multiple concurrent ACP sessions, each owning one chat agent instance, streams agent output to a notify callback and supports cancellation.
 
-The package does **not** import `internal/acp` — it is independently compilable and testable. The protocol core defines the backend interface; `*session.Manager` satisfies it method-for-method (verified by a compile-time assertion in `manager_test.go`).
+The package imports `internal/acp` only for the plain-typed `NotifyEvent`/`NotifyFunc` streaming contract (no dependency on the protocol server itself). The protocol core defines the backend interface; `*session.Manager` satisfies it method-for-method (verified by a compile-time assertion in `manager_test.go`).
 
 > **Status:** The session manager is implemented, unit-tested and wired into the CLI: `acpFlow` (`internal/cmd/acp.go`) constructs it via `session.NewManager(state, agentName)` and passes it to `acp.Serve` when launched with `--acp`. See [ACP server mode](./acp_mode.md).
 
@@ -11,7 +11,7 @@ The package does **not** import `internal/acp` — it is independently compilabl
 | File | Responsibility |
 |---|---|
 | `internal/acp/session/manager.go` | `Manager`, session lifecycle, prompt execution, cancellation, stop-reason constants |
-| `internal/acp/session/notify.go` | `notifyHandler` — adapts `stream.Handler` events to the plain notify callback; notify-kind constants |
+| `internal/acp/session/notify.go` | `notifyHandler` — adapts `stream.Handler` + `stream.ToolLifecycleHandler` events to structured `acp.NotifyEvent` callbacks; notify-kind constants, tool-kind mapping, location/output extraction |
 | `internal/acp/session/errors.go` | `Err`-prefixed sentinel errors and package doc comment |
 | `internal/acp/session/manager_test.go` | Lifecycle, cancellation, refusal, history-persistence tests with fake HTTP infrastructure (no real LLM) |
 | `internal/acp/session/notify_test.go` | Table-driven tests of the stream-event → notify-kind mapping |
@@ -30,7 +30,7 @@ func (m *Manager) NewSession(ctx context.Context, cwd string) (string, error)
 
 // Prompt runs a user prompt in the given session, streaming agent output to
 // notify, and returns the stop reason.
-func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error)
+func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp.NotifyFunc) (string, error)
 
 // Cancel cancels the in-flight prompt of the given session, if any.
 func (m *Manager) Cancel(sessionID string)
@@ -68,20 +68,25 @@ Cancellation is detected via `errors.Is(err, context.Canceled)` / `errors.Is(err
 
 ## Streaming notifications
 
-`newNotifyHandler(notify)` (in `notify.go`) adapts the agent's `stream.Handler` events to the plain `notify(kind, text string)` callback. Exported kind constants:
+`newNotifyHandler(notify)` (in `notify.go`) adapts the agent's `stream.Handler` events **and** the optional `stream.ToolLifecycleHandler` per-tool events to structured `acp.NotifyEvent` callbacks. Exported kind constants:
 
-| `stream.Handler` event | Notify kind (constant) | `text` payload |
+| Handler event | Notify kind (constant) | Payload |
 |---|---|---|
-| `OnContent` | `KindMessageChunk` = `"agent_message_chunk"` | incremental LLM text delta |
-| `OnReasoning` | `KindThoughtChunk` = `"agent_thought_chunk"` | incremental reasoning delta |
-| `OnToolCall` | `KindToolCall` = `"tool_call"` | tool name (`toolCall.Function.Name`) |
-| `OnComplete` | `KindToolCallUpdate` = `"tool_call_update"` | `"completed"` — one per tool call reported during the prompt |
+| `OnContent` | `KindMessageChunk` = `"agent_message_chunk"` | `Text`: incremental LLM text delta |
+| `OnReasoning` | `KindThoughtChunk` = `"agent_thought_chunk"` | `Text`: incremental reasoning delta |
+| `OnToolCall` | `KindToolCall` = `"tool_call"` | `ToolCallID` (LLM tool call id), `Title` (tool name), `ToolKind`, `Status: "pending"`, `RawInput` (raw JSON arguments), `Locations` (file paths) |
+| `OnToolStart` (lifecycle) | `KindToolCallUpdate` = `"tool_call_update"` | `Status: "in_progress"` when the call executes; `Status: "failed"` with a skip reason when it was filtered (unknown tool / duplicate / rate limit) |
+| `OnToolFinish` (lifecycle) | `KindToolCallUpdate` | `Status: "completed"` / `"failed"`, `Content`: tool output text (extracted from the JSON tool response, truncated at 64 KiB) |
+| `OnComplete` | `KindToolCallUpdate` | defensive flush: `"completed"` for calls that never received a finish event (normally a no-op) |
 | `OnError` | *(none)* | no-op; failures are reported via the `Prompt` return value (`"refusal"` + error) |
+
+Tool attribution is **per LLM tool call ID**: the handler keeps a `map[toolCallID]` of announced calls awaiting finish, so interleaved updates for parallel tool calls are attributed correctly. Calls without an LLM-provided id get a synthesized `call-N` id.
+
+The tool kind mapping (`toolKind`) classifies tools for the IDE UI: `file_read` → `read`; `file_write`/`edit` → `edit`; `exec` → `execute`; grep/gopls/search tools → `search`; fetch-style tools (`web_fetch`, `github_*`, `gitlab_*`, `jira_*`, `confluence_*`, `cve`) → `fetch`; sub-agents and flows → `think`; everything else → `other`. File locations are extracted from the `path`/`filename`/`file`/`archive_path` argument fields.
 
 Notes:
 
-- **Completion approximation:** `stream.Handler` has no per-tool completion event, so `OnComplete` emits one `tool_call_update` (`"completed"`) notification for **every** tool call reported via `OnToolCall` during the prompt. In multi-iteration tool loops this may mark a tool call as completed before its actual execution finishes. This is a documented, contract-sanctioned approximation.
-- Callbacks are invoked **synchronously** in the handler methods; the protocol layer is responsible for serializing writes to the client stream.
+- Lifecycle callbacks may run **concurrently** from parallel tool execution goroutines; the handler's mutex guards the pending map and serializes notify invocations. The protocol layer additionally serializes writes to the client stream.
 - A **nil notify callback** is tolerated: events are tracked but not sent.
 
 ## Concurrency model
@@ -100,6 +105,7 @@ import (
     "context"
     "fmt"
 
+    "github.com/wmentor/go-magnetar/internal/acp"
     "github.com/wmentor/go-magnetar/internal/acp/session"
     "github.com/wmentor/go-magnetar/internal/plugin"
 )
@@ -113,8 +119,8 @@ func run(state *plugin.State) error {
     }
 
     reason, err := m.Prompt(context.Background(), id, "What is go-magnetar?",
-        func(kind, text string) {
-            fmt.Printf("[%s] %s\n", kind, text) // protocol layer would emit session/update
+        func(ev acp.NotifyEvent) {
+            fmt.Printf("[%s] %s %s\n", ev.Kind, ev.ToolCallID, ev.Text) // protocol layer emits session/update
         })
     if err != nil {
         return fmt.Errorf("prompt (%s): %w", reason, err)
@@ -137,7 +143,7 @@ Tests live in the same package and use fake infrastructure (`plugin.ClientFactor
 - In-flight `Cancel` → `"cancelled"` with nil error; session reusable afterwards.
 - Agent error → `"refusal"` with wrapped error.
 - Conversation history persists across prompts within a session.
-- Table-driven mapping tests for every `notifyHandler` event, including nil callback.
+- Table-driven mapping tests for every `notifyHandler` event (including per-tool lifecycle attribution, skipped calls, execution errors, defensive flush), tool-kind mapping, location extraction, output extraction/truncation, and nil callback.
 - Compile-time assertion that `*Manager` satisfies the backend contract.
 
 Run with `make test`.
@@ -147,4 +153,4 @@ Run with `make test`.
 - **No session eviction:** sessions are never removed from the map, so it grows unboundedly over the process lifetime. A close/eviction mechanism is planned at the wiring/protocol level.
 - **`cwd` ignored:** per-session working directories are not applied; agent file tools remain confined to the startup workdir guard (see above).
 - **Cancel startup window:** a `Cancel` arriving between the `Prompt` session lookup and the cancel-handle store is a silent no-op (benign — the prompt has not started agent work yet).
-- **Early `tool_call_update`:** completion notifications may precede actual tool execution in multi-iteration loops (documented approximation).
+- **Tool output only:** tool results are forwarded as text content blocks; diff-style content (`type: "diff"`) for edit tools is not yet emitted.
