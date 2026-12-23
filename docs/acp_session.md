@@ -10,10 +10,14 @@ The package imports `internal/acp` only for the plain-typed `NotifyEvent`/`Notif
 
 | File | Responsibility |
 |---|---|
-| `internal/acp/session/manager.go` | `Manager`, session lifecycle, prompt execution, cancellation, stop-reason constants |
+| `internal/acp/session/manager.go` | `Manager`, session lifecycle, prompt execution, cancellation, stop-reason constants, best-effort auto-save |
+| `internal/acp/session/store.go` | `store` — atomic on-disk persistence of session histories under `<config_dir>/acp-sessions/`, envelope/legacy payload parsing |
+| `internal/acp/session/load.go` | `Manager.LoadSession` — restores a persisted session under a client-requested UUID with strict ID/cwd validation |
 | `internal/acp/session/notify.go` | `notifyHandler` — adapts `stream.Handler` + `stream.ToolLifecycleHandler` events to structured `acp.NotifyEvent` callbacks; notify-kind constants, tool-kind mapping, location/output extraction |
 | `internal/acp/session/errors.go` | `Err`-prefixed sentinel errors and package doc comment |
 | `internal/acp/session/manager_test.go` | Lifecycle, cancellation, refusal, history-persistence tests with fake HTTP infrastructure (no real LLM) |
+| `internal/acp/session/store_test.go` | Auto-save, atomic write, permissions, envelope/legacy parsing tests |
+| `internal/acp/session/load_test.go` | `LoadSession` validation, restore, cwd security, guard-leak and concurrency tests |
 | `internal/acp/session/notify_test.go` | Table-driven tests of the stream-event → notify-kind mapping |
 
 ## Public API
@@ -22,11 +26,19 @@ The package imports `internal/acp` only for the plain-typed `NotifyEvent`/`Notif
 package session
 
 // NewManager creates a session manager that spawns agents named agentName
-// using the shared plugin state.
+// using the shared plugin state. Persistence is disabled.
 func NewManager(state *plugin.State, agentName string) *Manager
+
+// NewManagerWithStore creates a session manager with disk persistence
+// enabled under <dir>/acp-sessions/. An empty dir disables persistence.
+func NewManagerWithStore(state *plugin.State, agentName, dir string) *Manager
 
 // NewSession creates a new agent session and returns its unique session ID.
 func (m *Manager) NewSession(ctx context.Context, cwd string) (string, error)
+
+// LoadSession restores a persisted session under the client-requested
+// sessionID (canonical UUID), rooted at cwd.
+func (m *Manager) LoadSession(ctx context.Context, sessionID, cwd string) error
 
 // Prompt runs a user prompt in the given session, streaming agent output to
 // notify, and returns the stop reason.
@@ -36,16 +48,23 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp
 func (m *Manager) Cancel(sessionID string)
 ```
 
-These signatures match `acp.SessionBackend` exactly (see [acp.md](./acp.md#public-api)).
+`NewSession`/`Prompt`/`Cancel` match `acp.SessionBackend` exactly (see [acp.md](./acp.md#public-api)). `LoadSession` is an optional extension detected by the protocol layer via an interface assertion.
 
 ### Sentinel errors (`errors.go`)
 
 | Error | When returned |
 |---|---|
-| `ErrUnknownSession` | `Prompt` references a session ID not created via `NewSession` |
-| `ErrNilState` | `NewSession` called on a `Manager` constructed with a nil `*plugin.State` |
+| `ErrUnknownSession` | `Prompt` references a session ID not registered in the manager |
+| `ErrNilState` | `NewSession`/`LoadSession` called on a `Manager` constructed with a nil `*plugin.State` |
+| `ErrInvalidSessionID` | `LoadSession` receives an ID that is not a canonical UUID (also blocks path traversal) |
+| `ErrSessionExists` | `LoadSession` ID collides with a registered session (checked atomically at registration) |
+| `ErrSessionNotFound` | No persisted file exists for the requested ID |
+| `ErrSessionCwdMismatch` | Requested cwd does not match the cwd stored in the session envelope |
+| `ErrNoStore` | `LoadSession` called on a `Manager` without a persistence store |
+| `ErrUnsupportedVersion` | Persisted envelope has a format version this build cannot read |
+| `ErrInvalidSessionData` | Persisted payload is structurally invalid (e.g. envelope without messages) |
 
-Agent construction failures are wrapped with `%w` (e.g. `plugin.ErrAgentNotFound` propagates through `NewSession`).
+Agent construction failures are wrapped with `%w` (e.g. `plugin.ErrAgentNotFound` propagates through `NewSession` and `LoadSession`).
 
 ### Stop reasons (`Prompt` return value)
 
@@ -65,6 +84,16 @@ Cancellation is detected via `errors.Is(err, context.Canceled)` / `errors.Is(err
 - **`cwd` sandboxes agent file tools.** `Prompt` installs the session guard into the prompt context via `plugin.WithFileGuard`. Filesystem-aware tools (`file_read`, `file_write`, `edit`, `file_list`, `exec`, `system_grep`, `local_changes`, `smtp` attachments) resolve the effective sandbox via `state.RootFor(ctx)`, which prefers the context override over `state.Root`. Relative paths resolve against the session `cwd`; paths outside it are denied. This complements the protocol-level `fs/*` guards in the ACP core (see [acp.md](./acp.md#filesystem-sandbox)).
 - **`Prompt`** looks up the session, serializes prompts within it, applies text preprocessors via `agent.ProcessInput` (same as the interactive REPL), then runs `agent.AskLoop` with a streaming handler. Conversation history persists in the agent instance across prompts within a session.
 - **`Cancel`** cancels the context of the in-flight prompt. It is a no-op for idle or unknown sessions, safe to call repeatedly, and the session remains usable afterwards.
+- **`LoadSession`** restores a persisted session under a client-requested ID. The ID must be a canonical UUID (`uuid.Parse` plus round-trip check — urn/braced/uppercase forms and path separators are rejected). The persisted file is read from `<config_dir>/acp-sessions/<sessionID>.json`. When the envelope stores a cwd, the requested cwd (canonicalized via `filepath.Abs` + `filepath.EvalSymlinks`, mirroring `handleSessionNew`) must match it; legacy bare-array files bind to the requested cwd. The session is built exactly like a fresh one (state clone, per-session `FileGuard`, chat agent), history is restored via `agent.SetMessages` **before** registration, and check-and-register is atomic under `Manager.mu` — concurrent loads of the same ID yield exactly one success, losers get `ErrSessionExists` and their freshly built guard is closed. On any failure after guard creation the guard is closed to avoid leaks.
+
+## Session persistence
+
+Persistence is opt-in via `NewManagerWithStore(state, agentName, configDir)`; `NewManager` keeps it disabled and `internal/cmd/acp.go` is unchanged.
+
+- **Auto-save:** after every prompt ending with `StopEndTurn` or `StopCancelled` (partial progress), `agent.Messages()` is persisted while the session prompt lock is held. `StopRefusal` never saves. Save failures are logged via `Printer.Warn` and never fail the prompt.
+- **Atomic writes:** the payload is written to a temp file in the same directory, `Sync`ed, then `os.Rename`d over the target; the temp file is always cleaned up, so a failed save never corrupts or partially overwrites an existing file. Files are `0o600`, the directory `0o700` (created lazily). The directory lives under the config dir, outside any session cwd sandbox.
+- **On-disk format:** a versioned envelope `{"version":1,"cwd":"<canonical cwd>","messages":[...]}`. For backward compatibility with the `/session.save` chat command, bare `[]openai.ChatCompletionMessage` arrays are also accepted on load. Envelope files are validated strictly: unknown versions → `ErrUnsupportedVersion`, missing/null `messages` → `ErrInvalidSessionData`.
+- **Security note:** loading a legacy bare-array file (no stored cwd) with an empty requested cwd yields an unsandboxed session, exactly like `NewSession("")`. Callers that require sandboxing must pass a non-empty cwd.
 
 ## Streaming notifications
 
@@ -143,6 +172,8 @@ Tests live in the same package and use fake infrastructure (`plugin.ClientFactor
 - In-flight `Cancel` → `"cancelled"` with nil error; session reusable afterwards.
 - Agent error → `"refusal"` with wrapped error.
 - Conversation history persists across prompts within a session.
+- Persistence: envelope round-trip, `0o600`/`0o700` permissions, atomic-save failure leaves no partial/temp files, auto-save on `end_turn`/`cancelled` only, save failure does not fail the prompt, no persistence without a store.
+- `LoadSession`: strict canonical-UUID validation (traversal/urn/braced forms), live-ID collision, missing/corrupt file, unsupported version, null messages, cwd mismatch and symlink canonicalization, legacy bare-array restore, history visible to subsequent prompts, guard closed on failed load/collision, concurrent same-ID loads yield exactly one success, concurrent load + prompt on different sessions.
 - Table-driven mapping tests for every `notifyHandler` event (including per-tool lifecycle attribution, skipped calls, execution errors, defensive flush), tool-kind mapping, location extraction, output extraction/truncation, and nil callback.
 - Compile-time assertion that `*Manager` satisfies the backend contract.
 
@@ -151,6 +182,6 @@ Run with `make test`.
 ## Known limitations
 
 - **No session eviction:** sessions are never removed from the map, so it grows unboundedly over the process lifetime. A close/eviction mechanism is planned at the wiring/protocol level.
-- **`cwd` ignored:** per-session working directories are not applied; agent file tools remain confined to the startup workdir guard (see above).
+- **`session/load` RPC not wired yet:** the persistence backend (`LoadSession`) is implemented, but the protocol core does not yet expose the `session/load` method (`loadSession: false` capability); a separate feature adds it.
 - **Cancel startup window:** a `Cancel` arriving between the `Prompt` session lookup and the cancel-handle store is a silent no-op (benign — the prompt has not started agent work yet).
 - **Tool output only:** tool results are forwarded as text content blocks; diff-style content (`type: "diff"`) for edit tools is not yet emitted.

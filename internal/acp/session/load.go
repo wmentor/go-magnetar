@@ -1,0 +1,117 @@
+package session
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+
+	"github.com/google/uuid"
+)
+
+// LoadSession restores a previously persisted session under the client-
+// requested sessionID, rooted at cwd. The session ID must be a canonical
+// UUID (it becomes a filename, so this also prevents path traversal) and
+// must not collide with a live session.
+//
+// The persisted file is read from <config_dir>/acp-sessions/<sessionID>.json.
+// Both the versioned envelope written by auto-save and bare message arrays
+// produced by the /session.save chat command are accepted. When the file
+// stores a cwd, the requested cwd (canonicalized via filepath.Abs and
+// filepath.EvalSymlinks) must match it; legacy bare-array files bind to the
+// requested cwd.
+//
+// The restored session behaves identically to a fresh one for Prompt and
+// Cancel: it gets its own state clone and a FileGuard sandboxed to cwd.
+//
+// Note: an empty requested cwd combined with a legacy bare-array file (no
+// stored cwd) yields an unsandboxed session, exactly like NewSession with an
+// empty cwd. Callers that require sandboxing must pass a non-empty cwd.
+func (m *Manager) LoadSession(_ context.Context, sessionID, cwd string) error {
+	if m.state == nil {
+		return ErrNilState
+	}
+
+	if m.store == nil {
+		return ErrNoStore
+	}
+
+	// Strict ID validation: canonical UUID only. The ID becomes a filename,
+	// so anything else (path separators, "..", empty) must be rejected.
+	parsed, err := uuid.Parse(sessionID)
+	if err != nil || parsed.String() != sessionID {
+		return fmt.Errorf("acp/session: load session %q: %w", sessionID, ErrInvalidSessionID)
+	}
+
+	// Fast-path collision check for a friendly error before touching disk.
+	// This is only an optimization: the authoritative, race-free check
+	// happens atomically in registerSession below.
+	m.mu.Lock()
+	_, exists := m.sessions[sessionID]
+	m.mu.Unlock()
+
+	if exists {
+		return fmt.Errorf("acp/session: load session %q: %w", sessionID, ErrSessionExists)
+	}
+
+	msgs, storedCwd, err := m.store.load(sessionID)
+	if err != nil {
+		return err
+	}
+
+	canonicalCwd, err := canonicalizeCwd(cwd)
+	if err != nil {
+		return err
+	}
+
+	if storedCwd != "" {
+		storedCanonical, cerr := canonicalizeCwd(storedCwd)
+		if cerr != nil {
+			return cerr
+		}
+		if storedCanonical != canonicalCwd {
+			return fmt.Errorf("acp/session: load session %q: requested cwd %q, stored cwd %q: %w",
+				sessionID, canonicalCwd, storedCanonical, ErrSessionCwdMismatch)
+		}
+	}
+
+	s, err := m.buildSession(canonicalCwd)
+	if err != nil {
+		return err
+	}
+
+	// Restore the history before registration: the session is not yet
+	// visible to Prompt/Cancel, so no per-session lock is needed and no
+	// prompt can observe a partially restored history.
+	s.agent.SetMessages(msgs)
+
+	// Check-and-register is atomic under m.mu: concurrent LoadSession calls
+	// with the same ID cannot both succeed. On collision the freshly built
+	// guard is closed to avoid leaks.
+	if err := m.registerSession(sessionID, s); err != nil {
+		s.closeGuard()
+		return err
+	}
+
+	return nil
+}
+
+// canonicalizeCwd resolves cwd to an absolute, symlink-free path, mirroring
+// the cwd handling of the ACP protocol layer (handleSessionNew). An empty
+// cwd stays empty (no sandbox, same as NewSession).
+func canonicalizeCwd(cwd string) (string, error) {
+	if cwd == "" {
+		return "", nil
+	}
+
+	abs, err := filepath.Abs(cwd)
+	if err != nil {
+		return "", fmt.Errorf("acp/session: resolve cwd %q: %w", cwd, err)
+	}
+
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", fmt.Errorf("acp/session: resolve cwd symlinks %q: %w", abs, err)
+	}
+
+	return resolved, nil
+}

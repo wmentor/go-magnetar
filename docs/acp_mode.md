@@ -130,7 +130,7 @@ The `initialize` response advertises the following capabilities:
 - `protocolVersion: 1` — only ACP protocol version 1 is supported (the server responds with its own version if the client requests another one).
 - `promptCapabilities.embeddedContext: true` — embedded text resources in prompts are supported.
 - `promptCapabilities.image: false`, `promptCapabilities.audio: false` — **image and audio prompt content are not supported**.
-- `loadSession: false` — **`session/load` is not implemented**; sessions cannot be resumed after the process exits.
+- `loadSession: false` — **the `session/load` RPC method is not exposed yet**, so clients cannot resume sessions after the process exits. The persistence backend is already implemented in the session manager (opt-in auto-save to `<config_dir>/acp-sessions/` plus `Manager.LoadSession`, see [acp_session.md](./acp_session.md#session-persistence)); the CLI still constructs the manager via `session.NewManager`, so persistence is not enabled in `--acp` mode until the protocol wiring lands.
 - `authenticate` is a no-op that always succeeds (no authentication required).
 
 Supported incoming methods: `initialize`, `authenticate`, `session/new`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`. The server also issues the outgoing agent-to-client request `session/request_permission` and correlates the client's response by JSON-RPC id. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.

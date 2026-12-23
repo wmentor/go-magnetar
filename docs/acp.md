@@ -177,6 +177,6 @@ Example wire exchange (one JSON object per line):
 - A message with `id: null` is treated as a request (JSON-RPC notifications must omit `id` entirely).
 - After context cancellation, the reader goroutine may linger on a blocked `Read` until the next read completes or the stream owner closes it.
 - `backend.Cancel` runs on the dispatch loop; a slow `Cancel` implementation delays subsequent messages.
-- Only protocol version 1 is supported; `loadSession`, image and audio prompt content are not supported.
+- Only protocol version 1 is supported; `loadSession`, image and audio prompt content are not supported. The session-manager persistence backend (`Manager.LoadSession`, opt-in auto-save) exists but is not wired to a `session/load` RPC method yet — see [acp_session.md](./acp_session.md#session-persistence).
 - Session state (guard map used by `session/prompt` and `fs/*` validation) is kept **per `Serve` instance**, not in the backend. Over the HTTP transport each POST runs its own `Serve`, so requests referencing a session created in a previous POST are rejected with `ErrUnknownSession` — each POST body must be self-contained. See [ACP server mode](./acp_mode.md#http-session-caveat-important).
 - Filesystem containment is lexical (directory rules): symlinks inside the session cwd pointing outside it are followed by the OS, consistent with the project-wide FileGuard security model.

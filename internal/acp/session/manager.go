@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 
 	"github.com/google/uuid"
@@ -36,6 +37,10 @@ type session struct {
 	// startup working directory.
 	guard plugin.FileGuard
 
+	// cwd is the canonical session working directory recorded in persisted
+	// session files. Empty when the session was created without a cwd.
+	cwd string
+
 	mu sync.Mutex // serializes prompts within the session
 
 	cancelMu sync.Mutex         // guards cancel independently of the prompt lock
@@ -49,18 +54,36 @@ type Manager struct {
 	state     *plugin.State
 	agentName string
 
+	// store persists session histories after prompts. Nil disables
+	// persistence entirely (the default for NewManager).
+	store *store
+
 	mu       sync.Mutex
 	sessions map[string]*session
 }
 
 // NewManager creates a session manager that spawns agents named agentName
-// using the shared plugin state.
+// using the shared plugin state. Session persistence is disabled; use
+// NewManagerWithStore to enable it.
 func NewManager(state *plugin.State, agentName string) *Manager {
 	return &Manager{
 		state:     state,
 		agentName: agentName,
 		sessions:  make(map[string]*session),
 	}
+}
+
+// NewManagerWithStore creates a session manager with disk persistence
+// enabled. Session histories are saved atomically under
+// <config_dir>/acp-sessions/<sessionID>.json after every prompt that ends
+// with StopEndTurn or StopCancelled, and LoadSession restores them. An empty
+// dir disables persistence, making the manager behave like NewManager.
+func NewManagerWithStore(state *plugin.State, agentName, dir string) *Manager {
+	m := NewManager(state, agentName)
+	if dir != "" {
+		m.store = newStore(filepath.Join(dir, sessionsDirName))
+	}
+	return m
 }
 
 // NewSession creates a new agent session rooted at cwd and returns its unique
@@ -76,6 +99,33 @@ func (m *Manager) NewSession(_ context.Context, cwd string) (string, error) {
 		return "", ErrNilState
 	}
 
+	return m.createSession(uuid.NewString(), cwd)
+}
+
+// createSession builds a session under the given fixed ID and registers it
+// atomically. On any failure the freshly created guard is closed to avoid
+// leaks. NewSession generates a fresh UUID, so collisions cannot occur there;
+// LoadSession passes a client-requested ID and may get ErrSessionExists.
+func (m *Manager) createSession(id, cwd string) (string, error) {
+	s, err := m.buildSession(cwd)
+	if err != nil {
+		return "", err
+	}
+
+	if err := m.registerSession(id, s); err != nil {
+		s.closeGuard()
+		return "", err
+	}
+
+	return id, nil
+}
+
+// buildSession constructs an unregistered session: it clones the shared
+// state, installs a per-session FileGuard rooted at cwd and creates the chat
+// agent. The caller owns the returned session and must either register it
+// via registerSession or close its guard. On agent creation failure the
+// guard is closed to avoid leaks.
+func (m *Manager) buildSession(cwd string) (*session, error) {
 	// Shallow-copy the shared state so per-session fields (Root) do not leak
 	// into other sessions or the startup state.
 	state := m.state.Clone()
@@ -83,7 +133,7 @@ func (m *Manager) NewSession(_ context.Context, cwd string) (string, error) {
 	if cwd != "" {
 		guard, err := security.NewFileGuard(cwd, sessionGuardConfig{})
 		if err != nil {
-			return "", fmt.Errorf("acp/session: create file guard for cwd %q: %w", cwd, err)
+			return nil, fmt.Errorf("acp/session: create file guard for cwd %q: %w", cwd, err)
 		}
 		guard.SetState(state)
 		state.Root = guard
@@ -94,16 +144,36 @@ func (m *Manager) NewSession(_ context.Context, cwd string) (string, error) {
 		if state.Root != nil {
 			_ = state.Root.Close()
 		}
-		return "", fmt.Errorf("acp/session: create agent %q: %w", m.agentName, err)
+		return nil, fmt.Errorf("acp/session: create agent %q: %w", m.agentName, err)
 	}
 
-	id := uuid.NewString()
+	return &session{agent: a, guard: state.Root, cwd: cwd}, nil
+}
 
+// registerSession inserts the session under id atomically: the existence
+// check and the insertion happen in the same m.mu critical section, so two
+// concurrent registrations of the same ID cannot both succeed. On collision
+// the session is NOT registered and ErrSessionExists is returned; the caller
+// must close the session guard.
+func (m *Manager) registerSession(id string, s *session) error {
 	m.mu.Lock()
-	m.sessions[id] = &session{agent: a, guard: state.Root}
-	m.mu.Unlock()
+	defer m.mu.Unlock()
 
-	return id, nil
+	if _, exists := m.sessions[id]; exists {
+		return fmt.Errorf("acp/session: register session %q: %w", id, ErrSessionExists)
+	}
+
+	m.sessions[id] = s
+
+	return nil
+}
+
+// closeGuard closes the session FileGuard, if any. It is used to release
+// resources of sessions that failed to register.
+func (s *session) closeGuard() {
+	if s.guard != nil {
+		_ = s.guard.Close()
+	}
 }
 
 // Prompt runs a user prompt in the given session, streaming agent output to
@@ -155,12 +225,29 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp
 	})
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			// Persist partial progress so a cancelled turn survives restarts.
+			m.saveSession(sessionID, s)
 			return StopCancelled, nil
 		}
 		return StopRefusal, fmt.Errorf("acp/session: prompt in session %q: %w", sessionID, err)
 	}
 
+	m.saveSession(sessionID, s)
+
 	return StopEndTurn, nil
+}
+
+// saveSession persists the session history best-effort. It must be called
+// while holding s.mu so Messages() is read without racing the agent loop.
+// Save failures are logged and never fail the prompt.
+func (m *Manager) saveSession(sessionID string, s *session) {
+	if m.store == nil {
+		return
+	}
+
+	if err := m.store.save(sessionID, s.cwd, s.agent.Messages()); err != nil && m.state.Printer != nil {
+		m.state.Printer.Warn("acp/session: persist session failed", "session", sessionID, "err", err)
+	}
 }
 
 // Cancel cancels the in-flight prompt of the given session, if any.
