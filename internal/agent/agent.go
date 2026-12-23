@@ -15,7 +15,6 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/agent/summarizer"
 	"github.com/wmentor/go-magnetar/internal/config"
-	"github.com/wmentor/go-magnetar/internal/gmutex"
 	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -484,6 +483,13 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 
 	var agentCounter atomic.Int64
 
+	// toolMu serializes sequential tool calls within this ask loop only.
+	// It must be loop-local: a tool may launch nested agents (agent_* or
+	// flow_* tools) whose own loops take their own locks. A shared global
+	// lock would deadlock when a nested agent calls a sequential tool while
+	// the outer loop still holds the lock for the launching tool.
+	var toolMu sync.RWMutex
+
 	for range MaxAskLoopIteration {
 		select {
 		case <-ctx.Done():
@@ -557,11 +563,11 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 				if tool, err := b.toolStore.GetTool(name); err == nil {
 					if !tool.IsAgent {
 						if tool.Sequential {
-							gmutex.Lock()
-							defer gmutex.Unlock()
+							toolMu.Lock()
+							defer toolMu.Unlock()
 						} else {
-							gmutex.RLock()
-							defer gmutex.RUnlock()
+							toolMu.RLock()
+							defer toolMu.RUnlock()
 						}
 					} else {
 						if err := WaitCanRun(ctx, &agentCounter, false); err != nil {
@@ -718,6 +724,13 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 	alreadyDoneToolCalls := map[ToolRecord]struct{}{}
 	allToolCallStat := map[ToolRecord]int{}
 	var agentCounter atomic.Int64
+
+	// toolMu serializes sequential tool calls within this ask loop only.
+	// It must be loop-local: a tool may launch nested agents (agent_* or
+	// flow_* tools) whose own loops take their own locks. A shared global
+	// lock would deadlock when a nested agent calls a sequential tool while
+	// the outer loop still holds the lock for the launching tool.
+	var toolMu sync.RWMutex
 
 	// Optional per-tool lifecycle events (start/finish) for handlers that
 	// need precise tool attribution (e.g. the ACP backend). Captured here
@@ -930,11 +943,11 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 				if tool, err := b.toolStore.GetTool(name); err == nil {
 					if !tool.IsAgent {
 						if tool.Sequential {
-							gmutex.Lock()
-							defer gmutex.Unlock()
+							toolMu.Lock()
+							defer toolMu.Unlock()
 						} else {
-							gmutex.RLock()
-							defer gmutex.RUnlock()
+							toolMu.RLock()
+							defer toolMu.RUnlock()
 						}
 					} else {
 						if err := WaitCanRun(ctx, &agentCounter, false); err != nil {
