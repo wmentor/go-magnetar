@@ -83,7 +83,17 @@ const finalAnswerJSON = `{"choices":[{"finish_reason":"stop","message":{"role":"
 func newTestManager(t *testing.T) (*Manager, *fakeClient) {
 	t.Helper()
 
-	cfgPath := filepath.Join(t.TempDir(), "config.yml")
+	m, client, _ := newTestManagerWithConfigDir(t)
+	return m, client
+}
+
+// newTestManagerWithConfigDir is newTestManager that also returns the config
+// directory, so persistence tests can locate <configDir>/acp-sessions/.
+func newTestManagerWithConfigDir(t *testing.T) (*Manager, *fakeClient, string) {
+	t.Helper()
+
+	configDir := t.TempDir()
+	cfgPath := filepath.Join(configDir, "config.yml")
 	if err := os.WriteFile(cfgPath, []byte("version: \"1.0\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +117,7 @@ func newTestManager(t *testing.T) (*Manager, *fakeClient) {
 		MaskService:      passthroughMask{},
 	}
 
-	return NewManager(state, "test-agent"), client
+	return NewManager(state, "test-agent"), client, configDir
 }
 
 func TestManagerNewSession(t *testing.T) {
