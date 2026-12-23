@@ -56,7 +56,8 @@ func (t *Tool) Exec(ctx context.Context, params *FileListParams) (any, error) {
 		}, nil
 	}
 
-	if t.state.Root == nil {
+	root := t.state.RootFor(ctx)
+	if root == nil {
 		t.printer.Error("file_list: root filesystem is not set")
 		return &tools.Response{
 			Status: tools.StatusOK,
@@ -73,12 +74,12 @@ func (t *Tool) Exec(ctx context.Context, params *FileListParams) (any, error) {
 
 	var results []string
 
-	err := filepath.WalkDir(t.state.Root.Name(), func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root.Name(), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 
-		relPath, err := filepath.Rel(t.state.Root.Name(), p)
+		relPath, err := filepath.Rel(root.Name(), p)
 		if err != nil {
 			return err
 		}
@@ -113,7 +114,7 @@ func (t *Tool) Exec(ctx context.Context, params *FileListParams) (any, error) {
 		return nil
 	})
 	if err != nil {
-		t.printer.Error("file_list: failed to walk directory", "path", t.state.Root.Name(), "err", err)
+		t.printer.Error("file_list: failed to walk directory", "path", root.Name(), "err", err)
 		return nil, fmt.Errorf("file_list: failed to walk directory: %w", err)
 	}
 

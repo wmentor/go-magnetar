@@ -70,8 +70,10 @@ func (t *Tool) Exec(ctx context.Context, params *SystemGrepParams) (any, error) 
 
 	// Build the full path inside the sandboxed root
 	fullPath := params.Filename
-	if t.state != nil && t.state.Root != nil {
-		fullPath = filepath.Join(t.state.Root.Name(), params.Filename)
+	if t.state != nil {
+		if root := t.state.RootFor(ctx); root != nil {
+			fullPath = filepath.Join(root.Name(), params.Filename)
+		}
 	}
 
 	var cmd []string

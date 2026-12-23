@@ -11,6 +11,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/acp"
 	chat "github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/security"
 )
 
 // Stop reasons returned by Prompt. The strings are part of the public contract
@@ -28,6 +29,12 @@ const (
 // currently running prompt. mu serializes prompts within a single session.
 type session struct {
 	agent *chat.Agent
+
+	// guard is the per-session FileGuard rooted at the session cwd. It is
+	// installed into the prompt context via plugin.WithFileGuard so agent
+	// file tools resolve paths against the session cwd instead of the
+	// startup working directory.
+	guard plugin.FileGuard
 
 	mu sync.Mutex // serializes prompts within the session
 
@@ -56,25 +63,44 @@ func NewManager(state *plugin.State, agentName string) *Manager {
 	}
 }
 
-// NewSession creates a new agent session and returns its unique session ID.
+// NewSession creates a new agent session rooted at cwd and returns its unique
+// session ID.
 //
-// Limitation: cwd is accepted for contract compatibility but currently ignored.
-// Agent file tools are sandboxed by the security.FileGuard rooted at the
-// startup working directory (state.Root), so per-session chdir is not applied.
-func (m *Manager) NewSession(_ context.Context, _ string) (string, error) {
+// A per-session security.FileGuard rooted at cwd is created and bound to the
+// session state (for read-only enforcement). Project context (AGENTS.md /
+// CLAUDE.md) is loaded from cwd, and every prompt runs with the guard
+// installed via plugin.WithFileGuard, so agent file tools are sandboxed to
+// the session cwd rather than the startup working directory.
+func (m *Manager) NewSession(_ context.Context, cwd string) (string, error) {
 	if m.state == nil {
 		return "", ErrNilState
 	}
 
-	a, err := chat.New(m.agentName, m.state, nil)
+	// Shallow-copy the shared state so per-session fields (Root) do not leak
+	// into other sessions or the startup state.
+	state := m.state.Clone()
+
+	if cwd != "" {
+		guard, err := security.NewFileGuard(cwd, sessionGuardConfig{})
+		if err != nil {
+			return "", fmt.Errorf("acp/session: create file guard for cwd %q: %w", cwd, err)
+		}
+		guard.SetState(state)
+		state.Root = guard
+	}
+
+	a, err := chat.New(m.agentName, state, nil)
 	if err != nil {
+		if state.Root != nil {
+			_ = state.Root.Close()
+		}
 		return "", fmt.Errorf("acp/session: create agent %q: %w", m.agentName, err)
 	}
 
 	id := uuid.NewString()
 
 	m.mu.Lock()
-	m.sessions[id] = &session{agent: a}
+	m.sessions[id] = &session{agent: a, guard: state.Root}
 	m.mu.Unlock()
 
 	return id, nil
@@ -106,6 +132,11 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp
 	// Carry the ACP session ID so tools (via plugin.AskService) can bind
 	// permission requests to this session.
 	runCtx = acp.WithSessionID(runCtx, sessionID)
+
+	// Sandbox agent file tools to the session cwd for the whole prompt.
+	if s.guard != nil {
+		runCtx = plugin.WithFileGuard(runCtx, s.guard)
+	}
 
 	s.cancelMu.Lock()
 	s.cancel = cancel

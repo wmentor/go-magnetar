@@ -40,13 +40,15 @@ func (t *Tool) Description() string {
 
 // Exec executes the local_changes tool and returns the result.
 func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
-	t.printer.ToolCall(printer.IconSearch, "local_changes", "directory", t.state.Root.Name())
+	workDir := t.state.RootFor(ctx).Name()
+
+	t.printer.ToolCall(printer.IconSearch, "local_changes", "directory", workDir)
 
 	var result strings.Builder
 
 	// Run git status
 	statusCmd := exec.CommandContext(ctx, "git", "status")
-	statusCmd.Dir = t.state.Root.Name()
+	statusCmd.Dir = workDir
 	statusOutput, err := statusCmd.CombinedOutput()
 	if err != nil {
 		t.printer.Error("local_changes: git status failed", "err", err)
@@ -56,7 +58,7 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 
 	// Run git diff
 	diffCmd := exec.CommandContext(ctx, "git", "diff")
-	diffCmd.Dir = t.state.Root.Name()
+	diffCmd.Dir = workDir
 	diffOutput, err := diffCmd.CombinedOutput()
 	if err != nil {
 		t.printer.Error("local_changes: git diff failed", "err", err)
@@ -66,7 +68,7 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 
 	// Run git diff --staged
 	stagedCmd := exec.CommandContext(ctx, "git", "diff", "--staged")
-	stagedCmd.Dir = t.state.Root.Name()
+	stagedCmd.Dir = workDir
 	stagedOutput, err := stagedCmd.CombinedOutput()
 	if err != nil {
 		t.printer.Error("local_changes: git diff --staged failed", "err", err)

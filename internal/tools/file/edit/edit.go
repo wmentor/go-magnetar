@@ -79,13 +79,13 @@ func (t *Tool) FileEdit(ctx context.Context, params *FileEditParams) (any, error
 	}
 
 	// Check security
-	if !security.IsSafePath(t.state, params.Filename) {
+	if !security.IsSafePath(ctx, t.state, params.Filename) {
 		t.printer.Error("edit: blocked unsafe path", "file", params.Filename)
 		return nil, errors.New("file path is not allowed")
 	}
 
 	// Read the file
-	content, err := t.readFileContent(params.Filename)
+	content, err := t.readFileContent(ctx, params.Filename)
 	if err != nil {
 		t.printer.Error("edit: failed to read file", "file", params.Filename, "err", err)
 		return nil, err
@@ -113,7 +113,7 @@ func (t *Tool) FileEdit(ctx context.Context, params *FileEditParams) (any, error
 	newContent := strings.Replace(content, params.OldText, params.NewText, 1)
 
 	// Write the file back
-	err = t.writeFileContent(params.Filename, newContent)
+	err = t.writeFileContent(ctx, params.Filename, newContent)
 	if err != nil {
 		t.printer.Error("edit: failed to write file", "file", params.Filename, "err", err)
 		return nil, fmt.Errorf("edit: failed to write file: %w", err)
@@ -130,7 +130,7 @@ func (t *Tool) FileEdit(ctx context.Context, params *FileEditParams) (any, error
 // Returns an error for formats handled by a codec (.docx, .pdf, .odt, .xlsx, .pptx, .csv, .tsv, .html, .htm)
 // because those are binary or structured formats that cannot be round-tripped through text replacement.
 // Use file_write or a dedicated tool for such formats.
-func (t *Tool) readFileContent(filename string) (string, error) {
+func (t *Tool) readFileContent(ctx context.Context, filename string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(filename))
 	if _, err := codec.GetCodec(ext); err == nil {
 		return "", fmt.Errorf(
@@ -141,15 +141,16 @@ func (t *Tool) readFileContent(filename string) (string, error) {
 	var data []byte
 	var err error
 
-	readPath, err := security.NormalizePath(t.state, filename)
+	readPath, err := security.NormalizePath(ctx, t.state, filename)
 	if err != nil {
 		return "", fmt.Errorf("edit: failed to normalize path: %w", err)
 	}
 
-	if t.state.Root == nil {
+	root := t.state.RootFor(ctx)
+	if root == nil {
 		data, err = os.ReadFile(readPath)
 	} else {
-		data, err = t.state.Root.ReadFile(readPath)
+		data, err = root.ReadFile(readPath)
 	}
 	if err != nil {
 		return "", err
@@ -158,16 +159,17 @@ func (t *Tool) readFileContent(filename string) (string, error) {
 }
 
 // writeFileContent writes content to file.
-func (t *Tool) writeFileContent(filename string, content string) error {
-	// Normalize absolute paths to relative paths for Root.WriteFile
-	writePath, err := security.NormalizePath(t.state, filename)
+func (t *Tool) writeFileContent(ctx context.Context, filename string, content string) error {
+	// Normalize absolute paths to relative paths for the sandboxed root
+	writePath, err := security.NormalizePath(ctx, t.state, filename)
 	if err != nil {
 		return fmt.Errorf("edit: failed to normalize path: %w", err)
 	}
 
 	// Create directories if they don't exist
 	dir := filepath.Dir(writePath)
-	if t.state.Root == nil {
+	root := t.state.RootFor(ctx)
+	if root == nil {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
@@ -175,11 +177,11 @@ func (t *Tool) writeFileContent(filename string, content string) error {
 		return os.WriteFile(writePath, []byte(content), 0o644)
 	}
 
-	if err := t.state.Root.MkdirAll(dir, 0o755); err != nil {
+	if err := root.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 
-	return t.state.Root.WriteFile(writePath, []byte(content), 0o644)
+	return root.WriteFile(writePath, []byte(content), 0o644)
 }
 
 func (t *Tool) outputDiff(oldText string, newText string) {

@@ -119,17 +119,18 @@ func (t *Tool) Exec(ctx context.Context, params *Params) (any, error) {
 
 	// Attach files if any.
 	if len(params.Attachments) > 0 {
-		if t.state.Root == nil {
+		root := t.state.RootFor(ctx)
+		if root == nil {
 			return nil, errors.New("smtp: root filesystem is not set")
 		}
 		for _, path := range params.Attachments {
-			readPath, err := security.NormalizePath(t.state, path)
+			readPath, err := security.NormalizePath(ctx, t.state, path)
 			if err != nil {
 				t.state.Printer.Error("smtp: failed to normalize attachment path", "file", path, "err", err)
 				return nil, fmt.Errorf("smtp: failed to normalize attachment path %q: %w", path, err)
 			}
 
-			data, err := t.state.Root.ReadFile(readPath)
+			data, err := root.ReadFile(readPath)
 			if err != nil {
 				t.state.Printer.Error("smtp: failed to read attachment", "file", path, "err", err)
 				return nil, fmt.Errorf("smtp: failed to read attachment %q: %w", path, err)

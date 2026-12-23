@@ -223,21 +223,22 @@ func (t *Tool) Exec(ctx context.Context, params *FileReadParams) (any, error) {
 	var f *os.File
 	var err error
 
-	if !security.IsSafePath(t.state, params.Filename) {
+	if !security.IsSafePath(ctx, t.state, params.Filename) {
 		t.printer.Error("file_read: unsafe file path", "file", params.Filename)
 		return nil, errors.New("file_read: unsafe filename path")
 	}
 
-	openPath, err := security.NormalizePath(t.state, params.Filename)
+	openPath, err := security.NormalizePath(ctx, t.state, params.Filename)
 	if err != nil {
 		t.printer.Error("file_read: failed to normalize path", "file", params.Filename, "err", err)
 		return nil, fmt.Errorf("file_read: failed to normalize path: %w", err)
 	}
 
-	if t.state.Root == nil {
+	root := t.state.RootFor(ctx)
+	if root == nil {
 		f, err = os.Open(openPath)
 	} else {
-		f, err = t.state.Root.Open(openPath)
+		f, err = root.Open(openPath)
 	}
 	if err != nil {
 		t.printer.Error("file_read: failed to open file", "file", params.Filename, "err", err)
