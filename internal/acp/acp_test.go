@@ -22,7 +22,7 @@ import (
 type fakeBackend struct {
 	mu        sync.Mutex
 	sessions  map[string]string
-	promptFn  func(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error)
+	promptFn  func(ctx context.Context, sessionID, text string, notify NotifyFunc) (string, error)
 	cancelFn  func(sessionID string)
 	newErr    error
 	promptErr error
@@ -50,7 +50,7 @@ func (b *fakeBackend) NewSession(_ context.Context, cwd string) (string, error) 
 	return id, nil
 }
 
-func (b *fakeBackend) Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error) {
+func (b *fakeBackend) Prompt(ctx context.Context, sessionID, text string, notify NotifyFunc) (string, error) {
 	b.mu.Lock()
 	b.prompts = append(b.prompts, text)
 	b.mu.Unlock()
@@ -63,7 +63,7 @@ func (b *fakeBackend) Prompt(ctx context.Context, sessionID, text string, notify
 		return b.promptFn(ctx, sessionID, text, notify)
 	}
 
-	notify("agent_message_chunk", "echo: "+text)
+	notify(NotifyEvent{Kind: "agent_message_chunk", Text: "echo: " + text})
 
 	return "end_turn", nil
 }
@@ -340,11 +340,11 @@ func TestServePromptStream(t *testing.T) {
 			t.Parallel()
 
 			backend := newFakeBackend()
-			backend.promptFn = func(_ context.Context, _, text string, notify func(kind, text string)) (string, error) {
-				notify("agent_thought_chunk", "thinking")
-				notify("tool_call", "web_search")
-				notify("tool_call_update", "completed")
-				notify("agent_message_chunk", "answer for "+text)
+			backend.promptFn = func(_ context.Context, _, text string, notify NotifyFunc) (string, error) {
+				notify(NotifyEvent{Kind: "agent_thought_chunk", Text: "thinking"})
+				notify(NotifyEvent{Kind: "tool_call", ToolCallID: "call-1", Title: "web_search", ToolKind: "search", Status: "pending"})
+				notify(NotifyEvent{Kind: "tool_call_update", ToolCallID: "call-1", Status: "completed"})
+				notify(NotifyEvent{Kind: "agent_message_chunk", Text: "answer for " + text})
 
 				return "end_turn", nil
 			}
@@ -429,7 +429,7 @@ func TestServeCancel(t *testing.T) {
 			done := make(chan struct{})
 			var once sync.Once
 
-			backend.promptFn = func(_ context.Context, _ string, _ string, _ func(kind, text string)) (string, error) {
+			backend.promptFn = func(_ context.Context, _ string, _ string, _ NotifyFunc) (string, error) {
 				<-done
 
 				return "cancelled", nil
@@ -708,7 +708,7 @@ func TestServePermissionOutgoing(t *testing.T) {
 
 			asked := make(chan struct{})
 
-			backend.promptFn = func(ctx context.Context, sessionID, _ string, _ func(kind, text string)) (string, error) {
+			backend.promptFn = func(ctx context.Context, sessionID, _ string, _ NotifyFunc) (string, error) {
 				fn := backend.permissionFn()
 				require.NotNil(t, fn, "Serve must bind the permission function")
 
@@ -801,7 +801,7 @@ func TestServePermissionCancel(t *testing.T) {
 			decided := make(chan struct{})
 			started := make(chan struct{})
 
-			backend.promptFn = func(ctx context.Context, sessionID, _ string, _ func(kind, text string)) (string, error) {
+			backend.promptFn = func(ctx context.Context, sessionID, _ string, _ NotifyFunc) (string, error) {
 				close(started)
 				gotAllow = backend.permissionFn()(ctx, sessionID, "dangerous command")
 				close(decided)
@@ -998,9 +998,9 @@ func TestServeConcurrentSessions(t *testing.T) {
 			t.Parallel()
 
 			backend := newFakeBackend()
-			backend.promptFn = func(_ context.Context, sessionID, _ string, notify func(kind, text string)) (string, error) {
+			backend.promptFn = func(_ context.Context, sessionID, _ string, notify NotifyFunc) (string, error) {
 				for i := range tt.chunks {
-					notify("agent_message_chunk", fmt.Sprintf("%s-%d", sessionID, i))
+					notify(NotifyEvent{Kind: "agent_message_chunk", Text: fmt.Sprintf("%s-%d", sessionID, i)})
 				}
 
 				return "end_turn", nil
@@ -1246,7 +1246,7 @@ func TestServeLateWriteErrorOnEOF(t *testing.T) {
 			release := make(chan struct{})
 			var once sync.Once
 
-			backend.promptFn = func(_ context.Context, _ string, _ string, _ func(kind, text string)) (string, error) {
+			backend.promptFn = func(_ context.Context, _ string, _ string, _ NotifyFunc) (string, error) {
 				once.Do(func() { close(promptStarted) })
 				<-release
 
@@ -1290,9 +1290,9 @@ func TestServeOrphanToolUpdate(t *testing.T) {
 			t.Parallel()
 
 			backend := newFakeBackend()
-			backend.promptFn = func(_ context.Context, _ string, _ string, notify func(kind, text string)) (string, error) {
-				notify("tool_call_update", "in_progress")
-				notify("tool_call_update", "completed")
+			backend.promptFn = func(_ context.Context, _ string, _ string, notify NotifyFunc) (string, error) {
+				notify(NotifyEvent{Kind: "tool_call_update", Status: "in_progress"})
+				notify(NotifyEvent{Kind: "tool_call_update", Status: "completed"})
 
 				return "end_turn", nil
 			}
@@ -1317,8 +1317,92 @@ func TestServeOrphanToolUpdate(t *testing.T) {
 				ids = append(ids, probe.ToolCallID)
 			}
 
-			// Both orphan updates reference the same synthesized tool call.
-			assert.Equal(t, ids[0], ids[1])
+			// Orphan updates without ids get distinct synthesized tool calls.
+			assert.NotEqual(t, ids[0], ids[1])
+		})
+	}
+}
+
+// TestServeConcurrentToolAttribution verifies that interleaved updates for
+// multiple tool calls within one prompt are attributed to the correct
+// toolCallId and carry the rich ACP tool call fields.
+func TestServeConcurrentToolAttribution(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+	}{
+		{name: "interleaved tool calls keep their ids and fields"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			backend := newFakeBackend()
+			backend.promptFn = func(_ context.Context, _ string, _ string, notify NotifyFunc) (string, error) {
+				notify(NotifyEvent{
+					Kind: "tool_call", ToolCallID: "c1", Title: "file_read", ToolKind: "read",
+					Status: "pending", RawInput: json.RawMessage(`{"filename":"a.md"}`),
+					Locations: []string{"a.md"},
+				})
+				notify(NotifyEvent{
+					Kind: "tool_call", ToolCallID: "c2", Title: "exec", ToolKind: "execute",
+					Status: "pending", RawInput: json.RawMessage(`{"command":"ls"}`),
+				})
+				notify(NotifyEvent{Kind: "tool_call_update", ToolCallID: "c1", Status: "in_progress"})
+				notify(NotifyEvent{Kind: "tool_call_update", ToolCallID: "c2", Status: "in_progress"})
+				notify(NotifyEvent{Kind: "tool_call_update", ToolCallID: "c2", Status: "failed", Content: "boom"})
+				notify(NotifyEvent{Kind: "tool_call_update", ToolCallID: "c1", Status: "completed", Content: "file body"})
+
+				return "end_turn", nil
+			}
+
+			input := `{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/tmp"}}` + "\n" +
+				`{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"sess-1","prompt":[{"type":"text","text":"go"}]}}` + "\n"
+
+			msgs := runServe(t, input, backend)
+			ups := updates(t, msgs, "sess-1")
+			require.Len(t, ups, 6)
+
+			var probes []toolCallUpdate
+
+			for _, up := range ups {
+				raw, ok := up.Update.(json.RawMessage)
+				require.True(t, ok)
+
+				var probe toolCallUpdate
+
+				require.NoError(t, json.Unmarshal(raw, &probe))
+				probes = append(probes, probe)
+			}
+
+			// Announcements carry kind, rawInput and locations.
+			assert.Equal(t, "c1", probes[0].ToolCallID)
+			assert.Equal(t, "read", probes[0].Kind)
+			assert.JSONEq(t, `{"filename":"a.md"}`, string(probes[0].RawInput))
+			require.Len(t, probes[0].Locations, 1)
+			assert.Equal(t, "a.md", probes[0].Locations[0].Path)
+			assert.Equal(t, "c2", probes[1].ToolCallID)
+			assert.Equal(t, "execute", probes[1].Kind)
+
+			// Interleaved updates keep per-call attribution.
+			assert.Equal(t, "c1", probes[2].ToolCallID)
+			assert.Equal(t, "in_progress", probes[2].Status)
+			assert.Equal(t, "c2", probes[3].ToolCallID)
+			assert.Equal(t, "in_progress", probes[3].Status)
+			assert.Equal(t, "c2", probes[4].ToolCallID)
+			assert.Equal(t, "failed", probes[4].Status)
+			require.Len(t, probes[4].Content, 1)
+			assert.Equal(t, "boom", probes[4].Content[0].Content.Text)
+			assert.Equal(t, "c1", probes[5].ToolCallID)
+			assert.Equal(t, "completed", probes[5].Status)
+			require.Len(t, probes[5].Content, 1)
+			assert.Equal(t, "file body", probes[5].Content[0].Content.Text)
+
+			// Updates reuse the title of the originating tool_call event.
+			assert.Equal(t, "file_read", probes[5].Title)
+			assert.Equal(t, "exec", probes[4].Title)
 		})
 	}
 }

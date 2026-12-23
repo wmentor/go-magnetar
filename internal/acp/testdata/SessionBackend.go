@@ -8,6 +8,7 @@ import (
 	"context"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/wmentor/go-magnetar/internal/acp"
 )
 
 // NewSessionBackend creates a new instance of SessionBackend. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -153,7 +154,7 @@ func (_c *SessionBackend_NewSession_Call) RunAndReturn(run func(ctx context.Cont
 }
 
 // Prompt provides a mock function for the type SessionBackend
-func (_mock *SessionBackend) Prompt(ctx context.Context, sessionID string, text string, notify func(kind string, text string)) (string, error) {
+func (_mock *SessionBackend) Prompt(ctx context.Context, sessionID string, text string, notify acp.NotifyFunc) (string, error) {
 	ret := _mock.Called(ctx, sessionID, text, notify)
 
 	if len(ret) == 0 {
@@ -162,15 +163,15 @@ func (_mock *SessionBackend) Prompt(ctx context.Context, sessionID string, text 
 
 	var r0 string
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, func(kind string, text string)) (string, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, acp.NotifyFunc) (string, error)); ok {
 		return returnFunc(ctx, sessionID, text, notify)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, func(kind string, text string)) string); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, acp.NotifyFunc) string); ok {
 		r0 = returnFunc(ctx, sessionID, text, notify)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, func(kind string, text string)) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, acp.NotifyFunc) error); ok {
 		r1 = returnFunc(ctx, sessionID, text, notify)
 	} else {
 		r1 = ret.Error(1)
@@ -187,12 +188,12 @@ type SessionBackend_Prompt_Call struct {
 //   - ctx context.Context
 //   - sessionID string
 //   - text string
-//   - notify func(kind string, text string)
+//   - notify acp.NotifyFunc
 func (_e *SessionBackend_Expecter) Prompt(ctx any, sessionID any, text any, notify any) *SessionBackend_Prompt_Call {
 	return &SessionBackend_Prompt_Call{Call: _e.mock.On("Prompt", ctx, sessionID, text, notify)}
 }
 
-func (_c *SessionBackend_Prompt_Call) Run(run func(ctx context.Context, sessionID string, text string, notify func(kind string, text string))) *SessionBackend_Prompt_Call {
+func (_c *SessionBackend_Prompt_Call) Run(run func(ctx context.Context, sessionID string, text string, notify acp.NotifyFunc)) *SessionBackend_Prompt_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -206,9 +207,9 @@ func (_c *SessionBackend_Prompt_Call) Run(run func(ctx context.Context, sessionI
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 func(kind string, text string)
+		var arg3 acp.NotifyFunc
 		if args[3] != nil {
-			arg3 = args[3].(func(kind string, text string))
+			arg3 = args[3].(acp.NotifyFunc)
 		}
 		run(
 			arg0,
@@ -225,7 +226,7 @@ func (_c *SessionBackend_Prompt_Call) Return(s string, err error) *SessionBacken
 	return _c
 }
 
-func (_c *SessionBackend_Prompt_Call) RunAndReturn(run func(ctx context.Context, sessionID string, text string, notify func(kind string, text string)) (string, error)) *SessionBackend_Prompt_Call {
+func (_c *SessionBackend_Prompt_Call) RunAndReturn(run func(ctx context.Context, sessionID string, text string, notify acp.NotifyFunc) (string, error)) *SessionBackend_Prompt_Call {
 	_c.Call.Return(run)
 	return _c
 }

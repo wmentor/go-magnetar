@@ -88,7 +88,7 @@ func (m *Manager) NewSession(_ context.Context, _ string) (string, error) {
 // Prompts within one session are serialized; different sessions run in
 // parallel. The notify callback is invoked synchronously from the streaming
 // handler; the protocol layer serializes writes.
-func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error) {
+func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp.NotifyFunc) (string, error) {
 	m.mu.Lock()
 	s, ok := m.sessions[sessionID]
 	m.mu.Unlock()

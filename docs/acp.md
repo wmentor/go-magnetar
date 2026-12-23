@@ -9,6 +9,7 @@ The `internal/acp` package implements a transport-agnostic [ACP (Agent Client Pr
 | File | Responsibility |
 |---|---|
 | `internal/acp/acp.go` | `SessionBackend` interface, `Serve` entry point, request dispatch and method handlers |
+| `internal/acp/event.go` | `NotifyEvent` / `NotifyFunc` — structured streaming update contract shared with backends |
 | `internal/acp/types.go` | JSON-RPC 2.0 and ACP request/response structs (unexported) |
 | `internal/acp/errors.go` | `Err`-prefixed sentinel errors |
 | `internal/acp/guardconfig.go` | Minimal `plugin.Config` used to construct per-session file guards |
@@ -26,9 +27,31 @@ type SessionBackend interface {
     NewSession(ctx context.Context, cwd string) (string, error)
     // Prompt runs a user prompt and returns the stop reason:
     // "end_turn", "cancelled" or "refusal".
-    Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error)
+    Prompt(ctx context.Context, sessionID, text string, notify NotifyFunc) (string, error)
     // Cancel cancels the in-flight prompt of the given session, if any.
     Cancel(sessionID string)
+}
+
+// NotifyFunc receives structured streaming updates during a prompt.
+// It may be invoked concurrently from parallel tool execution goroutines.
+type NotifyFunc func(ev NotifyEvent)
+
+// NotifyEvent is a single streaming update. Kind is one of
+// "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update".
+// Chunk kinds use Text; tool kinds use ToolCallID (the LLM tool call id),
+// Title (tool name), ToolKind (ACP kind: read/edit/execute/...), Status
+// (pending/in_progress/completed/failed), RawInput (raw JSON arguments),
+// Locations (file paths) and Content (tool output text on completion).
+type NotifyEvent struct {
+    Kind       string
+    Text       string
+    ToolCallID string
+    Title      string
+    ToolKind   string
+    Status     string
+    RawInput   json.RawMessage
+    Locations  []string
+    Content    string
 }
 
 // Serve reads newline-delimited JSON-RPC 2.0 requests from in and writes
@@ -71,17 +94,17 @@ Unknown methods return JSON-RPC error `-32601`; malformed JSON returns `-32700`;
 
 ## Streaming updates (`session/update`)
 
-Every backend `notify(kind, text)` callback is forwarded as a JSON-RPC **notification** with method `session/update` and params `{sessionId, update}`:
+Every backend `notify(NotifyEvent)` callback is forwarded as a JSON-RPC **notification** with method `session/update` and params `{sessionId, update}`:
 
-| Notify kind | `text` meaning | `update` shape |
+| Notify kind | Payload fields | `update` shape |
 |---|---|---|
-| `agent_message_chunk` | answer text delta | `{"sessionUpdate": kind, "content": {"type": "text", "text": ...}}` |
-| `agent_thought_chunk` | reasoning text delta | same chunk shape |
-| `tool_call` | tool name | `{"sessionUpdate": "tool_call", "toolCallId": "tool-N", "title": <name>, "status": "pending"}` |
-| `tool_call_update` | status string | `{"sessionUpdate": "tool_call_update", "toolCallId": "tool-N", "title": ..., "status": <status>}` |
-| other kinds | text | forwarded as a text chunk (forward-compatible) |
+| `agent_message_chunk` | `Text` (answer delta) | `{"sessionUpdate": kind, "content": {"type": "text", "text": ...}}` |
+| `agent_thought_chunk` | `Text` (reasoning delta) | same chunk shape |
+| `tool_call` | `ToolCallID`, `Title`, `ToolKind`, `RawInput`, `Locations` | `{"sessionUpdate": "tool_call", "toolCallId": <id>, "title": <name>, "kind": <kind>, "status": "pending", "rawInput": {...}, "locations": [{"path": ...}]}` |
+| `tool_call_update` | `ToolCallID`, `Status`, `Content` | `{"sessionUpdate": "tool_call_update", "toolCallId": <id>, "title": ..., "status": <status>, "content": [{"type": "content", "content": {"type": "text", "text": <output>}}]}` |
+| other kinds | `Text` | forwarded as a text chunk (forward-compatible) |
 
-A fresh `toolCallId` (`tool-N`, monotonic counter) is generated per `tool_call` event. Because the `SessionBackend` notify contract carries no tool call identifier, only the **last** tool call per session is tracked: interleaved updates for multiple concurrent tool calls within one session are attributed to the most recent `tool_call`. An orphan `tool_call_update` (no preceding `tool_call`) gets a synthesized id so the notification never carries an empty `toolCallId`.
+Tool calls are tracked **per `ToolCallID`** (`map[sessionID]map[toolCallID]`), so interleaved updates for multiple concurrent tool calls within one session are attributed to the correct call. The `toolCallId` is the backend-provided LLM tool call id; events without an id get a synthesized `tool-N` id (monotonic counter) so the notification never carries an empty `toolCallId`. Updates reuse the `title` of the originating `tool_call` event. Tool call statuses follow the ACP lifecycle: `pending` → `in_progress` → `completed` / `failed`. The rich fields (`kind`, `rawInput`, `content`, `locations`) let IDE clients (e.g. Zed) render tool arguments, output and touched files.
 
 ## Concurrency model
 
@@ -124,8 +147,8 @@ func (b *backend) NewSession(ctx context.Context, cwd string) (string, error) {
     return "session-1", nil
 }
 
-func (b *backend) Prompt(ctx context.Context, sessionID, text string, notify func(kind, text string)) (string, error) {
-    notify("agent_message_chunk", "echo: "+text)
+func (b *backend) Prompt(ctx context.Context, sessionID, text string, notify acp.NotifyFunc) (string, error) {
+    notify(acp.NotifyEvent{Kind: "agent_message_chunk", Text: "echo: " + text})
     return "end_turn", nil
 }
 

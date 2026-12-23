@@ -43,6 +43,25 @@ type Handler interface {
 
 All methods receive a `context.Context` parameter to support cancellation. If the context is cancelled, handlers should return an error to abort the stream.
 
+### Per-Tool Lifecycle Events (optional extension)
+
+Handlers that need precise per-tool attribution (e.g. the ACP backend) can additionally implement `stream.ToolLifecycleHandler` (`internal/stream/lifecycle.go`). The agent detects it via a type assertion; plain `Handler` implementations keep working unchanged:
+
+```go
+type ToolLifecycleHandler interface {
+    // OnToolStart is called after a tool call was resolved but before it is
+    // executed. result reports whether the call will run (ToolStartExecute)
+    // or was skipped (ToolStartUnknown / ToolStartDuplicate / ToolStartRateLimited).
+    OnToolStart(ctx context.Context, toolCall openai.ToolCall, result ToolStartResult)
+
+    // OnToolFinish is called when a tool call execution finished. output is
+    // the raw tool result string as returned to the LLM.
+    OnToolFinish(ctx context.Context, toolCall openai.ToolCall, output string, err error)
+}
+```
+
+Lifecycle callbacks may be invoked **concurrently** from parallel tool execution goroutines; implementations must be safe for concurrent use. `OnToolStart` is emitted on every resolution path, including skipped calls (unknown tool, duplicate, rate limit), so every announced tool call receives a terminal event.
+
 ### Reasoning Content
 
 Some models (e.g., `deepseek-reasoner`) support a "reasoning" or "thinking" mode. When enabled, the model emits reasoning tokens before the actual response. These are delivered via the `OnReasoning` callback.
@@ -177,7 +196,8 @@ Token usage is included in the last chunk when `StreamOptions.IncludeUsage` is s
 ```
 internal/
 ├── stream/
-│   └── stream.go          # Handler interface definition
+│   ├── stream.go          # Handler interface definition
+│   └── lifecycle.go       # ToolLifecycleHandler optional per-tool extension
 ├── agent/
 │   ├── base.go            # AskLoop with streaming support
 │   ├── stream.go          # Backward compatibility alias

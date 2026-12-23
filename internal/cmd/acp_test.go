@@ -26,11 +26,11 @@ func (s *stubBackend) NewSession(_ context.Context, _ string) (string, error) {
 	return s.sessionID, nil
 }
 
-func (s *stubBackend) Prompt(_ context.Context, _, text string, notify func(kind, text string)) (string, error) {
+func (s *stubBackend) Prompt(_ context.Context, _, text string, notify acp.NotifyFunc) (string, error) {
 	s.prompted = text
 
 	if notify != nil {
-		notify("agent_message_chunk", "chunk:"+text)
+		notify(acp.NotifyEvent{Kind: "agent_message_chunk", Text: "chunk:" + text})
 	}
 
 	return "end_turn", nil
