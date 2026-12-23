@@ -88,7 +88,7 @@ func TestWebFetch(t *testing.T) {
 				store.EXPECT().Process(mock.Anything, "https://example.com/issue/2").
 					Return("", errors.New("api failure")).Once()
 			},
-			wantErr: "web fetch enigine",
+			wantErr: "web fetch engine",
 		},
 		{
 			name:   "URL without scheme gets https prefix and HTML response",
