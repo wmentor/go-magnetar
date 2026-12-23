@@ -282,7 +282,7 @@ func TestFetchCommandWebProcessorError(t *testing.T) {
 	got, err := cmd.Execute(context.Background(), &plugin.ChatCommandInput{Args: testURL + " " + file})
 
 	require.NoError(t, err)
-	assert.Equal(t, messageResponse("Error fetching URL: web fetch enigine: processor failed"), got)
+	assert.Equal(t, messageResponse("Error fetching URL: web fetch engine: processor failed"), got)
 	assert.NoFileExists(t, file)
 }
 

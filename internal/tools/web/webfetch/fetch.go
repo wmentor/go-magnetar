@@ -105,7 +105,7 @@ func (t *Tool) WebFetchEngine(ctx context.Context, urlStr string, isFetch bool) 
 		return webRet, nil
 	}
 	if !errors.Is(webErr, plugin.ErrNoWebProcessor) {
-		return "", errors.Wrap(webErr, "web fetch enigine")
+		return "", errors.Wrap(webErr, "web fetch engine")
 	}
 
 	body, contentType, err := t.fetchURLWithContentType(ctx, urlStr)
