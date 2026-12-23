@@ -83,6 +83,7 @@ func defaultValues() map[string]any {
 		"acp.server.key":             "",      // path to TLS private key (empty for HTTP, required for HTTPS)
 		"acp.server.tls":             false,   // enable TLS encryption (default: false)
 		"acp.server.endpoint":        "/acp",  // HTTP endpoint path (default: /acp)
+		"acp.session.max_sessions":   30,      // max ACP sessions kept in memory and on disk, most recently active (default: 30; 0 disables retention)
 		"beep.enable":                false,   // enable beep notification on long response times (default: false)
 		"beep.timeout":               "30s",   // duration threshold for beep trigger (default: 30s)
 		"guard.enable":               true,    // enable security guards (default: true)

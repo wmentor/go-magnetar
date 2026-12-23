@@ -84,9 +84,21 @@ type implementation struct {
 }
 
 // agentCapabilities describes the capabilities advertised by the agent.
+// SessionCapabilities follows the ACP v1 sessionCapabilities shape: each
+// supported session method is advertised as an empty object; unsupported
+// ones are omitted.
 type agentCapabilities struct {
-	LoadSession        bool               `json:"loadSession"`
-	PromptCapabilities promptCapabilities `json:"promptCapabilities"`
+	LoadSession         bool                `json:"loadSession"`
+	SessionCapabilities sessionCapabilities `json:"sessionCapabilities"`
+	PromptCapabilities  promptCapabilities  `json:"promptCapabilities"`
+}
+
+// sessionCapabilities advertises the optional session lifecycle methods.
+// A non-nil field is marshaled as an empty object ({}), per the ACP spec.
+type sessionCapabilities struct {
+	List   *struct{} `json:"list,omitempty"`
+	Delete *struct{} `json:"delete,omitempty"`
+	Title  *struct{} `json:"title,omitempty"`
 }
 
 // promptCapabilities describes supported prompt content types.
@@ -114,6 +126,52 @@ type sessionLoadParams struct {
 	SessionID  string          `json:"sessionId"`
 	Cwd        string          `json:"cwd"`
 	McpServers json.RawMessage `json:"mcpServers,omitempty"`
+}
+
+// sessionListParams are the params of the "session/list" request. All
+// fields are optional. Cwd filters sessions by working directory (absolute
+// path); Cursor is an opaque token from a previous response's nextCursor.
+type sessionListParams struct {
+	Cwd    string `json:"cwd,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+}
+
+// sessionListItem is one SessionInfo entry in a "session/list" response,
+// per the ACP v1 shape. Cwd is always present (absolute path); Title and
+// UpdatedAt (ISO 8601 / RFC3339 last-activity timestamp) are optional.
+// Implementation-specific fields travel in _meta.
+type sessionListItem struct {
+	SessionID string         `json:"sessionId"`
+	Cwd       string         `json:"cwd"`
+	Title     string         `json:"title,omitempty"`
+	UpdatedAt string         `json:"updatedAt,omitempty"`
+	Meta      map[string]any `json:"_meta,omitempty"`
+}
+
+// sessionListResult is the result of the "session/list" request.
+// NextCursor is absent when there are no more results.
+type sessionListResult struct {
+	Sessions   []sessionListItem `json:"sessions"`
+	NextCursor string            `json:"nextCursor,omitempty"`
+}
+
+// sessionDeleteParams are the params of the "session/delete" request.
+type sessionDeleteParams struct {
+	SessionID string `json:"sessionId"`
+}
+
+// sessionSetTitleParams are the params of the "session/set_title" request.
+type sessionSetTitleParams struct {
+	SessionID string `json:"sessionId"`
+	Title     string `json:"title"`
+}
+
+// sessionInfoUpdate is a session update announcing changed session metadata
+// ("session_info_update"). Only changed fields are included; omitted fields
+// are left unchanged on the client.
+type sessionInfoUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	Title         string `json:"title,omitempty"`
 }
 
 // contentBlock is a single ACP prompt content block.

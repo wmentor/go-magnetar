@@ -511,23 +511,13 @@ func TestServeLoadBackendErrors(t *testing.T) {
 	}
 }
 
-func TestServeLoadBusySession(t *testing.T) {
+func TestServeLoadLiveSessionReplaysAgain(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name  string
-		setup func(t *testing.T, backend *loaderBackend, cwd string) (string, string) // returns sessionID and extra input line
+		name string
 	}{
-		{
-			name: "already loaded session rejected",
-			setup: func(t *testing.T, backend *loaderBackend, cwd string) (string, string) {
-				t.Helper()
-
-				id := uuid.NewString()
-
-				return id, loadLine(t, 1, id, cwd)
-			},
-		},
+		{name: "idle live session is re-replayed without backend reload"},
 	}
 
 	for _, tt := range tests {
@@ -537,23 +527,98 @@ func TestServeLoadBusySession(t *testing.T) {
 			backend := newLoaderBackend()
 			backend.msgs = []ReplayMessage{{Role: "user", Content: "hello"}}
 			cwd := t.TempDir()
-			sessionID, first := tt.setup(t, backend, cwd)
+			sessionID := uuid.NewString()
 
-			input := first + "\n" + loadLine(t, 2, sessionID, cwd) + "\n"
+			input := loadLine(t, 1, sessionID, cwd) + "\n" + loadLine(t, 2, sessionID, cwd) + "\n"
 			msgs := runServe(t, input, backend)
 
 			require.Nil(t, findByID(t, msgs, 1).Error)
 
+			// The second load succeeds: session/load is idempotent for an
+			// idle live session and replays the history again.
 			resp := findByID(t, msgs, 2)
-			require.NotNil(t, resp.Error)
-			assert.Equal(t, codeInvalidParams, resp.Error.Code)
-			assert.Contains(t, resp.Error.Message, ErrSessionBusy.Error())
+			require.Nil(t, resp.Error)
+			assert.JSONEq(t, `{}`, string(resp.Result))
 
-			// The second load must not reach the backend nor replay again.
+			// The backend loader was invoked exactly once (the initial
+			// load); the re-replay reads history without reloading.
 			backend.mu.Lock()
 			assert.Equal(t, []string{sessionID}, backend.loaded)
 			backend.mu.Unlock()
 
+			// Both loads replayed the full history: two user chunks.
+			ups := updates(t, msgs, sessionID)
+			assert.Len(t, ups, 2)
+
+			// The session stays usable after the re-load.
+			input = loadLine(t, 1, sessionID, cwd) + "\n" +
+				loadLine(t, 2, sessionID, cwd) + "\n" +
+				`{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"` + sessionID +
+				`","prompt":[{"type":"text","text":"again"}]}}` + "\n"
+			msgs = runServe(t, input, backend)
+			require.Nil(t, findByID(t, msgs, 3).Error)
+		})
+	}
+}
+
+func TestServeLoadLiveSessionHistoryError(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+	}{
+		{name: "history read failure on re-load is internal error"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			backend := newLoaderBackend()
+			backend.msgs = []ReplayMessage{{Role: "user", Content: "hello"}}
+			cwd := t.TempDir()
+			sessionID := uuid.NewString()
+
+			// The first load succeeds; history reads fail afterwards, so
+			// the re-load of the live session fails without touching it.
+			input := loadLine(t, 1, sessionID, cwd) + "\n"
+
+			pr, pw := io.Pipe()
+
+			var out syncBuffer
+
+			errCh := make(chan error, 1)
+
+			go func() {
+				errCh <- Serve(context.Background(), pr, &out, backend, "v")
+			}()
+
+			fmt.Fprintln(pw, input)
+
+			require.Eventually(t, func() bool {
+				for _, msg := range decodeMessages(t, out.String()) {
+					if string(msg.ID) == "1" {
+						return true
+					}
+				}
+
+				return false
+			}, 2*time.Second, 10*time.Millisecond)
+
+			backend.mu.Lock()
+			backend.msgsErr = io.ErrUnexpectedEOF
+			backend.mu.Unlock()
+
+			fmt.Fprintln(pw, loadLine(t, 2, sessionID, cwd))
+			pw.Close()
+			require.NoError(t, <-errCh)
+
+			msgs := decodeMessages(t, out.String())
+			resp := findByID(t, msgs, 2)
+			require.NotNil(t, resp.Error)
+			assert.Equal(t, codeInternalError, resp.Error.Code)
+
+			// No second replay on failure.
 			assert.Len(t, updates(t, msgs, sessionID), 1)
 		})
 	}

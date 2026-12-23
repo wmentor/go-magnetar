@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/sashabaranov/go-openai"
 )
@@ -29,11 +30,17 @@ const (
 
 // sessionEnvelope is the versioned on-disk format of a persisted session.
 // Files produced by the /session.save chat command are bare JSON arrays of
-// messages; parseSessionData accepts both formats.
+// messages; parseSessionData accepts both formats. UpdatedAt is the RFC3339
+// timestamp of the last persisted activity; empty in files written before
+// the field existed (the file modification time is used as a fallback).
+// Title is the effective session title (manual override or auto-generated
+// from the first user message); empty in files written before it existed.
 type sessionEnvelope struct {
-	Version  int                            `json:"version"`
-	Cwd      string                         `json:"cwd"`
-	Messages []openai.ChatCompletionMessage `json:"messages"`
+	Version   int                            `json:"version"`
+	Cwd       string                         `json:"cwd"`
+	UpdatedAt string                         `json:"updatedAt,omitempty"`
+	Title     string                         `json:"title,omitempty"`
+	Messages  []openai.ChatCompletionMessage `json:"messages"`
 }
 
 // store persists session message histories under a fixed directory.
@@ -58,11 +65,13 @@ func (st *store) path(sessionID string) string {
 // save atomically persists the session history: the payload is written to a
 // temporary file in the same directory and renamed over the target, so a
 // crash or write failure never corrupts an existing file.
-func (st *store) save(sessionID, cwd string, msgs []openai.ChatCompletionMessage) error {
+func (st *store) save(sessionID, cwd, title string, msgs []openai.ChatCompletionMessage) error {
 	data, err := json.MarshalIndent(sessionEnvelope{
-		Version:  storeVersion,
-		Cwd:      cwd,
-		Messages: msgs,
+		Version:   storeVersion,
+		Cwd:       cwd,
+		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+		Title:     title,
+		Messages:  msgs,
 	}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("acp/session: marshal session %q: %w", sessionID, err)
@@ -110,24 +119,36 @@ func (st *store) save(sessionID, cwd string, msgs []openai.ChatCompletionMessage
 	return nil
 }
 
-// load reads the persisted history for sessionID. It returns the messages
-// and the stored cwd (empty for legacy bare-array files produced by
-// /session.save). A missing file maps to ErrSessionNotFound.
-func (st *store) load(sessionID string) ([]openai.ChatCompletionMessage, string, error) {
+// load reads the persisted history for sessionID. It returns the decoded
+// payload (messages, stored cwd and title — empty for legacy bare-array
+// files produced by /session.save). A missing file maps to
+// ErrSessionNotFound.
+func (st *store) load(sessionID string) (sessionData, error) {
 	data, err := os.ReadFile(st.path(sessionID))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, "", fmt.Errorf("acp/session: load session %q: %w", sessionID, ErrSessionNotFound)
+			return sessionData{}, fmt.Errorf("acp/session: load session %q: %w", sessionID, ErrSessionNotFound)
 		}
-		return nil, "", fmt.Errorf("acp/session: read session %q: %w", sessionID, err)
+		return sessionData{}, fmt.Errorf("acp/session: read session %q: %w", sessionID, err)
 	}
 
-	msgs, cwd, err := parseSessionData(data)
+	parsed, err := parseSessionData(data)
 	if err != nil {
-		return nil, "", fmt.Errorf("acp/session: parse session %q: %w", sessionID, err)
+		return sessionData{}, fmt.Errorf("acp/session: parse session %q: %w", sessionID, err)
 	}
 
-	return msgs, cwd, nil
+	return parsed, nil
+}
+
+// sessionData is the decoded content of a persisted session payload.
+// updatedAt is the stored RFC3339 activity timestamp and title the stored
+// session title; both empty for legacy bare-array files and envelopes
+// written before the fields existed.
+type sessionData struct {
+	messages  []openai.ChatCompletionMessage
+	cwd       string
+	updatedAt string
+	title     string
 }
 
 // parseSessionData decodes a persisted session payload. It accepts the
@@ -136,33 +157,44 @@ func (st *store) load(sessionID string) ([]openai.ChatCompletionMessage, string,
 // validated strictly: the version must match storeVersion and the messages
 // field must be present (a null messages array is rejected instead of being
 // misinterpreted as a legacy bare array).
-func parseSessionData(data []byte) ([]openai.ChatCompletionMessage, string, error) {
+func parseSessionData(data []byte) (sessionData, error) {
 	trimmed := bytes.TrimSpace(data)
 
 	if len(trimmed) > 0 && trimmed[0] == '{' {
 		var env sessionEnvelope
 		if err := json.Unmarshal(trimmed, &env); err != nil {
-			return nil, "", fmt.Errorf("acp/session: decode session envelope: %w", err)
+			return sessionData{}, fmt.Errorf("acp/session: decode session envelope: %w", err)
 		}
 		if env.Version != storeVersion {
-			return nil, "", fmt.Errorf("acp/session: unsupported session format version %d (want %d): %w",
+			return sessionData{}, fmt.Errorf("acp/session: unsupported session format version %d (want %d): %w",
 				env.Version, storeVersion, ErrUnsupportedVersion)
 		}
 		if env.Messages == nil {
-			return nil, "", fmt.Errorf("acp/session: session envelope has no messages: %w", ErrInvalidSessionData)
+			return sessionData{}, fmt.Errorf("acp/session: session envelope has no messages: %w", ErrInvalidSessionData)
 		}
-		return env.Messages, env.Cwd, nil
+		return sessionData{messages: env.Messages, cwd: env.Cwd, updatedAt: env.UpdatedAt, title: env.Title}, nil
 	}
 
 	if len(trimmed) == 0 || trimmed[0] != '[' {
-		return nil, "", fmt.Errorf("acp/session: session payload is neither an envelope nor a message array: %w",
+		return sessionData{}, fmt.Errorf("acp/session: session payload is neither an envelope nor a message array: %w",
 			ErrInvalidSessionData)
 	}
 
 	var msgs []openai.ChatCompletionMessage
 	if err := json.Unmarshal(trimmed, &msgs); err != nil {
-		return nil, "", fmt.Errorf("acp/session: decode session payload: %w", err)
+		return sessionData{}, fmt.Errorf("acp/session: decode session payload: %w", err)
 	}
 
-	return msgs, "", nil
+	return sessionData{messages: msgs}, nil
+}
+
+// remove deletes the persisted history file for sessionID. A missing file
+// is a silent no-op (idempotent delete). Callers must validate the ID as a
+// canonical UUID before calling remove so it cannot escape dir.
+func (st *store) remove(sessionID string) error {
+	if err := os.Remove(st.path(sessionID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("acp/session: remove session %q: %w", sessionID, err)
+	}
+
+	return nil
 }

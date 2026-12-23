@@ -2,12 +2,19 @@ package acp
 
 import "encoding/json"
 
+// KindSessionInfoUpdate is the notify kind announcing changed session
+// metadata (currently the auto-generated Title after the first prompt),
+// forwarded as the ACP session_info_update session update.
+const KindSessionInfoUpdate = "session_info_update"
+
 // NotifyEvent is a single streaming update emitted by a SessionBackend during
 // a prompt. It uses only plain types so the protocol core stays decoupled from
 // agent internals.
 //
 // Kind is one of "agent_message_chunk", "agent_thought_chunk", "tool_call",
-// "tool_call_update".
+// "tool_call_update", "session_info_update".
+//
+// For "session_info_update", Title carries the new session title.
 //
 // For chunk kinds, Text carries the incremental text delta.
 //

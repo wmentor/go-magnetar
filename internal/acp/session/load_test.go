@@ -455,11 +455,9 @@ func TestConcurrentLoadSessionSameID(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for range callers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			errs <- m.LoadSession(context.Background(), id, cwd)
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)
@@ -582,21 +580,17 @@ func TestConcurrentLoadAndPromptDifferentSessions(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for range 3 {
 			if reason, perr := m.Prompt(t.Context(), liveID, "hello", nil); perr != nil || reason != StopEndTurn {
 				t.Errorf("live Prompt = (%q, %v), want (%q, nil)", reason, perr, StopEndTurn)
 				return
 			}
 		}
-	}()
+	})
 
 	for _, id := range loadIDs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if lerr := m.LoadSession(context.Background(), id, cwd); lerr != nil {
 				t.Errorf("LoadSession(%s) error: %v", id, lerr)
 				return
@@ -604,7 +598,7 @@ func TestConcurrentLoadAndPromptDifferentSessions(t *testing.T) {
 			if reason, perr := m.Prompt(context.Background(), id, "next", nil); perr != nil || reason != StopEndTurn {
 				t.Errorf("loaded Prompt(%s) = (%q, %v), want (%q, nil)", id, reason, perr, StopEndTurn)
 			}
-		}()
+		})
 	}
 
 	wg.Wait()

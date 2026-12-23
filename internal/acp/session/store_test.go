@@ -62,23 +62,26 @@ func TestStoreSaveLoadRoundtrip(t *testing.T) {
 		{Role: openai.ChatMessageRoleAssistant, Content: "final answer"},
 	}
 
-	if err := st.save(id, cwd, msgs); err != nil {
+	if err := st.save(id, cwd, "My title", msgs); err != nil {
 		t.Fatalf("save error: %v", err)
 	}
 
-	gotMsgs, gotCwd, err := st.load(id)
+	parsed, err := st.load(id)
 	if err != nil {
 		t.Fatalf("load error: %v", err)
 	}
-	if gotCwd != cwd {
-		t.Errorf("loaded cwd = %q, want %q", gotCwd, cwd)
+	if parsed.cwd != cwd {
+		t.Errorf("loaded cwd = %q, want %q", parsed.cwd, cwd)
 	}
-	if len(gotMsgs) != len(msgs) {
-		t.Fatalf("loaded messages length = %d, want %d", len(gotMsgs), len(msgs))
+	if parsed.title != "My title" {
+		t.Errorf("loaded title = %q, want %q", parsed.title, "My title")
+	}
+	if len(parsed.messages) != len(msgs) {
+		t.Fatalf("loaded messages length = %d, want %d", len(parsed.messages), len(msgs))
 	}
 	for i, want := range msgs {
-		if gotMsgs[i].Role != want.Role || gotMsgs[i].Content != want.Content {
-			t.Errorf("message %d = %+v, want %+v", i, gotMsgs[i], want)
+		if parsed.messages[i].Role != want.Role || parsed.messages[i].Content != want.Content {
+			t.Errorf("message %d = %+v, want %+v", i, parsed.messages[i], want)
 		}
 	}
 
@@ -94,7 +97,7 @@ func TestStoreSavePermissions(t *testing.T) {
 	st := newStore(filepath.Join(t.TempDir(), sessionsDirName))
 	id := uuid.NewString()
 
-	if err := st.save(id, t.TempDir(), []openai.ChatCompletionMessage{
+	if err := st.save(id, t.TempDir(), "", []openai.ChatCompletionMessage{
 		{Role: openai.ChatMessageRoleUser, Content: "hello"},
 	}); err != nil {
 		t.Fatalf("save error: %v", err)
@@ -122,7 +125,7 @@ func TestStoreLoadMissingFile(t *testing.T) {
 
 	st := newStore(filepath.Join(t.TempDir(), sessionsDirName))
 
-	_, _, err := st.load(uuid.NewString())
+	_, err := st.load(uuid.NewString())
 	if !errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("load error = %v, want ErrSessionNotFound", err)
 	}
@@ -208,7 +211,7 @@ func TestParseSessionData(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			msgs, cwd, err := parseSessionData([]byte(tt.data))
+			parsed, err := parseSessionData([]byte(tt.data))
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("parseSessionData error = nil, want error")
@@ -221,11 +224,11 @@ func TestParseSessionData(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parseSessionData error: %v", err)
 			}
-			if len(msgs) != tt.wantLen {
-				t.Errorf("messages length = %d, want %d", len(msgs), tt.wantLen)
+			if len(parsed.messages) != tt.wantLen {
+				t.Errorf("messages length = %d, want %d", len(parsed.messages), tt.wantLen)
 			}
-			if cwd != tt.wantCwd {
-				t.Errorf("cwd = %q, want %q", cwd, tt.wantCwd)
+			if parsed.cwd != tt.wantCwd {
+				t.Errorf("cwd = %q, want %q", parsed.cwd, tt.wantCwd)
 			}
 		})
 	}
@@ -242,7 +245,7 @@ func TestStoreSaveAtomicFailureKeepsExistingFile(t *testing.T) {
 	original := []openai.ChatCompletionMessage{
 		{Role: openai.ChatMessageRoleUser, Content: "original"},
 	}
-	if err := st.save(id, cwd, original); err != nil {
+	if err := st.save(id, cwd, "", original); err != nil {
 		t.Fatalf("initial save error: %v", err)
 	}
 
@@ -264,7 +267,7 @@ func TestStoreSaveAtomicFailureKeepsExistingFile(t *testing.T) {
 		t.Fatalf("write blocker: %v", err)
 	}
 
-	err = st.save(id, cwd, []openai.ChatCompletionMessage{
+	err = st.save(id, cwd, "", []openai.ChatCompletionMessage{
 		{Role: openai.ChatMessageRoleUser, Content: "updated"},
 	})
 	if err == nil {
@@ -293,12 +296,12 @@ func TestStoreSaveAtomicFailureKeepsExistingFile(t *testing.T) {
 		t.Fatalf("restore original: %v", err)
 	}
 
-	msgs, _, err := st.load(id)
+	parsed, err := st.load(id)
 	if err != nil {
 		t.Fatalf("load after restore: %v", err)
 	}
-	if len(msgs) != 1 || msgs[0].Content != "original" {
-		t.Errorf("messages after failed save = %+v, want original payload", msgs)
+	if len(parsed.messages) != 1 || parsed.messages[0].Content != "original" {
+		t.Errorf("messages after failed save = %+v, want original payload", parsed.messages)
 	}
 }
 
@@ -509,16 +512,14 @@ func TestConcurrentPromptsDifferentSessions(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for _, id := range ids {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 3 {
 				if reason, err := m.Prompt(t.Context(), id, "hello", nil); err != nil || reason != StopEndTurn {
 					t.Errorf("Prompt(%s) = (%q, %v), want (%q, nil)", id, reason, err, StopEndTurn)
 					return
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

@@ -57,7 +57,7 @@ func (m *Manager) LoadSession(_ context.Context, sessionID, cwd string) error {
 		return mapLoadError(sessionID, fmt.Errorf("acp/session: load session %q: %w", sessionID, ErrSessionExists))
 	}
 
-	msgs, storedCwd, err := m.store.load(sessionID)
+	persisted, err := m.store.load(sessionID)
 	if err != nil {
 		return mapLoadError(sessionID, err)
 	}
@@ -67,8 +67,8 @@ func (m *Manager) LoadSession(_ context.Context, sessionID, cwd string) error {
 		return err
 	}
 
-	if storedCwd != "" {
-		storedCanonical, cerr := canonicalizeCwd(storedCwd)
+	if persisted.cwd != "" {
+		storedCanonical, cerr := canonicalizeCwd(persisted.cwd)
 		if cerr != nil {
 			return cerr
 		}
@@ -83,10 +83,14 @@ func (m *Manager) LoadSession(_ context.Context, sessionID, cwd string) error {
 		return err
 	}
 
-	// Restore the history before registration: the session is not yet
-	// visible to Prompt/Cancel, so no per-session lock is needed and no
-	// prompt can observe a partially restored history.
-	s.agent.SetMessages(msgs)
+	// Restore the history and title before registration: the session is not
+	// yet visible to Prompt/Cancel, so no per-session lock is needed and no
+	// prompt can observe a partially restored state. The stored title is
+	// restored as the auto title (immutable, so the next save never
+	// re-derives it); legacy files without one start untitled and derive
+	// the title on their first save.
+	s.agent.SetMessages(persisted.messages)
+	s.autoTitle = persisted.title
 
 	// Check-and-register is atomic under m.mu: concurrent LoadSession calls
 	// with the same ID cannot both succeed. On collision the freshly built
@@ -95,6 +99,10 @@ func (m *Manager) LoadSession(_ context.Context, sessionID, cwd string) error {
 		s.closeGuard()
 		return mapLoadError(sessionID, err)
 	}
+
+	// Enforce the in-memory retention limit; the freshly loaded session is
+	// the most recently active one, so only older idle sessions evict.
+	m.evictExcess(m.maxSessions)
 
 	return nil
 }

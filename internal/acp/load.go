@@ -90,11 +90,27 @@ func (s *server) handleSessionLoad(ctx context.Context, raw json.RawMessage) (an
 		return nil, invalidParams(fmt.Errorf("%w: %q", ErrInvalidSessionID, params.SessionID))
 	}
 
-	// Reject live sessions: an already registered session may have an
-	// in-flight prompt; loading must never silently replace it. With a
-	// shared registry (HTTP mode) this check spans all connections.
+	// Live sessions: session/load is idempotent for an already-loaded idle
+	// session — the spec requires a full history replay before the response
+	// and does not forbid reloading, while clients (e.g. Zed) legitimately
+	// re-load a live session to re-render its history. Re-replay the stored
+	// history without touching the backend session or its guard. A session
+	// with an in-flight prompt is still rejected: replaying a mutating
+	// history would race the live stream. With a shared registry (HTTP
+	// mode) these checks span all connections.
 	if _, live := s.sessions.get(params.SessionID); live {
-		return nil, invalidParams(fmt.Errorf("%w: %q", ErrSessionBusy, params.SessionID))
+		if s.promptInFlight(params.SessionID) {
+			return nil, invalidParams(fmt.Errorf("%w: %q", ErrSessionBusy, params.SessionID))
+		}
+
+		msgs, err := loader.SessionMessages(params.SessionID)
+		if err != nil {
+			return nil, internalError(fmt.Errorf("read session history: %w", err))
+		}
+
+		s.replayHistory(params.SessionID, msgs)
+
+		return struct{}{}, nil
 	}
 
 	if params.Cwd == "" {

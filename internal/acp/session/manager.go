@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -41,10 +42,28 @@ type session struct {
 	// session files. Empty when the session was created without a cwd.
 	cwd string
 
+	// autoTitle is derived from the first user message on the first save
+	// and never recomputed afterwards (immutable). manualTitle overrides it
+	// when set via SetTitle. title() resolves the effective value under
+	// the prompt lock; currentTitle() reads it under titleMu so listings
+	// never block behind a running prompt.
+	autoTitle   string
+	manualTitle string
+	titleMu     sync.Mutex // guards autoTitle/manualTitle independently of the prompt lock
+
 	mu sync.Mutex // serializes prompts within the session
 
-	cancelMu sync.Mutex         // guards cancel independently of the prompt lock
+	// pending counts prompts that have been admitted under m.mu but have
+	// not yet acquired mu (queued or starting). Guarded by cancelMu and
+	// included in isBusy, so CloseSession/eviction cannot close a session
+	// between the map lookup in Prompt and the prompt lock acquisition.
+	pending int
+
+	cancelMu sync.Mutex         // guards cancel/pending independently of the prompt lock
 	cancel   context.CancelFunc // cancellation handle of the running prompt; nil when idle
+
+	activityMu sync.Mutex // guards activity independently of the prompt lock
+	activity   time.Time  // last activity: creation, registration and prompt start/end
 }
 
 // Manager manages multiple concurrent ACP sessions. Each session owns one
@@ -57,6 +76,13 @@ type Manager struct {
 	// store persists session histories after prompts. Nil disables
 	// persistence entirely (the default for NewManager).
 	store *store
+
+	// maxSessions caps the number of sessions kept: the most recently
+	// active ones stay registered in memory and their history files stay
+	// on disk; older idle sessions are evicted from memory and older
+	// history files are pruned. Busy sessions are always exempt. Zero or
+	// negative disables both. Set via SetMaxSessions.
+	maxSessions int
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -128,6 +154,10 @@ func (m *Manager) createSession(id, cwd string) (string, error) {
 		return "", err
 	}
 
+	// Enforce the in-memory retention limit: the freshly registered session
+	// is the most recently active one, so only older idle sessions evict.
+	m.evictExcess(m.maxSessions)
+
 	return id, nil
 }
 
@@ -174,6 +204,7 @@ func (m *Manager) registerSession(id string, s *session) error {
 		return fmt.Errorf("acp/session: register session %q: %w", id, ErrSessionExists)
 	}
 
+	s.touch(time.Now())
 	m.sessions[id] = s
 
 	return nil
@@ -196,16 +227,45 @@ func (s *session) closeGuard() {
 // parallel. The notify callback is invoked synchronously from the streaming
 // handler; the protocol layer serializes writes.
 func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp.NotifyFunc) (string, error) {
+	// Admit the prompt under m.mu: the pending counter marks the session
+	// busy from lookup until the prompt lock is acquired, so CloseSession
+	// and idle eviction cannot close it while this prompt is queued.
 	m.mu.Lock()
 	s, ok := m.sessions[sessionID]
+
+	if ok {
+		s.cancelMu.Lock()
+		s.pending++
+		s.cancelMu.Unlock()
+	}
 	m.mu.Unlock()
 
 	if !ok {
 		return "", fmt.Errorf("acp/session: prompt %q: %w", sessionID, ErrUnknownSession)
 	}
 
+	defer func() {
+		s.cancelMu.Lock()
+		s.pending--
+		s.cancelMu.Unlock()
+	}()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// Re-validate registration: CloseAll may have closed the session while
+	// this prompt was queued on s.mu (CloseAll does not gate new prompts).
+	// Running on a closed session would use an already-closed FileGuard.
+	m.mu.Lock()
+	registered := m.sessions[sessionID] == s
+	m.mu.Unlock()
+
+	if !registered {
+		return "", fmt.Errorf("acp/session: prompt %q: %w", sessionID, ErrUnknownSession)
+	}
+
+	s.touch(time.Now())
+	defer func() { s.touch(time.Now()) }()
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -237,27 +297,79 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			// Persist partial progress so a cancelled turn survives restarts.
-			m.saveSession(sessionID, s)
+			m.saveSession(sessionID, s, notify)
 			return StopCancelled, nil
 		}
 		return StopRefusal, fmt.Errorf("acp/session: prompt in session %q: %w", sessionID, err)
 	}
 
-	m.saveSession(sessionID, s)
+	m.saveSession(sessionID, s, notify)
 
 	return StopEndTurn, nil
 }
 
+// SetMaxSessions sets the unified retention limit: the max most recently
+// active sessions stay registered in memory (older idle sessions are evicted
+// on registration) and the max most recently updated history files stay on
+// disk (older files are pruned after every successful save). Busy sessions
+// are always exempt. Zero or negative disables both. DefaultMaxSessions (30)
+// is the recommended default used by acpFlow. Must be called before the
+// manager is shared across goroutines.
+func (m *Manager) SetMaxSessions(limit int) {
+	m.maxSessions = limit
+}
+
 // saveSession persists the session history best-effort. It must be called
 // while holding s.mu so Messages() is read without racing the agent loop.
-// Save failures are logged and never fail the prompt.
-func (m *Manager) saveSession(sessionID string, s *session) {
-	if m.store == nil {
+// On the first save the auto title is derived from the first user message
+// (no LLM) and announced to the client via a session_info_update notify
+// event. Save failures are logged and never fail the prompt. After a
+// successful save the store is pruned to maxSessions files, exempting live
+// sessions.
+func (m *Manager) saveSession(sessionID string, s *session, notify acp.NotifyFunc) {
+	msgs := s.agent.Messages()
+
+	// Derive the auto title once, on the first save that has user text.
+	// It is immutable afterwards; manual titles override it.
+	newTitle := s.setAutoTitle(deriveTitle(msgs))
+	title := s.currentTitle()
+
+	if m.store != nil {
+		if err := m.store.save(sessionID, s.cwd, title, msgs); err != nil {
+			if m.state.Printer != nil {
+				m.state.Printer.Warn("acp/session: persist session failed", "session", sessionID, "err", err)
+			}
+
+			return
+		}
+
+		m.pruneHistory()
+	}
+
+	// Announce the freshly generated title so clients can update their
+	// session lists without polling (ACP session_info_update).
+	if newTitle && notify != nil {
+		notify(acp.NotifyEvent{Kind: acp.KindSessionInfoUpdate, Title: title})
+	}
+}
+
+// pruneHistory enforces the maxSessions disk retention limit, exempting all
+// live sessions. Best-effort: failures are logged, never propagated.
+func (m *Manager) pruneHistory() {
+	if m.store == nil || m.maxSessions <= 0 {
 		return
 	}
 
-	if err := m.store.save(sessionID, s.cwd, s.agent.Messages()); err != nil && m.state.Printer != nil {
-		m.state.Printer.Warn("acp/session: persist session failed", "session", sessionID, "err", err)
+	m.mu.Lock()
+
+	keep := make(map[string]bool, len(m.sessions))
+	for id := range m.sessions {
+		keep[id] = true
+	}
+	m.mu.Unlock()
+
+	if err := m.store.prune(m.maxSessions, keep); err != nil && m.state.Printer != nil {
+		m.state.Printer.Warn("acp/session: prune session history failed", "err", err)
 	}
 }
 
@@ -272,10 +384,5 @@ func (m *Manager) Cancel(sessionID string) {
 		return
 	}
 
-	s.cancelMu.Lock()
-	defer s.cancelMu.Unlock()
-
-	if s.cancel != nil {
-		s.cancel()
-	}
+	s.cancelInFlight()
 }
