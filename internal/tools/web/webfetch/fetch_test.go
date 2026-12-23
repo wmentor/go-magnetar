@@ -358,6 +358,6 @@ func TestWebFetchString(t *testing.T) {
 		tool := NewTool(testdata.NewConfig(t), printer.New(io.Discard, false), testdata.NewClientFactory(t), &plugin.State{WebProcStore: store})
 		got, err := tool.WebFetchString(`{"url":"https://example.com/ok"}`)
 		require.NoError(t, err)
-		assert.Contains(t, got, "fetched content")
+		assert.Equal(t, "fetched content", got)
 	})
 }
