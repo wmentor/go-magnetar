@@ -65,7 +65,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 | `session/cancel` | notification | Calls `backend.Cancel(sessionId)`. No response is written. The backend performs the cancellation; the prompt result then carries `stopReason: "cancelled"`. |
 | `fs/read_text_file` | request | Reads a text file restricted to the session cwd via the session's `plugin.FileGuard`. Returns `{content}`. |
 | `fs/write_text_file` | request | Writes a text file (mode `0600`) restricted to the session cwd via the session's `plugin.FileGuard`. Returns `{}`. |
-| `session/request_permission` | request | **Auto-approves**: selects the first option whose `kind` starts with `"allow"` (e.g. `allow_once`, `allow_always`). If no allow option exists, returns outcome `cancelled`. A production implementation would ask the human user. |
+| `session/request_permission` | **outgoing** request (agent → client) | Sent when a tool needs human approval (commands the `ExecGuard` flags as `ask` or that match no rule). Params `{sessionId, toolCall: {toolCallId, title, kind: "execute", status: "pending"}, options: [allow_once, reject_once]}`. The server waits for the client's response (correlated by JSON-RPC id); only a `selected` outcome with an `allow*` option approves. Rejection, `cancelled`, errors, context cancellation and stream shutdown all deny (fail-closed). An **incoming** `session/request_permission` request is rejected with `-32601`. |
 
 Unknown methods return JSON-RPC error `-32601`; malformed JSON returns `-32700`; invalid params return `-32602`; backend failures return `-32603`. Errors never crash `Serve`.
 
@@ -86,10 +86,11 @@ A fresh `toolCallId` (`tool-N`, monotonic counter) is generated per `tool_call` 
 ## Concurrency model
 
 - A reader goroutine decouples blocking reads from context cancellation.
-- `session/prompt` requests run in their own goroutines, so multiple sessions can be prompted in parallel and client messages arriving mid-prompt (`session/cancel`, `fs/*`, `session/request_permission`) are handled without blocking.
+- `session/prompt` requests run in their own goroutines, so multiple sessions can be prompted in parallel and client messages arriving mid-prompt (`session/cancel`, `fs/*`, permission responses) are handled without blocking.
 - All other methods are handled sequentially in dispatch order, guaranteeing `session/new` completes before a subsequent `session/prompt` on the same stream.
 - All writes to `out` are serialized by a mutex — concurrent prompts never interleave output. The stream on `out` contains **only** JSON-RPC messages; `Serve` never logs anywhere (no global printer usage).
-- Filesystem and permission requests are handled purely as **incoming** client requests. This server never issues outgoing agent-to-client requests, so no pending-request map exists. Messages without a `method` field (responses) are silently ignored.
+- Filesystem requests are handled as **incoming** client requests. Permission requests (`session/request_permission`) are **outgoing** agent-to-client requests: a pending-request map correlates client responses (messages without a `method` field) by JSON-RPC id. On stream shutdown or context cancellation all pending waiters are released with a deny (fail-closed).
+- The permission channel is bound via the `PermissionBinder` interface (`BindPermissions`): `ServeWithBinder` accepts an explicit binder (the `acp.AskService` stored in `plugin.State`); plain `Serve` falls back to the backend if it implements the interface. The session manager injects the ACP session ID into the prompt context (`acp.WithSessionID`) so tools bind permission requests to the correct session.
 
 ## Filesystem sandbox
 

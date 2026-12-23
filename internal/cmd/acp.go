@@ -27,6 +27,11 @@ var _ acp.SessionBackend = (*session.Manager)(nil)
 // The default printer is already silenced in Execute, so stdout carries
 // only protocol JSON; all diagnostics go to stderr.
 func acpFlow(state *plugin.State, agentName string) {
+	// Install the ACP approval service: guarded commands ask the client via
+	// outgoing session/request_permission requests instead of the terminal.
+	askSvc := acp.NewAskService()
+	state.AskService = askSvc
+
 	backend := session.NewManager(state, agentName)
 
 	mode := validateACPMode(state.Config.String("acp.mode"))
@@ -39,7 +44,7 @@ func acpFlow(state *plugin.State, agentName string) {
 	defer stop()
 
 	if mode == "stdio" {
-		if err := acp.Serve(ctx, os.Stdin, os.Stdout, backend, version.GetVersion()); err != nil {
+		if err := acp.ServeWithBinder(ctx, os.Stdin, os.Stdout, backend, version.GetVersion(), askSvc); err != nil {
 			fmt.Fprintf(os.Stderr, "ACP stdio server failed: %v\n", err)
 			os.Exit(1)
 		}
@@ -48,7 +53,7 @@ func acpFlow(state *plugin.State, agentName string) {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle(acpEndpoint(state), newACPHTTPHandler(ctx, backend, version.GetVersion()))
+	mux.Handle(acpEndpoint(state), newACPHTTPHandler(ctx, backend, version.GetVersion(), askSvc))
 
 	listen := acpListenAddr(state)
 
@@ -118,7 +123,12 @@ func acpEndpoint(state *plugin.State) string {
 // The backend is shared across requests, so session IDs created via
 // session/new remain valid in subsequent POSTs. WebSocket upgrades are not
 // supported: HTTP mode is request/response ndjson only.
-func newACPHTTPHandler(ctx context.Context, backend acp.SessionBackend, ver string) http.Handler {
+//
+// Limitation: outgoing permission requests are bound per Serve call, so in
+// HTTP mode a permission request and the client's response must travel within
+// the same POST stream. Clients that answer on a separate POST will not be
+// correlated; the request then fails closed when the stream ends.
+func newACPHTTPHandler(ctx context.Context, backend acp.SessionBackend, ver string, binder acp.PermissionBinder) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
@@ -135,7 +145,7 @@ func newACPHTTPHandler(ctx context.Context, backend acp.SessionBackend, ver stri
 		reqCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 
-		if err := acp.Serve(reqCtx, r.Body, out, backend, ver); err != nil && ctx.Err() == nil {
+		if err := acp.ServeWithBinder(reqCtx, r.Body, out, backend, ver, binder); err != nil && ctx.Err() == nil {
 			// The response stream is already committed; report failures on
 			// stderr only so the protocol stream stays clean.
 			fmt.Fprintf(os.Stderr, "ACP HTTP request failed: %v\n", err)

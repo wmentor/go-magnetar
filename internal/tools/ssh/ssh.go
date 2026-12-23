@@ -121,7 +121,7 @@ func (t *Tool) Exec(ctx context.Context, params *SSHParams) (any, error) {
 		return nil, fmt.Errorf("ssh disabled")
 	}
 
-	allowed, reason := t.checkSecurity(params.Command)
+	allowed, reason := t.checkSecurity(ctx, params.Command)
 	if !allowed {
 		t.printer.Print(printer.IconBlocked, "ssh: blocked dangerous command", "command", params.Command, "reason", reason)
 		return nil, fmt.Errorf("ssh blocked: %s", reason)
@@ -227,24 +227,26 @@ func (t *Tool) Exec(ctx context.Context, params *SSHParams) (any, error) {
 	}, nil
 }
 
-func (t *Tool) checkSecurity(command string) (bool, string) {
-	if err := t.execGuard.Check(command, t.state.ReadOnly); err != nil {
+func (t *Tool) checkSecurity(ctx context.Context, command string) (bool, string) {
+	if err := t.execGuard.Check(ctx, command, t.state.ReadOnly); err != nil {
 		return false, err.Error()
 	}
 	return true, ""
 }
 
-// askUserForCommand prompts the user for confirmation before executing a blocked command.
-func (t *Tool) askUserForCommand(command, reason string) bool {
-	t.printer.Print(printer.IconGuard, "Security guard blocked this command", "command", command, "reason", reason)
-
-	for {
-		answer := t.printer.Ask("Type 'y' to execute or 'n' to cancel")
-		answer = strings.ToLower(strings.TrimSpace(answer))
-		if answer == "y" || answer == "n" {
-			return answer == "y"
-		}
+// askUserForCommand requests human confirmation before executing a guarded
+// command via the AskService injected into plugin.State (printer-based in
+// interactive modes, ACP permission request in ACP mode). Without an
+// AskService the command is denied (fail-closed).
+func (t *Tool) askUserForCommand(ctx context.Context, command, reason string) bool {
+	if t.state.AskService == nil {
+		t.printer.Print(printer.IconBlocked, "ssh: no approval service, command denied", "command", command, "reason", reason)
+		return false
 	}
+
+	message := fmt.Sprintf("Approve SSH command execution: %s (reason: %s)", command, reason)
+
+	return t.state.AskService.Ask(ctx, message)
 }
 
 type SSHParams struct {

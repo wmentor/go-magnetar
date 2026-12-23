@@ -15,6 +15,7 @@ import (
 	"github.com/sashabaranov/go-openai"
 
 	chat "github.com/wmentor/go-magnetar/internal/agent"
+	"github.com/wmentor/go-magnetar/internal/ask"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/flow"
 	"github.com/wmentor/go-magnetar/internal/fork"
@@ -217,6 +218,12 @@ func Execute() error {
 		MaskService:      maskService,
 		Root:             rootFS,
 		WebProcStore:     processor.NewStore(),
+	}
+
+	// Human approval service for guarded commands: interactive modes ask via
+	// the terminal printer; ACP mode installs its own service in acpFlow.
+	if !root.ACP {
+		state.AskService = ask.NewPrinterService(currentPrinter)
 	}
 
 	// Set state in FileGuard for read-only mode enforcement.
