@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/wmentor/go-magnetar/internal/gmutex"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
@@ -112,16 +111,9 @@ func validateJSONObject(rawJSON string) error {
 }
 
 func executeTool(ctx context.Context, tool tools.Tool, rawJSON []byte) string {
-	if !tool.IsAgent {
-		if tool.Sequential {
-			gmutex.Lock()
-			defer gmutex.Unlock()
-		} else {
-			gmutex.RLock()
-			defer gmutex.RUnlock()
-		}
-	}
-
+	// No locking here: /tool runs a single tool call outside any ask loop,
+	// so there is no batch to serialize against. Taking a lock would only
+	// risk deadlocks with tools that launch nested agents (agent_*, flow_*).
 	return tool.Execute(ctx, rawJSON)
 }
 
