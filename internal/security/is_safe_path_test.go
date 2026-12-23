@@ -409,7 +409,7 @@ func TestIsSafePath(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Helper()
-			got := IsSafePath(tt.state, tt.filename)
+			got := IsSafePath(t.Context(), tt.state, tt.filename)
 			if got != tt.want {
 				t.Errorf("IsSafePath() = %v, want %v", got, tt.want)
 			}
@@ -645,7 +645,7 @@ func TestIsSafePathEdgeCases(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Helper()
-			got := IsSafePath(tt.state, tt.filename)
+			got := IsSafePath(t.Context(), tt.state, tt.filename)
 			if got != tt.want {
 				t.Errorf("IsSafePath() = %v, want %v", got, tt.want)
 			}
@@ -697,7 +697,7 @@ func TestIsSafePathConcurrent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			t.Helper()
-			got := IsSafePath(tt.state, tt.filename)
+			got := IsSafePath(t.Context(), tt.state, tt.filename)
 			if got != tt.want {
 				t.Errorf("IsSafePath() = %v, want %v", got, tt.want)
 			}
@@ -795,7 +795,7 @@ func TestNormalizePath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			t.Helper()
-			got, err := NormalizePath(tt.state, tt.filename)
+			got, err := NormalizePath(t.Context(), tt.state, tt.filename)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("NormalizePath() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -855,7 +855,7 @@ func TestNormalizePathEdgeCases(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			t.Helper()
-			got, err := NormalizePath(tt.state, tt.filename)
+			got, err := NormalizePath(t.Context(), tt.state, tt.filename)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("NormalizePath() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -932,7 +932,7 @@ func TestNormalizePathTildeExpansion(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			t.Helper()
-			got, err := NormalizePath(tt.state, tt.filename)
+			got, err := NormalizePath(t.Context(), tt.state, tt.filename)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("NormalizePath() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -1005,7 +1005,7 @@ func TestIsSafePathTildeExpansion(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			t.Helper()
-			got := IsSafePath(tt.state, tt.filename)
+			got := IsSafePath(t.Context(), tt.state, tt.filename)
 			if got != tt.want {
 				t.Errorf("IsSafePath() = %v, want %v", got, tt.want)
 			}
@@ -1022,7 +1022,7 @@ func TestIsSafePathTildeExpansion(t *testing.T) {
 		filename := "~/test.txt"
 
 		// Should be safe (no dangerous patterns)
-		if !IsSafePath(state, filename) {
+		if !IsSafePath(t.Context(), state, filename) {
 			t.Errorf("IsSafePath() should return true for safe tilde path")
 		}
 

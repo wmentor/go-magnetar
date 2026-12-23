@@ -126,7 +126,7 @@ func (t *Tool) Exec(ctx context.Context, params *ExecParams) (any, error) {
 	// #nosec G204 -- command validation is done in checkSecurity
 	cmd := exec.CommandContext(ctx, "sh", "-c", params.Command)
 	cmd.Stdin = strings.NewReader(params.Stdin)
-	cmd.Dir = t.state.Root.Name()
+	cmd.Dir = t.state.RootFor(ctx).Name()
 
 	cmd.Env = makeEnvs()
 

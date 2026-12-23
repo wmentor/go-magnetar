@@ -120,6 +120,7 @@ Otherwise the CLI rejects daemon mode with: `Daemon mode is only available for M
 
 - The HTTP endpoint is **unauthenticated**. The code default for `acp.server.host` is empty (all interfaces); the generated config template sets `localhost`. Bind to `localhost` or enable TLS when exposing the endpoint beyond the local machine.
 - Filesystem access via `fs/read_text_file` / `fs/write_text_file` is sandboxed per session to the `cwd` passed in `session/new` (deny-by-default `FileGuard`); see [acp.md](./acp.md#filesystem-sandbox).
+- **Agent file tools are also cwd-sandboxed per session**: each session gets its own `FileGuard` rooted at the session `cwd`, installed into the prompt context via `plugin.WithFileGuard`. Tools (`file_read`, `file_write`, `edit`, `file_list`, `exec`, `system_grep`, `local_changes`) resolve paths against the session `cwd`, and project context (`AGENTS.md` / `CLAUDE.md`) is loaded from it. See [acp_session.md](./acp_session.md#session-lifecycle).
 - **Command approval is delegated to the client**: commands that the security `ExecGuard` flags as `ask` (or that match no rule) trigger an outgoing `session/request_permission` request; the human user decides in the IDE. Rejection, cancellation, protocol errors and stream shutdown all deny the command (fail-closed). See [acp.md](./acp.md#supported-acp-methods).
 
 ## Protocol Capabilities and Limitations
@@ -137,7 +138,7 @@ Supported incoming methods: `initialize`, `authenticate`, `session/new`, `sessio
 Further limitations:
 
 - **Permission requests in HTTP mode are per-POST**: the outgoing `session/request_permission` request and the client's response must travel within the same POST stream; a response arriving on a different POST is not correlated and the command is denied when the stream ends. Use stdio mode for full permission support.
-- **Filesystem access is cwd-restricted**: `fs/read_text_file` / `fs/write_text_file` only work inside the `cwd` passed to `session/new` (deny-by-default guard).
+- **Filesystem access is cwd-restricted**: both `fs/read_text_file` / `fs/write_text_file` and the agent's own file tools only work inside the `cwd` passed to `session/new` (deny-by-default guard).
 - **HTTP transport is ndjson request/response, not WebSocket**: each POST body is a self-contained stream of JSON-RPC messages (see the HTTP session caveat above).
 - `mcpServers` passed to `session/new` is accepted but ignored.
 

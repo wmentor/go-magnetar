@@ -67,7 +67,8 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 
 	t.printer.ToolCall(printer.IconSave, "file_write", "file", params.Filename)
 
-	if t.state.Root == nil {
+	root := t.state.RootFor(ctx)
+	if root == nil {
 		t.printer.Error("file_write: root filesystem is not set", "file", params.Filename)
 		return nil, errors.New("root filesystem is not set")
 	}
@@ -81,21 +82,21 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 	}
 
 	// Create directories if they don't exist
-	writePath, err := security.NormalizePath(t.state, params.Filename)
+	writePath, err := security.NormalizePath(ctx, t.state, params.Filename)
 	if err != nil {
 		t.printer.Error("file_write: failed to normalize path", "file", params.Filename, "err", err)
 		return nil, fmt.Errorf("file_write: failed to normalize path: %w", err)
 	}
 	writeDir := filepath.Dir(writePath)
 
-	if err := t.state.Root.MkdirAll(writeDir, 0o755); err != nil {
+	if err := root.MkdirAll(writeDir, 0o755); err != nil {
 		t.printer.Error("file_write: failed to create directories", "file", params.Filename, "dir", writeDir, "err", err)
 		return nil, fmt.Errorf("file_write: failed to create directories: %w", err)
 	}
 
 	ext := strings.ToLower(filepath.Ext(params.Filename))
 	if wc, err := codec.GetWriteCodec(ext); err == nil {
-		if err = t.state.Root.WriteFile(writePath, []byte{}, 0o644); err != nil {
+		if err = root.WriteFile(writePath, []byte{}, 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
@@ -112,13 +113,13 @@ func (t *Tool) Exec(ctx context.Context, params *FileWriteParams) (any, error) {
 	if _, err := codec.GetCodec(ext); err == nil {
 		// For codec-handled formats, write directly without validation
 		// The codec will handle the file during read operations
-		if err := t.state.Root.WriteFile(writePath, []byte(params.Content), 0o644); err != nil {
+		if err := root.WriteFile(writePath, []byte(params.Content), 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
 	} else {
 		// For plain text files, write directly
-		if err := t.state.Root.WriteFile(writePath, []byte(params.Content), 0o644); err != nil {
+		if err := root.WriteFile(writePath, []byte(params.Content), 0o644); err != nil {
 			t.printer.Error("file_write: failed to write file", "file", params.Filename, "err", err)
 			return nil, fmt.Errorf("file_write: failed to write file: %w", err)
 		}
