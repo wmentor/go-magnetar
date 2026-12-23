@@ -33,3 +33,6 @@ var ErrUnsupportedVersion = errors.New("acp/session: unsupported session format 
 
 // ErrInvalidSessionData is returned when a persisted session payload is structurally invalid (e.g. an envelope without messages).
 var ErrInvalidSessionData = errors.New("acp/session: invalid session payload")
+
+// ErrSessionBusy is returned when CloseSession or DeleteSession targets a session with an in-flight prompt.
+var ErrSessionBusy = errors.New("acp/session: session busy")

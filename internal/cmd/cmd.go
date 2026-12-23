@@ -276,7 +276,7 @@ func Execute() error {
 	}
 
 	if root.ACP {
-		acpFlow(state, root.Agent)
+		acpFlow(state, root.Agent, root.ConfigDir)
 		return nil
 	}
 

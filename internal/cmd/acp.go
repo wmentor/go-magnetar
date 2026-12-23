@@ -26,13 +26,19 @@ var _ acp.SessionBackend = (*session.Manager)(nil)
 // serves newline-delimited JSON-RPC over POST requests on acp.server.*.
 // The default printer is already silenced in Execute, so stdout carries
 // only protocol JSON; all diagnostics go to stderr.
-func acpFlow(state *plugin.State, agentName string) {
+func acpFlow(state *plugin.State, agentName, configDir string) {
 	// Install the ACP approval service: guarded commands ask the client via
 	// outgoing session/request_permission requests instead of the terminal.
 	askSvc := acp.NewAskService()
 	state.AskService = askSvc
 
-	backend := session.NewManager(state, agentName)
+	// Persistence is enabled under <config_dir>/acp-sessions/ so session/load
+	// works end-to-end: histories are auto-saved after every prompt and
+	// restored by Manager.LoadSession. Retention keeps the most recently
+	// active acp.session.max_sessions sessions in memory and on disk
+	// (default 30); busy sessions are always exempt.
+	backend := session.NewManagerWithStore(state, agentName, configDir)
+	backend.SetMaxSessions(acpSessionMaxSessions(state))
 
 	mode := validateACPMode(state.Config.String("acp.mode"))
 	if mode == "" {
@@ -42,6 +48,10 @@ func acpFlow(state *plugin.State, agentName string) {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// On shutdown cancel in-flight prompts and close every session guard
+	// exactly once. Persisted history files survive shutdown.
+	defer backend.CloseAll()
 
 	if mode == "stdio" {
 		if err := acp.ServeWithBinder(ctx, os.Stdin, os.Stdout, backend, version.GetVersion(), askSvc); err != nil {
@@ -104,6 +114,13 @@ func validateACPMode(mode string) string {
 	default:
 		return ""
 	}
+}
+
+// acpSessionMaxSessions reads the unified session retention limit from
+// acp.session.max_sessions (config default: 30). Zero or negative values
+// disable both in-memory eviction and disk pruning.
+func acpSessionMaxSessions(state *plugin.State) int {
+	return state.Config.Int("acp.session.max_sessions")
 }
 
 // acpListenAddr builds the HTTP listen address from acp.server.host and

@@ -151,6 +151,45 @@ func TestACPEndpoint(t *testing.T) {
 	}
 }
 
+func TestACPSessionMaxSessions(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		yaml string
+		want int
+	}{
+		{name: "default 30", yaml: "", want: 30},
+		{
+			name: "explicit limit",
+			yaml: "acp:\n  session:\n    max_sessions: 10\n",
+			want: 10,
+		},
+		{
+			name: "zero disables retention",
+			yaml: "acp:\n  session:\n    max_sessions: 0\n",
+			want: 0,
+		},
+		{
+			name: "negative disables retention",
+			yaml: "acp:\n  session:\n    max_sessions: -1\n",
+			want: -1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			state := newACPTestState(t, tt.yaml)
+
+			if got := acpSessionMaxSessions(state); got != tt.want {
+				t.Fatalf("acpSessionMaxSessions() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestACPHTTPHandler(t *testing.T) {
 	t.Parallel()
 

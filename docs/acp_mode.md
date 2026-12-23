@@ -47,6 +47,8 @@ acp:
     key: ""  # path to TLS private key (empty for HTTP, required for HTTPS)
     tls: false  # enable TLS encryption (default: false)
     endpoint: "/acp"  # HTTP endpoint path (default: /acp)
+  session:
+    max_sessions: 30  # keep the 30 most recently active sessions in memory and on disk (default: 30; 0 disables retention)
 ```
 
 | Key | Type | Code default | Description |
@@ -58,6 +60,7 @@ acp:
 | `acp.server.key` | string | `""` | Path to TLS private key (required when `tls: true`) |
 | `acp.server.tls` | boolean | `false` | Enable TLS (`ListenAndServeTLS` instead of `ListenAndServe`) |
 | `acp.server.endpoint` | string | `/acp` | HTTP endpoint path |
+| `acp.session.max_sessions` | integer | `30` | Unified session retention limit. The most recently active sessions stay registered in memory (older idle sessions are evicted on new registrations) and the most recently updated history files stay on disk (older files are deleted after every save). Busy sessions are always exempt. Evicted-but-kept sessions can be restored via `session/load`; pruned histories are gone. `0` or a negative value disables both. |
 
 Defaults are defined in `internal/config/config.go`. Environment variables follow the standard `MAGNETAR_{SECTION}_{PARAM}` mapping (e.g. `MAGNETAR_ACP_MODE` → `acp.mode`, `MAGNETAR_ACP_SERVER_PORT` → `acp.server.port`).
 
@@ -121,7 +124,8 @@ EOF
 
 Notes:
 
-- **Guard lifecycle**: session guards are owned by the shared registry and closed exactly once on server shutdown — never at the end of an individual POST. Unknown session IDs are still rejected with `ErrUnknownSession`.
+- **Guard lifecycle**: protocol-layer session guards are owned by the shared registry and closed exactly once on server shutdown (or dropped by `session/delete`) — never at the end of an individual POST. Unknown session IDs are still rejected with `ErrUnknownSession`. Backend sessions (agent + agent-side guard) are additionally subject to the retention limit (`acp.session.max_sessions`) and are all closed via `Manager.CloseAll` on shutdown; kept histories survive both.
+- **History replay stays within one POST**: a `session/load` in HTTP mode replays the full stored history as `session/update` notifications within the same POST stream, before the response — the replay cannot span POSTs.
 - **Concurrency**: the registry is mutex-protected; concurrent POSTs prompting different sessions are race-free.
 - **Permissions remain per-POST**: the outgoing `session/request_permission` request and the client's response must travel within the **same** POST stream (see limitations below). Use stdio mode for full permission support.
 - Stdio mode is unchanged: one `Serve` call per connection with a private per-connection registry; guards are closed when the connection ends.
@@ -138,7 +142,17 @@ Otherwise the CLI rejects daemon mode with: `Daemon mode is only available for M
 
 ## Shutdown
 
-`acpFlow` derives its context from `signal.NotifyContext` (`SIGINT`, `SIGTERM`). In HTTP mode the server shuts down gracefully with a 5-second timeout; the shared session registry is then closed (`registry.CloseAll()`), closing every session guard exactly once. In stdio mode, a signal cancels the context and the process exits with code 1, reporting `ACP stdio server failed: context canceled` on stderr (clean exit 0 happens on stdin EOF).
+`acpFlow` derives its context from `signal.NotifyContext` (`SIGINT`, `SIGTERM`). On shutdown `defer backend.CloseAll()` cancels every in-flight prompt, waits for the prompts to unwind and closes every backend session guard exactly once (persisted history files are kept). In HTTP mode the server additionally shuts down gracefully with a 5-second timeout and the shared protocol-layer session registry is closed (`registry.CloseAll()`), closing every `fs/*` guard exactly once. In stdio mode, a signal cancels the context and the process exits with code 1, reporting `ACP stdio server failed: context canceled` on stderr (clean exit 0 happens on stdin EOF).
+
+### Session retention
+
+The manager keeps the `acp.session.max_sessions` (default `30`) most recently active sessions, both in memory and on disk:
+
+- **In memory**: when a new session is created or loaded beyond the limit, the least recently active idle sessions are evicted (agent released, agent-side `FileGuard` closed). Eviction does **not** delete their history files — an evicted session can be restored via `session/load` with the same session ID and cwd.
+- **On disk**: after every successful auto-save the store is pruned to the most recently updated history files; older files are **deleted**. Files belonging to live sessions are exempt. A session appears on disk only after its first completed (or cancelled) prompt.
+- **Busy sessions** (a prompt in flight or queued) are never evicted or pruned.
+
+Set `max_sessions: 0` to disable both. Clients can delete a session explicitly via `session/delete` (removes the history file from disk and closes a live session; busy sessions are refused — cancel first). Embedders can also close sessions without deleting history via `Manager.CloseSession` (refuses busy sessions with `ErrSessionBusy`; unknown IDs are an idempotent no-op). Note: in HTTP mode the protocol-layer registry entry for an evicted ID stays until shutdown; a prompt on it fails with `ErrUnknownSession` until the session is loaded again (`session/delete` drops the entry immediately).
 
 ## Security Notes
 
@@ -154,10 +168,13 @@ The `initialize` response advertises the following capabilities:
 - `protocolVersion: 1` — only ACP protocol version 1 is supported (the server responds with its own version if the client requests another one).
 - `promptCapabilities.embeddedContext: true` — embedded text resources in prompts are supported.
 - `promptCapabilities.image: false`, `promptCapabilities.audio: false` — **image and audio prompt content are not supported**.
-- `loadSession: true` — the `session/load` RPC method is implemented in the protocol core and advertised because `*session.Manager` implements the optional `acp.SessionLoader` interface (see [acp.md](./acp.md#history-replay-sessionload)). **However, resuming sessions does not work end-to-end in `--acp` mode yet**: the CLI still constructs the manager via `session.NewManager` (persistence disabled), so every `session/load` fails with an internal error wrapping `session.ErrNoStore`. Opt-in auto-save to `<config_dir>/acp-sessions/` plus `Manager.LoadSession` exist in the session manager (see [acp_session.md](./acp_session.md#session-persistence)); the CLI switch to `NewManagerWithStore` is a separate wiring change.
+- `loadSession: true` — the `session/load` RPC method is implemented in the protocol core and advertised because `*session.Manager` implements the optional `acp.SessionLoader` interface (see [acp.md](./acp.md#history-replay-sessionload)). Resuming works end-to-end in `--acp` mode: `acpFlow` constructs the manager via `session.NewManagerWithStore`, histories are auto-saved to `<config_dir>/acp-sessions/<sessionID>.json` after every `end_turn`/`cancelled` prompt, and `session/load` restores them with full history replay (see [acp_session.md](./acp_session.md#session-persistence)). Token counters and summarizer state are not restored — only the message history.
+- `sessionCapabilities.list: {}` — the standard ACP `session/list` method is advertised because `*session.Manager` implements the optional `acp.SessionLister` interface. It returns live and persisted sessions in the spec's SessionInfo shape (`{sessions: [{sessionId, cwd, updatedAt, _meta: {live, busy, persisted}}], nextCursor}`), most recently updated first, with an optional canonical-`cwd` filter and opaque-cursor pagination (internal page size 50) — so clients can discover sessions to resume via `session/load`, including ones evicted by the retention limit or left from a previous process.
+- `sessionCapabilities.delete: {}` — the standard ACP `session/delete` method is advertised because `*session.Manager` implements the optional `acp.SessionDeleter` interface. Deleting removes the history file **from disk** and closes a live session; unknown/already-deleted IDs succeed silently; busy sessions are refused (cancel first).
+- `sessionCapabilities.title: {}` — the standard ACP `session/set_title` method is advertised because `*session.Manager` implements the optional `acp.SessionTitler` interface. Session titles are auto-generated from the first user message (whitespace-collapsed, truncated to 80 runes, no LLM) and announced via `session_info_update` after the first prompt; `session/set_title` sets a manual override (empty title clears it). Titles appear in `session/list` results and survive restarts.
 - `authenticate` is a no-op that always succeeds (no authentication required).
 
-Supported incoming methods: `initialize`, `authenticate`, `session/new`, `session/load`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`. `session/load` validates the session ID as a canonical UUID, canonicalizes `cwd` like `session/new`, rejects already-loaded sessions, and replays the stored history as `session/update` notifications before its response (all within the same connection/POST stream); `mcpServers` is accepted but ignored. The server also issues the outgoing agent-to-client request `session/request_permission` and correlates the client's response by JSON-RPC id. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.
+Supported incoming methods: `initialize`, `authenticate`, `session/new`, `session/load`, `session/list`, `session/delete`, `session/set_title`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`. `session/load` validates the session ID as a canonical UUID, canonicalizes `cwd` like `session/new`, and replays the stored history as `session/update` notifications before its response (all within the same connection/POST stream). Loading an already-loaded **idle** session is idempotent: the history is re-replayed without recreating the session (clients such as Zed re-load live sessions to re-render history); loading a session with an in-flight prompt on the same connection is rejected as busy. `mcpServers` is accepted but ignored. The server also issues the outgoing agent-to-client request `session/request_permission` and correlates the client's response by JSON-RPC id. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.
 
 Further limitations:
 

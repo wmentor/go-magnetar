@@ -239,6 +239,50 @@ type server struct {
 	reqSeq  atomic.Uint64
 	pendMu  sync.Mutex
 	pending map[uint64]chan *rpcInResponse // outgoing request id -> response channel
+
+	// promptMu guards prompts, the per-connection count of in-flight
+	// session/prompt handlers. session/load consults it to reject reloading
+	// a session whose history is being mutated by a running prompt. In
+	// shared-registry (HTTP) mode prompts on other connections are not
+	// visible here; the backend's own busy check covers that case.
+	promptMu sync.Mutex
+	prompts  map[string]int // sessionID -> in-flight prompt count
+}
+
+// promptInFlight reports whether this connection has a running session/prompt
+// handler for the given session.
+func (s *server) promptInFlight(sessionID string) bool {
+	s.promptMu.Lock()
+	defer s.promptMu.Unlock()
+
+	return s.prompts[sessionID] > 0
+}
+
+// beginPrompt marks a prompt as in flight for the session. endPrompt must be
+// called when the prompt handler returns.
+func (s *server) beginPrompt(sessionID string) {
+	s.promptMu.Lock()
+	defer s.promptMu.Unlock()
+
+	if s.prompts == nil {
+		s.prompts = make(map[string]int)
+	}
+
+	s.prompts[sessionID]++
+}
+
+// endPrompt clears the in-flight mark of a finished prompt.
+func (s *server) endPrompt(sessionID string) {
+	s.promptMu.Lock()
+	defer s.promptMu.Unlock()
+
+	if s.prompts[sessionID] <= 1 {
+		delete(s.prompts, sessionID)
+
+		return
+	}
+
+	s.prompts[sessionID]--
 }
 
 // sessionState holds the per-session filesystem access control. guard is a
@@ -322,6 +366,12 @@ func (s *server) handle(ctx context.Context, req *rpcRequest) {
 		result, rerr = s.handleSessionNew(ctx, req.Params)
 	case "session/load":
 		result, rerr = s.handleSessionLoad(ctx, req.Params)
+	case "session/list":
+		result, rerr = s.handleSessionList(req.Params)
+	case "session/delete":
+		result, rerr = s.handleSessionDelete(req.Params)
+	case "session/set_title":
+		result, rerr = s.handleSessionSetTitle(req.Params)
 	case "session/prompt":
 		result, rerr = s.handleSessionPrompt(ctx, req.Params)
 	case "session/cancel":
@@ -402,10 +452,28 @@ func (s *server) handleInitialize(raw json.RawMessage) (any, *rpcError) {
 	// SessionLoader extension; plain backends keep the capability off.
 	_, canLoad := s.backend.(SessionLoader)
 
+	// Advertise sessionCapabilities.list / sessionCapabilities.delete only
+	// when the backend implements the optional SessionLister / SessionDeleter
+	// extensions, per the ACP v1 capability shape (empty object = supported).
+	var caps sessionCapabilities
+
+	if _, canList := s.backend.(SessionLister); canList {
+		caps.List = &struct{}{}
+	}
+
+	if _, canDelete := s.backend.(SessionDeleter); canDelete {
+		caps.Delete = &struct{}{}
+	}
+
+	if _, canTitle := s.backend.(SessionTitler); canTitle {
+		caps.Title = &struct{}{}
+	}
+
 	return &initializeResult{
 		ProtocolVersion: protocolVersion,
 		AgentCapabilities: agentCapabilities{
-			LoadSession: canLoad,
+			LoadSession:         canLoad,
+			SessionCapabilities: caps,
 			PromptCapabilities: promptCapabilities{
 				Image:           false,
 				Audio:           false,
@@ -496,6 +564,11 @@ func (s *server) handleSessionPrompt(ctx context.Context, raw json.RawMessage) (
 		return nil, invalidParams(ErrUnknownSession)
 	}
 
+	// Mark the prompt in flight so a concurrent session/load on this
+	// connection is rejected instead of replaying a mutating history.
+	s.beginPrompt(params.SessionID)
+	defer s.endPrompt(params.SessionID)
+
 	text := promptText(params.Prompt)
 
 	notify := func(ev NotifyEvent) {
@@ -555,6 +628,8 @@ func (s *server) sendUpdate(sessionID string, ev NotifyEvent) {
 		}
 	case "tool_call", "tool_call_update":
 		update = s.toolUpdate(sessionID, ev)
+	case KindSessionInfoUpdate:
+		update = sessionInfoUpdate{SessionUpdate: KindSessionInfoUpdate, Title: ev.Title}
 	default:
 		// Unknown kinds are forwarded as text chunks to stay forward-compatible.
 		update = chunkUpdate{
