@@ -5,6 +5,7 @@ cmd/go-magnetar/main.go          — entry point; blank plugin imports
 internal/
   acp/
     acp.go                       — ACP (Agent Client Protocol) JSON-RPC 2.0 server: Serve, SessionBackend, dispatch
+    registry.go                  — SessionRegistry (shared session/guard state across Serve calls), ServeWithRegistry
     types.go                     — JSON-RPC + ACP request/response structs
     errors.go                    — Err-prefixed sentinel errors
     guardconfig.go               — minimal plugin.Config for per-session FileGuards (cwd as the only rw rule)
@@ -566,7 +567,7 @@ See [acp.md](./acp.md) for the public API, supported methods, streaming updates,
 
 ## ACP Session Manager (`internal/acp/session`)
 
-The `internal/acp/session` package implements the `acp.SessionBackend` contract on top of the chat agent: `NewManager(state, agentName)` spawns per-session `agent.Agent` instances (`NewSession` returns a UUID session ID), `Prompt` runs `agent.ProcessInput` + `agent.AskLoop` with a streaming handler that maps `stream.Handler` events to plain `notify(kind, text)` callbacks (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`), and `Cancel` cancels the in-flight prompt. Stop reasons: `end_turn`, `cancelled`, `refusal`. Prompts are serialized per session; different sessions run in parallel. The package does not import `internal/acp` and is independently testable. `acpFlow` (`internal/cmd/acp.go`) constructs the manager via `session.NewManager(state, agentName)` and passes it to `acp.Serve` as the backend; a compile-time assertion in that file enforces the contract.
+The `internal/acp/session` package implements the `acp.SessionBackend` contract on top of the chat agent: `NewManager(state, agentName)` spawns per-session `agent.Agent` instances (`NewSession` returns a UUID session ID), `Prompt` runs `agent.ProcessInput` + `agent.AskLoop` with a streaming handler that maps `stream.Handler` events to plain `notify(kind, text)` callbacks (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`), and `Cancel` cancels the in-flight prompt. Stop reasons: `end_turn`, `cancelled`, `refusal`. Prompts are serialized per session; different sessions run in parallel. The package does not import `internal/acp` and is independently testable. `acpFlow` (`internal/cmd/acp.go`) constructs the manager via `session.NewManager(state, agentName)` and passes it as the backend — `acp.ServeWithBinder` over stdio, `acp.ServeWithRegistry` (shared session registry across POSTs) over HTTP; a compile-time assertion in that file enforces the contract.
 
 See [acp_session.md](./acp_session.md) for the public API, notify mapping, concurrency model, and known limitations, and [acp_mode.md](./acp_mode.md) for CLI usage.
 

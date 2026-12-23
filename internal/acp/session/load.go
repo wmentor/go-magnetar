@@ -2,10 +2,14 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 
 	"github.com/google/uuid"
+
+	"github.com/wmentor/go-magnetar/internal/acp"
 )
 
 // LoadSession restores a previously persisted session under the client-
@@ -50,12 +54,12 @@ func (m *Manager) LoadSession(_ context.Context, sessionID, cwd string) error {
 	m.mu.Unlock()
 
 	if exists {
-		return fmt.Errorf("acp/session: load session %q: %w", sessionID, ErrSessionExists)
+		return mapLoadError(sessionID, fmt.Errorf("acp/session: load session %q: %w", sessionID, ErrSessionExists))
 	}
 
 	msgs, storedCwd, err := m.store.load(sessionID)
 	if err != nil {
-		return err
+		return mapLoadError(sessionID, err)
 	}
 
 	canonicalCwd, err := canonicalizeCwd(cwd)
@@ -89,10 +93,27 @@ func (m *Manager) LoadSession(_ context.Context, sessionID, cwd string) error {
 	// guard is closed to avoid leaks.
 	if err := m.registerSession(sessionID, s); err != nil {
 		s.closeGuard()
-		return err
+		return mapLoadError(sessionID, err)
 	}
 
 	return nil
+}
+
+// mapLoadError annotates persistence lookup failures with the plain-typed
+// sentinels of the ACP protocol core so the protocol layer can map them to
+// JSON-RPC error codes without importing this package: a missing persisted
+// file additionally wraps acp.ErrUnknownSession, a live-session collision
+// additionally wraps acp.ErrSessionBusy. The package-local sentinels stay in
+// the chain. All other errors are returned unchanged.
+func mapLoadError(sessionID string, err error) error {
+	switch {
+	case errors.Is(err, ErrSessionNotFound) || errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("acp/session: load session %q: %w: %w", sessionID, err, acp.ErrUnknownSession)
+	case errors.Is(err, ErrSessionExists):
+		return fmt.Errorf("acp/session: load session %q: %w: %w", sessionID, err, acp.ErrSessionBusy)
+	default:
+		return err
+	}
 }
 
 // canonicalizeCwd resolves cwd to an absolute, symlink-free path, mirroring

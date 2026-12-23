@@ -89,6 +89,12 @@ func NewManagerWithStore(state *plugin.State, agentName, dir string) *Manager {
 // NewSession creates a new agent session rooted at cwd and returns its unique
 // session ID.
 //
+// cwd is canonicalized (filepath.Abs + filepath.EvalSymlinks) exactly like
+// session/load, so the session sandbox references a symlink-free base
+// directory regardless of how the caller resolved the path. The ACP protocol
+// layer canonicalizes cwd before calling NewSession; doing it here as well
+// keeps direct callers consistent (canonicalization is idempotent).
+//
 // A per-session security.FileGuard rooted at cwd is created and bound to the
 // session state (for read-only enforcement). Project context (AGENTS.md /
 // CLAUDE.md) is loaded from cwd, and every prompt runs with the guard
@@ -99,7 +105,12 @@ func (m *Manager) NewSession(_ context.Context, cwd string) (string, error) {
 		return "", ErrNilState
 	}
 
-	return m.createSession(uuid.NewString(), cwd)
+	canonicalCwd, err := canonicalizeCwd(cwd)
+	if err != nil {
+		return "", err
+	}
+
+	return m.createSession(uuid.NewString(), canonicalCwd)
 }
 
 // createSession builds a session under the given fixed ID and registers it

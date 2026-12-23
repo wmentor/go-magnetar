@@ -4,7 +4,7 @@ The `internal/acp/session` package bridges the existing chat agent (`internal/ag
 
 The package imports `internal/acp` only for the plain-typed `NotifyEvent`/`NotifyFunc` streaming contract (no dependency on the protocol server itself). The protocol core defines the backend interface; `*session.Manager` satisfies it method-for-method (verified by a compile-time assertion in `manager_test.go`).
 
-> **Status:** The session manager is implemented, unit-tested and wired into the CLI: `acpFlow` (`internal/cmd/acp.go`) constructs it via `session.NewManager(state, agentName)` and passes it to `acp.Serve` when launched with `--acp`. See [ACP server mode](./acp_mode.md).
+> **Status:** The session manager is implemented, unit-tested and wired into the CLI: `acpFlow` (`internal/cmd/acp.go`) constructs it via `session.NewManager(state, agentName)` and passes it to the ACP protocol server (`acp.ServeWithBinder` / `acp.ServeWithRegistry`) when launched with `--acp`. See [ACP server mode](./acp_mode.md).
 
 ## Package layout
 
@@ -12,12 +12,14 @@ The package imports `internal/acp` only for the plain-typed `NotifyEvent`/`Notif
 |---|---|
 | `internal/acp/session/manager.go` | `Manager`, session lifecycle, prompt execution, cancellation, stop-reason constants, best-effort auto-save |
 | `internal/acp/session/store.go` | `store` — atomic on-disk persistence of session histories under `<config_dir>/acp-sessions/`, envelope/legacy payload parsing |
-| `internal/acp/session/load.go` | `Manager.LoadSession` — restores a persisted session under a client-requested UUID with strict ID/cwd validation |
+| `internal/acp/session/load.go` | `Manager.LoadSession` — restores a persisted session under a client-requested UUID with strict ID/cwd validation; `mapLoadError` annotates lookup failures with the protocol-core sentinels (`acp.ErrUnknownSession`, `acp.ErrSessionBusy`) via multi-`%w` wrapping |
+| `internal/acp/session/replay.go` | `Manager.SessionMessages` — `acp.SessionLoader` adapter converting `agent.Messages()` to plain `acp.ReplayMessage` values for `session/load` history replay; `ErrLoadNotSupported` |
 | `internal/acp/session/notify.go` | `notifyHandler` — adapts `stream.Handler` + `stream.ToolLifecycleHandler` events to structured `acp.NotifyEvent` callbacks; notify-kind constants, tool-kind mapping, location/output extraction |
 | `internal/acp/session/errors.go` | `Err`-prefixed sentinel errors and package doc comment |
 | `internal/acp/session/manager_test.go` | Lifecycle, cancellation, refusal, history-persistence tests with fake HTTP infrastructure (no real LLM) |
 | `internal/acp/session/store_test.go` | Auto-save, atomic write, permissions, envelope/legacy parsing tests |
 | `internal/acp/session/load_test.go` | `LoadSession` validation, restore, cwd security, guard-leak and concurrency tests |
+| `internal/acp/session/replay_test.go` | `SessionMessages` adapter tests: role/tool-call conversion, multi-part content flattening, unknown session, store-less manager |
 | `internal/acp/session/notify_test.go` | Table-driven tests of the stream-event → notify-kind mapping |
 
 ## Public API
@@ -40,6 +42,10 @@ func (m *Manager) NewSession(ctx context.Context, cwd string) (string, error)
 // sessionID (canonical UUID), rooted at cwd.
 func (m *Manager) LoadSession(ctx context.Context, sessionID, cwd string) error
 
+// SessionMessages returns the stored conversation of a registered session
+// as plain acp.ReplayMessage values for the ACP session/load history replay.
+func (m *Manager) SessionMessages(sessionID string) ([]acp.ReplayMessage, error)
+
 // Prompt runs a user prompt in the given session, streaming agent output to
 // notify, and returns the stop reason.
 func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp.NotifyFunc) (string, error)
@@ -48,7 +54,7 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp
 func (m *Manager) Cancel(sessionID string)
 ```
 
-`NewSession`/`Prompt`/`Cancel` match `acp.SessionBackend` exactly (see [acp.md](./acp.md#public-api)). `LoadSession` is an optional extension detected by the protocol layer via an interface assertion.
+`NewSession`/`Prompt`/`Cancel` match `acp.SessionBackend` exactly (see [acp.md](./acp.md#public-api)). `LoadSession` + `SessionMessages` together satisfy the optional `acp.SessionLoader` extension (compile-time assertion `var _ acp.SessionLoader = (*Manager)(nil)` in `replay.go`), detected by the protocol layer via an interface assertion — this enables the `session/load` RPC method and the `loadSession: true` capability (see [acp.md](./acp.md#history-replay-sessionload)).
 
 ### Sentinel errors (`errors.go`)
 
@@ -63,6 +69,7 @@ func (m *Manager) Cancel(sessionID string)
 | `ErrNoStore` | `LoadSession` called on a `Manager` without a persistence store |
 | `ErrUnsupportedVersion` | Persisted envelope has a format version this build cannot read |
 | `ErrInvalidSessionData` | Persisted payload is structurally invalid (e.g. envelope without messages) |
+| `ErrLoadNotSupported` | `SessionMessages` called on a `Manager` without a persistence store (`replay.go`) |
 
 Agent construction failures are wrapped with `%w` (e.g. `plugin.ErrAgentNotFound` propagates through `NewSession` and `LoadSession`).
 
@@ -80,11 +87,12 @@ Cancellation is detected via `errors.Is(err, context.Canceled)` / `errors.Is(err
 
 ## Session lifecycle
 
-- **`NewSession`** shallow-copies the shared plugin state (`state.Clone()`), creates a per-session `security.FileGuard` rooted at `cwd` (deny-by-default: `cwd` is the only `"rw"` rule, see `guardconfig.go`), binds it to the cloned state for read-only enforcement, and creates a chat agent via `agent.New(agentName, clonedState, nil)` (default options, not flow-derived). The agent is registered under a fresh `uuid.NewString()` ID. Project context (`AGENTS.md` / `CLAUDE.md`) is therefore loaded from the session `cwd`, and the shared startup state is never mutated.
+- **`NewSession`** canonicalizes `cwd` (`filepath.Abs` + `filepath.EvalSymlinks`, idempotent — the ACP protocol layer canonicalizes before calling, doing it here keeps direct callers consistent), shallow-copies the shared plugin state (`state.Clone()`), creates a per-session `security.FileGuard` rooted at the canonical `cwd` (deny-by-default: `cwd` is the only `"rw"` rule, see `guardconfig.go` — an intentional mirror of the protocol-layer `acp/guardconfig.go`; the types cannot be shared because this package imports `acp`), binds it to the cloned state for read-only enforcement, and creates a chat agent via `agent.New(agentName, clonedState, nil)` (default options, not flow-derived). The agent is registered under a fresh `uuid.NewString()` ID. Project context (`AGENTS.md` / `CLAUDE.md`) is therefore loaded from the session `cwd`, and the shared startup state is never mutated.
 - **`cwd` sandboxes agent file tools.** `Prompt` installs the session guard into the prompt context via `plugin.WithFileGuard`. Filesystem-aware tools (`file_read`, `file_write`, `edit`, `file_list`, `exec`, `system_grep`, `local_changes`, `smtp` attachments) resolve the effective sandbox via `state.RootFor(ctx)`, which prefers the context override over `state.Root`. Relative paths resolve against the session `cwd`; paths outside it are denied. This complements the protocol-level `fs/*` guards in the ACP core (see [acp.md](./acp.md#filesystem-sandbox)).
 - **`Prompt`** looks up the session, serializes prompts within it, applies text preprocessors via `agent.ProcessInput` (same as the interactive REPL), then runs `agent.AskLoop` with a streaming handler. Conversation history persists in the agent instance across prompts within a session.
 - **`Cancel`** cancels the context of the in-flight prompt. It is a no-op for idle or unknown sessions, safe to call repeatedly, and the session remains usable afterwards.
-- **`LoadSession`** restores a persisted session under a client-requested ID. The ID must be a canonical UUID (`uuid.Parse` plus round-trip check — urn/braced/uppercase forms and path separators are rejected). The persisted file is read from `<config_dir>/acp-sessions/<sessionID>.json`. When the envelope stores a cwd, the requested cwd (canonicalized via `filepath.Abs` + `filepath.EvalSymlinks`, mirroring `handleSessionNew`) must match it; legacy bare-array files bind to the requested cwd. The session is built exactly like a fresh one (state clone, per-session `FileGuard`, chat agent), history is restored via `agent.SetMessages` **before** registration, and check-and-register is atomic under `Manager.mu` — concurrent loads of the same ID yield exactly one success, losers get `ErrSessionExists` and their freshly built guard is closed. On any failure after guard creation the guard is closed to avoid leaks.
+- **`LoadSession`** restores a persisted session under a client-requested ID. The ID must be a canonical UUID (`uuid.Parse` plus round-trip check — urn/braced/uppercase forms and path separators are rejected). The persisted file is read from `<config_dir>/acp-sessions/<sessionID>.json`. When the envelope stores a cwd, the requested cwd (canonicalized via `filepath.Abs` + `filepath.EvalSymlinks`, mirroring `handleSessionNew`) must match it; legacy bare-array files bind to the requested cwd. The session is built exactly like a fresh one (state clone, per-session `FileGuard`, chat agent), history is restored via `agent.SetMessages` **before** registration, and check-and-register is atomic under `Manager.mu` — concurrent loads of the same ID yield exactly one success, losers get `ErrSessionExists` and their freshly built guard is closed. On any failure after guard creation the guard is closed to avoid leaks. Persistence lookup failures are annotated by `mapLoadError` with the protocol-core sentinels using multi-`%w` wrapping: a missing persisted file additionally wraps `acp.ErrUnknownSession`, a live-session collision additionally wraps `acp.ErrSessionBusy` — the package-local sentinels stay in the chain, and the ACP protocol layer maps both to invalid-params (`-32602`) errors without importing this package.
+- **`SessionMessages`** (`replay.go`) is the `acp.SessionLoader` adapter over `LoadSession`: the protocol layer calls it only after a successful `LoadSession` to obtain the history for `session/load` replay. It converts `agent.Messages()` (go-openai `ChatCompletionMessage`) to plain `acp.ReplayMessage`/`acp.ReplayToolCall` values — multi-part content is flattened to its text parts (joined with newlines, non-text parts skipped); reasoning content is not replayed. The history is read under the per-session prompt lock so it never races an in-flight prompt mutating the agent messages. Managers without a persistence store return `ErrLoadNotSupported`; unknown sessions return `ErrUnknownSession`.
 
 ## Session persistence
 
@@ -160,7 +168,7 @@ func run(state *plugin.State) error {
 }
 ```
 
-`*session.Manager` is passed directly as the `backend` argument of `acp.Serve` by `acpFlow` (`internal/cmd/acp.go`); a compile-time assertion `var _ acp.SessionBackend = (*session.Manager)(nil)` in that file enforces the contract.
+`*session.Manager` is passed directly as the `backend` argument by `acpFlow` (`internal/cmd/acp.go`) — to `acp.ServeWithBinder` in stdio mode and to `acp.ServeWithRegistry` (with a process-scoped `acp.SessionRegistry` shared across POSTs) in HTTP mode; a compile-time assertion `var _ acp.SessionBackend = (*session.Manager)(nil)` in that file enforces the contract.
 
 ## Testing
 
@@ -175,13 +183,15 @@ Tests live in the same package and use fake infrastructure (`plugin.ClientFactor
 - Persistence: envelope round-trip, `0o600`/`0o700` permissions, atomic-save failure leaves no partial/temp files, auto-save on `end_turn`/`cancelled` only, save failure does not fail the prompt, no persistence without a store.
 - `LoadSession`: strict canonical-UUID validation (traversal/urn/braced forms), live-ID collision, missing/corrupt file, unsupported version, null messages, cwd mismatch and symlink canonicalization, legacy bare-array restore, history visible to subsequent prompts, guard closed on failed load/collision, concurrent same-ID loads yield exactly one success, concurrent load + prompt on different sessions.
 - Table-driven mapping tests for every `notifyHandler` event (including per-tool lifecycle attribution, skipped calls, execution errors, defensive flush), tool-kind mapping, location extraction, output extraction/truncation, and nil callback.
-- Compile-time assertion that `*Manager` satisfies the backend contract.
+- `SessionMessages`: role/content/tool-call conversion to plain replay types, multi-part content flattening, unknown session → `ErrUnknownSession`, store-less manager → `ErrLoadNotSupported`.
+- Compile-time assertions that `*Manager` satisfies the backend contract and the optional `acp.SessionLoader` extension.
 
 Run with `make test`.
 
 ## Known limitations
 
 - **No session eviction:** sessions are never removed from the map, so it grows unboundedly over the process lifetime. A close/eviction mechanism is planned at the wiring/protocol level.
-- **`session/load` RPC not wired yet:** the persistence backend (`LoadSession`) is implemented, but the protocol core does not yet expose the `session/load` method (`loadSession: false` capability); a separate feature adds it.
+- **CLI persistence wiring pending:** the `session/load` RPC method is implemented in the protocol core and `*Manager` satisfies `acp.SessionLoader`, so `loadSession: true` is advertised. But `acpFlow` still constructs the manager via `session.NewManager` (no store), so in `--acp` mode every load fails with `ErrNoStore` until the CLI switches to `NewManagerWithStore`.
+- **Stranded backend session on history-read failure:** if `SessionMessages` fails after a successful `LoadSession`, the backend session stays registered while the protocol layer returns an error; a retry with the same ID hits `ErrSessionExists` (mapped to busy). There is no unregister API yet.
 - **Cancel startup window:** a `Cancel` arriving between the `Prompt` session lookup and the cancel-handle store is a silent no-op (benign — the prompt has not started agent work yet).
 - **Tool output only:** tool results are forwarded as text content blocks; diff-style content (`type: "diff"`) for edit tools is not yet emitted.

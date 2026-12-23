@@ -368,8 +368,14 @@ func TestPromptAutoSave(t *testing.T) {
 			}
 
 			env := readEnvelope(t, path)
-			if env.Cwd != cwd {
-				t.Errorf("saved cwd = %q, want %q", env.Cwd, cwd)
+			// NewSession canonicalizes cwd (symlinks resolved), so compare
+			// against the resolved directory (e.g. /var -> /private/var).
+			wantCwd, cerr := filepath.EvalSymlinks(cwd)
+			if cerr != nil {
+				t.Fatalf("resolve cwd: %v", cerr)
+			}
+			if env.Cwd != wantCwd {
+				t.Errorf("saved cwd = %q, want %q", env.Cwd, wantCwd)
 			}
 			if len(env.Messages) == 0 {
 				t.Fatal("saved messages are empty")

@@ -52,8 +52,15 @@ func acpFlow(state *plugin.State, agentName string) {
 		return
 	}
 
+	// One process-scoped session registry shared by every POST: session IDs
+	// (and their cwd file guards) created in one request stay valid in later
+	// requests. Guards are closed exactly once, on server shutdown below —
+	// never at the end of an individual POST.
+	registry := acp.NewSessionRegistry()
+	defer registry.CloseAll()
+
 	mux := http.NewServeMux()
-	mux.Handle(acpEndpoint(state), newACPHTTPHandler(ctx, backend, version.GetVersion(), askSvc))
+	mux.Handle(acpEndpoint(state), newACPHTTPHandler(ctx, backend, version.GetVersion(), askSvc, registry))
 
 	listen := acpListenAddr(state)
 
@@ -120,15 +127,20 @@ func acpEndpoint(state *plugin.State) string {
 // runs with the request body as input and a flushing writer over the
 // http.ResponseWriter as output. The response is application/x-ndjson.
 //
-// The backend is shared across requests, so session IDs created via
-// session/new remain valid in subsequent POSTs. WebSocket upgrades are not
+// The backend and the session registry are shared across requests, so
+// session IDs created via session/new remain valid in subsequent POSTs:
+// session/prompt and fs/* requests resolve the session cwd guard from the
+// shared registry. Session guards are owned by the registry and closed on
+// process shutdown, not at the end of a POST. WebSocket upgrades are not
 // supported: HTTP mode is request/response ndjson only.
 //
 // Limitation: outgoing permission requests are bound per Serve call, so in
 // HTTP mode a permission request and the client's response must travel within
 // the same POST stream. Clients that answer on a separate POST will not be
 // correlated; the request then fails closed when the stream ends.
-func newACPHTTPHandler(ctx context.Context, backend acp.SessionBackend, ver string, binder acp.PermissionBinder) http.Handler {
+func newACPHTTPHandler(ctx context.Context, backend acp.SessionBackend, ver string,
+	binder acp.PermissionBinder, registry *acp.SessionRegistry,
+) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
@@ -145,7 +157,7 @@ func newACPHTTPHandler(ctx context.Context, backend acp.SessionBackend, ver stri
 		reqCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 
-		if err := acp.ServeWithBinder(reqCtx, r.Body, out, backend, ver, binder); err != nil && ctx.Err() == nil {
+		if err := acp.ServeWithRegistry(reqCtx, r.Body, out, backend, ver, binder, registry); err != nil && ctx.Err() == nil {
 			// The response stream is already committed; report failures on
 			// stderr only so the protocol stream stays clean.
 			fmt.Fprintf(os.Stderr, "ACP HTTP request failed: %v\n", err)

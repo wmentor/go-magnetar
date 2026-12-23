@@ -58,8 +58,14 @@ func TestNewSessionRootsAgentAtCwd(t *testing.T) {
 			if s.guard == nil {
 				t.Fatal("session guard is nil, want per-session FileGuard")
 			}
-			if got := s.guard.Name(); got != cwd {
-				t.Errorf("session guard root = %q, want %q", got, cwd)
+			// NewSession canonicalizes cwd (symlinks resolved), so compare
+			// against the resolved directory (e.g. /var -> /private/var).
+			wantCwd, cerr := filepath.EvalSymlinks(cwd)
+			if cerr != nil {
+				t.Fatalf("resolve cwd: %v", cerr)
+			}
+			if got := s.guard.Name(); got != wantCwd {
+				t.Errorf("session guard root = %q, want %q", got, wantCwd)
 			}
 
 			// Project context must come from the session cwd.
@@ -75,6 +81,59 @@ func TestNewSessionRootsAgentAtCwd(t *testing.T) {
 			// The shared startup state must not be mutated.
 			if m.state.Root != nil {
 				t.Error("shared state Root was mutated by NewSession")
+			}
+		})
+	}
+}
+
+// TestNewSessionCanonicalizesCwd verifies that NewSession resolves symlinked
+// cwds itself, mirroring session/load, so direct callers get a symlink-free
+// sandbox base even without protocol-layer canonicalization.
+func TestNewSessionCanonicalizesCwd(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+	}{
+		{name: "symlinked cwd resolved to real directory"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			m, _ := newTestManager(t)
+
+			base := t.TempDir()
+			realDir := filepath.Join(base, "real")
+			if err := os.Mkdir(realDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			link := filepath.Join(base, "link")
+			if err := os.Symlink(realDir, link); err != nil {
+				t.Fatal(err)
+			}
+
+			id, err := m.NewSession(t.Context(), link)
+			if err != nil {
+				t.Fatalf("NewSession error: %v", err)
+			}
+
+			wantCwd, err := filepath.EvalSymlinks(realDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			m.mu.Lock()
+			s := m.sessions[id]
+			m.mu.Unlock()
+
+			if s.cwd != wantCwd {
+				t.Errorf("session cwd = %q, want %q", s.cwd, wantCwd)
+			}
+			if s.guard.Name() != wantCwd {
+				t.Errorf("guard root = %q, want %q", s.guard.Name(), wantCwd)
 			}
 		})
 	}

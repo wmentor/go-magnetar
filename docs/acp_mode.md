@@ -96,11 +96,35 @@ curl -N -X POST http://localhost:12124/acp \
 EOF
 ```
 
-### HTTP session caveat (important)
+### HTTP sessions across POSTs
 
-The session manager (`session.Manager`) is shared across HTTP requests, but `acp.Serve` keeps its per-session state (session guard map for `fs/*` and `session/prompt` validation) **per `Serve` instance**, i.e. per POST request. As a result, a `session/prompt` or `fs/*` request sent in a **different** POST than the `session/new` that created the session is rejected with `ErrUnknownSession`.
+Both the session manager (`session.Manager`) and the protocol-layer session registry (`acp.SessionRegistry`) are shared across HTTP requests: `acpFlow` creates one registry and passes it to `acp.ServeWithRegistry` for every POST. A session created via `session/new` in one POST stays valid in later POSTs — `session/prompt`, `session/cancel` and `fs/read_text_file` / `fs/write_text_file` resolve the session's cwd guard from the shared registry, and `fs/*` sandbox enforcement (deny-by-default, cwd-only) applies exactly as in stdio mode.
 
-**Each POST body must therefore be self-contained**: include `initialize`, `session/new` and the subsequent `session/prompt`/`fs/*` messages in the same request body. Stdio mode has no such limitation — the whole connection is one `Serve` instance.
+Example — create a session in POST #1, prompt it in POST #2:
+
+```bash
+# POST #1: create the session
+curl -N -X POST http://localhost:12124/acp \
+  -H 'Content-Type: application/x-ndjson' \
+  --data-binary @- <<'EOF'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/tmp/project","mcpServers":[]}}
+EOF
+
+# POST #2: prompt the session returned above (replace <sessionId>)
+curl -N -X POST http://localhost:12124/acp \
+  -H 'Content-Type: application/x-ndjson' \
+  --data-binary @- <<'EOF'
+{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"<sessionId>","prompt":[{"type":"text","text":"hello"}]}}
+EOF
+```
+
+Notes:
+
+- **Guard lifecycle**: session guards are owned by the shared registry and closed exactly once on server shutdown — never at the end of an individual POST. Unknown session IDs are still rejected with `ErrUnknownSession`.
+- **Concurrency**: the registry is mutex-protected; concurrent POSTs prompting different sessions are race-free.
+- **Permissions remain per-POST**: the outgoing `session/request_permission` request and the client's response must travel within the **same** POST stream (see limitations below). Use stdio mode for full permission support.
+- Stdio mode is unchanged: one `Serve` call per connection with a private per-connection registry; guards are closed when the connection ends.
 
 ## Daemon Mode
 
@@ -114,7 +138,7 @@ Otherwise the CLI rejects daemon mode with: `Daemon mode is only available for M
 
 ## Shutdown
 
-`acpFlow` derives its context from `signal.NotifyContext` (`SIGINT`, `SIGTERM`). In HTTP mode the server shuts down gracefully with a 5-second timeout. In stdio mode, a signal cancels the context and the process exits with code 1, reporting `ACP stdio server failed: context canceled` on stderr (clean exit 0 happens on stdin EOF).
+`acpFlow` derives its context from `signal.NotifyContext` (`SIGINT`, `SIGTERM`). In HTTP mode the server shuts down gracefully with a 5-second timeout; the shared session registry is then closed (`registry.CloseAll()`), closing every session guard exactly once. In stdio mode, a signal cancels the context and the process exits with code 1, reporting `ACP stdio server failed: context canceled` on stderr (clean exit 0 happens on stdin EOF).
 
 ## Security Notes
 
@@ -130,17 +154,17 @@ The `initialize` response advertises the following capabilities:
 - `protocolVersion: 1` — only ACP protocol version 1 is supported (the server responds with its own version if the client requests another one).
 - `promptCapabilities.embeddedContext: true` — embedded text resources in prompts are supported.
 - `promptCapabilities.image: false`, `promptCapabilities.audio: false` — **image and audio prompt content are not supported**.
-- `loadSession: false` — **the `session/load` RPC method is not exposed yet**, so clients cannot resume sessions after the process exits. The persistence backend is already implemented in the session manager (opt-in auto-save to `<config_dir>/acp-sessions/` plus `Manager.LoadSession`, see [acp_session.md](./acp_session.md#session-persistence)); the CLI still constructs the manager via `session.NewManager`, so persistence is not enabled in `--acp` mode until the protocol wiring lands.
+- `loadSession: true` — the `session/load` RPC method is implemented in the protocol core and advertised because `*session.Manager` implements the optional `acp.SessionLoader` interface (see [acp.md](./acp.md#history-replay-sessionload)). **However, resuming sessions does not work end-to-end in `--acp` mode yet**: the CLI still constructs the manager via `session.NewManager` (persistence disabled), so every `session/load` fails with an internal error wrapping `session.ErrNoStore`. Opt-in auto-save to `<config_dir>/acp-sessions/` plus `Manager.LoadSession` exist in the session manager (see [acp_session.md](./acp_session.md#session-persistence)); the CLI switch to `NewManagerWithStore` is a separate wiring change.
 - `authenticate` is a no-op that always succeeds (no authentication required).
 
-Supported incoming methods: `initialize`, `authenticate`, `session/new`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`. The server also issues the outgoing agent-to-client request `session/request_permission` and correlates the client's response by JSON-RPC id. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.
+Supported incoming methods: `initialize`, `authenticate`, `session/new`, `session/load`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`. `session/load` validates the session ID as a canonical UUID, canonicalizes `cwd` like `session/new`, rejects already-loaded sessions, and replays the stored history as `session/update` notifications before its response (all within the same connection/POST stream); `mcpServers` is accepted but ignored. The server also issues the outgoing agent-to-client request `session/request_permission` and correlates the client's response by JSON-RPC id. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.
 
 Further limitations:
 
 - **Permission requests in HTTP mode are per-POST**: the outgoing `session/request_permission` request and the client's response must travel within the same POST stream; a response arriving on a different POST is not correlated and the command is denied when the stream ends. Use stdio mode for full permission support.
 - **Filesystem access is cwd-restricted**: both `fs/read_text_file` / `fs/write_text_file` and the agent's own file tools only work inside the `cwd` passed to `session/new` (deny-by-default guard).
-- **HTTP transport is ndjson request/response, not WebSocket**: each POST body is a self-contained stream of JSON-RPC messages (see the HTTP session caveat above).
-- `mcpServers` passed to `session/new` is accepted but ignored.
+- **HTTP transport is ndjson request/response, not WebSocket**: each POST body is a stream of JSON-RPC messages; session IDs persist across POSTs via the shared registry, but permission request/response pairs do not (see [HTTP sessions across POSTs](#http-sessions-across-posts)).
+- `mcpServers` passed to `session/new` and `session/load` is accepted but ignored.
 
 See [acp.md](./acp.md) for the complete method table, streaming update shapes and known protocol limitations.
 
@@ -214,7 +238,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 Expected response (one JSON object per line; `version` reflects the build):
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"promptCapabilities":{"image":false,"audio":false,"embeddedContext":true}},"authMethods":[],"agentInfo":{"name":"go-magnetar","version":"<version>"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":false,"audio":false,"embeddedContext":true}},"authMethods":[],"agentInfo":{"name":"go-magnetar","version":"<version>"}}}
 ```
 
 The process exits cleanly when stdin reaches EOF. Stdout contains only protocol messages — any diagnostics go to stderr.

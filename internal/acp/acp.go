@@ -77,6 +77,18 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 // the duration of the call; otherwise the backend itself is used if it
 // implements PermissionBinder.
 func ServeWithBinder(ctx context.Context, in io.Reader, out io.Writer, backend SessionBackend, version string, binder PermissionBinder) error {
+	return serve(ctx, in, out, backend, version, binder, nil)
+}
+
+// serve is the shared implementation of Serve, ServeWithBinder and
+// ServeWithRegistry. When reg is nil, session state lives in a private
+// per-connection registry whose guards are closed when the call returns
+// (stdio semantics). When reg is non-nil, session state is shared across
+// Serve calls and guards are owned by the registry owner, which closes them
+// on process shutdown — never at the end of an individual call.
+func serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBackend, version string,
+	binder PermissionBinder, reg *SessionRegistry,
+) error {
 	if backend == nil {
 		return ErrNilBackend
 	}
@@ -85,17 +97,28 @@ func ServeWithBinder(ctx context.Context, in io.Reader, out io.Writer, backend S
 		return ErrNilStream
 	}
 
+	shared := reg != nil
+	if reg == nil {
+		reg = NewSessionRegistry()
+	}
+
 	s := &server{
 		backend:  backend,
 		version:  version,
 		out:      out,
-		sessions: make(map[string]*sessionState),
+		sessions: reg,
 		tools:    make(map[string]map[string]*toolState),
 		pending:  make(map[uint64]chan *rpcInResponse),
 	}
 
-	// Close all session file guards when Serve returns.
-	defer s.closeSessions()
+	if !shared {
+		// Private registry: close all session file guards when Serve returns.
+		// A shared registry outlives this call; its owner closes the guards.
+		defer s.closeSessions()
+	} else {
+		// Shared registry: only release per-connection tool call tracking.
+		defer s.clearTools()
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -203,8 +226,10 @@ type server struct {
 	outMu  sync.Mutex
 	outErr error // first write error; guarded by outMu
 
-	sessMu   sync.Mutex
-	sessions map[string]*sessionState // sessionID -> session state
+	// sessions holds the sessionID -> session state registry. It is either
+	// private to this connection (stdio) or shared across Serve calls
+	// (HTTP mode); the registry itself is mutex-protected.
+	sessions *SessionRegistry
 
 	toolMu sync.Mutex
 	tools  map[string]map[string]*toolState // sessionID -> toolCallID -> tool call state
@@ -295,6 +320,8 @@ func (s *server) handle(ctx context.Context, req *rpcRequest) {
 		result = struct{}{}
 	case "session/new":
 		result, rerr = s.handleSessionNew(ctx, req.Params)
+	case "session/load":
+		result, rerr = s.handleSessionLoad(ctx, req.Params)
 	case "session/prompt":
 		result, rerr = s.handleSessionPrompt(ctx, req.Params)
 	case "session/cancel":
@@ -371,10 +398,14 @@ func (s *server) handleInitialize(raw json.RawMessage) (any, *rpcError) {
 		}
 	}
 
+	// Advertise session/load only when the backend implements the optional
+	// SessionLoader extension; plain backends keep the capability off.
+	_, canLoad := s.backend.(SessionLoader)
+
 	return &initializeResult{
 		ProtocolVersion: protocolVersion,
 		AgentCapabilities: agentCapabilities{
-			LoadSession: false,
+			LoadSession: canLoad,
 			PromptCapabilities: promptCapabilities{
 				Image:           false,
 				Audio:           false,
@@ -425,30 +456,24 @@ func (s *server) handleSessionNew(ctx context.Context, raw json.RawMessage) (any
 		return nil, internalError(fmt.Errorf("new session failed: %w", err))
 	}
 
-	s.sessMu.Lock()
-
-	if prev, ok := s.sessions[sessionID]; ok {
-		// Defensive: a backend reusing an id must not leak the old handle.
-		_ = prev.guard.Close()
-	}
-
-	s.sessions[sessionID] = &sessionState{cwd: cwd, guard: guard}
-	s.sessMu.Unlock()
+	// Registering replaces (and closes) any previous guard under the same
+	// ID, so a backend reusing an ID must not leak the old handle.
+	s.sessions.set(sessionID, &sessionState{cwd: cwd, guard: guard})
 
 	return &sessionNewResult{SessionID: sessionID}, nil
 }
 
-// closeSessions releases all session file guards.
+// closeSessions releases all session file guards of a private registry and
+// the per-session tool call tracking. Only called for per-connection
+// registries; shared registries are closed by their owner on shutdown.
 func (s *server) closeSessions() {
-	s.sessMu.Lock()
-	defer s.sessMu.Unlock()
+	s.sessions.CloseAll()
+	s.clearTools()
+}
 
-	for id, st := range s.sessions {
-		_ = st.guard.Close()
-		delete(s.sessions, id)
-	}
-
-	// Release per-session tool call tracking as well.
+// clearTools releases per-session tool call tracking, which is always
+// per-connection state.
+func (s *server) clearTools() {
 	s.toolMu.Lock()
 	clear(s.tools)
 	s.toolMu.Unlock()
@@ -467,7 +492,7 @@ func (s *server) handleSessionPrompt(ctx context.Context, raw json.RawMessage) (
 		return nil, invalidParams(errors.New("sessionId is required"))
 	}
 
-	if _, ok := s.sessionGuard(params.SessionID); !ok {
+	if _, ok := s.sessions.guard(params.SessionID); !ok {
 		return nil, invalidParams(ErrUnknownSession)
 	}
 
@@ -624,28 +649,13 @@ func (s *server) handleSessionCancel(raw json.RawMessage) {
 	s.backend.Cancel(params.SessionID)
 }
 
-// sessionGuard returns the filesystem guard registered for a session.
-func (s *server) sessionGuard(sessionID string) (plugin.FileGuard, bool) {
-	s.sessMu.Lock()
-	defer s.sessMu.Unlock()
-
-	st, ok := s.sessions[sessionID]
-	if !ok {
-		return nil, false
-	}
-
-	return st.guard, true
-}
-
 // sessionPath validates the session and the requested path and returns the
 // session's file guard. Only a lexical containment pre-check is done here;
 // the guard's directory rules (cwd registered as the only "rw" rule, deny by
 // default) additionally reject any path outside the session cwd when the
 // operation runs.
 func (s *server) sessionPath(sessionID, path string) (plugin.FileGuard, *rpcError) {
-	s.sessMu.Lock()
-	st, ok := s.sessions[sessionID]
-	s.sessMu.Unlock()
+	st, ok := s.sessions.get(sessionID)
 
 	if !ok {
 		return nil, invalidParams(ErrUnknownSession)
