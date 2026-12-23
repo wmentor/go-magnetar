@@ -4,15 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/wmentor/go-magnetar/internal/common"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
-
-var out io.Writer = os.Stdout
 
 func init() {
 	plugin.Register("chatcmd.save", &Plugin{})
@@ -29,8 +26,7 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 		Execute: func(_ context.Context, params *plugin.ChatCommandInput) (*plugin.ChatCommandResponse, error) {
 			args := params.Args
 			if args == "" {
-				fmt.Fprintln(out, "Usage: /session.save <filename>")
-				return plugin.NopChatCommandResponse, nil
+				return &plugin.ChatCommandResponse{Stdout: "Usage: /session.save <filename>\n"}, nil
 			}
 
 			filename := filepath.Clean(common.ExpandHome(args))
@@ -38,17 +34,14 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 
 			data, err := json.MarshalIndent(msgs, "", "  ")
 			if err != nil {
-				fmt.Fprintf(out, "Error marshaling messages: %v\n", err)
-				return plugin.NopChatCommandResponse, nil
+				return &plugin.ChatCommandResponse{Stdout: fmt.Sprintf("Error marshaling messages: %v\n", err)}, nil
 			}
 
 			if err := os.WriteFile(filename, data, 0o644); err != nil {
-				fmt.Fprintf(out, "Error saving file: %v\n", err)
-				return plugin.NopChatCommandResponse, nil
+				return &plugin.ChatCommandResponse{Stdout: fmt.Sprintf("Error saving file: %v\n", err)}, nil
 			}
 
-			fmt.Fprintf(out, "Session saved to %s\n", filename)
-			return plugin.NopChatCommandResponse, nil
+			return &plugin.ChatCommandResponse{Stdout: fmt.Sprintf("Session saved to %s\n", filename)}, nil
 		},
 	})
 	return nil

@@ -3,9 +3,9 @@ package sessionplugin
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sashabaranov/go-openai"
@@ -48,28 +48,36 @@ func (a *mockAgent) TokenUsage() (int, int, int) {
 func TestSaveSessionCommand(t *testing.T) {
 	t.Parallel()
 
-	out = io.Discard
-
 	tmpDir := t.TempDir()
 	sessionFile := filepath.Join(tmpDir, "session.json")
+	missingDirFile := filepath.Join(tmpDir, "missing", "session.json")
 
 	tests := []struct {
-		name     string
-		messages []openai.ChatCompletionMessage
-		args     string
-		wantErr  bool
+		name             string
+		messages         []openai.ChatCompletionMessage
+		args             string
+		wantStdout       string
+		wantStdoutPrefix string
+		wantFile         string
 	}{
 		{
-			name:     "save session with valid filename",
-			messages: []openai.ChatCompletionMessage{},
-			args:     sessionFile,
-			wantErr:  false,
+			name:       "save session with valid filename",
+			messages:   []openai.ChatCompletionMessage{},
+			args:       sessionFile,
+			wantStdout: "Session saved to " + sessionFile + "\n",
+			wantFile:   sessionFile,
 		},
 		{
-			name:     "no filename provided",
-			messages: []openai.ChatCompletionMessage{},
-			args:     "",
-			wantErr:  false,
+			name:       "no filename provided",
+			messages:   []openai.ChatCompletionMessage{},
+			args:       "",
+			wantStdout: "Usage: /session.save <filename>\n",
+		},
+		{
+			name:             "write error returned in response",
+			messages:         []openai.ChatCompletionMessage{},
+			args:             missingDirFile,
+			wantStdoutPrefix: "Error saving file: ",
 		},
 	}
 
@@ -93,17 +101,26 @@ func TestSaveSessionCommand(t *testing.T) {
 				AgentHandler: agent,
 				Args:         tt.args,
 			}
-			_, err := cmd.Execute(context.Background(), cmdInput)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("Execute() error = %v, wantErr %v", err, tt.wantErr)
+			resp, err := cmd.Execute(context.Background(), cmdInput)
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if resp == nil {
+				t.Fatal("Execute() returned nil response")
+			}
+			if tt.wantStdout != "" && resp.Stdout != tt.wantStdout {
+				t.Errorf("Stdout = %q, want %q", resp.Stdout, tt.wantStdout)
+			}
+			if tt.wantStdoutPrefix != "" && !strings.HasPrefix(resp.Stdout, tt.wantStdoutPrefix) {
+				t.Errorf("Stdout = %q, want prefix %q", resp.Stdout, tt.wantStdoutPrefix)
 			}
 
-			if !tt.wantErr && tt.args != "" {
-				if _, err := os.Stat(sessionFile); os.IsNotExist(err) {
+			if tt.wantFile != "" {
+				if _, err := os.Stat(tt.wantFile); os.IsNotExist(err) {
 					t.Errorf("Session file was not created")
 				}
 
-				data, err := os.ReadFile(sessionFile)
+				data, err := os.ReadFile(tt.wantFile)
 				if err != nil {
 					t.Fatalf("Failed to read session file: %v", err)
 				}
