@@ -155,7 +155,7 @@ func TestACPHTTPHandler(t *testing.T) {
 	t.Run("rejects non-POST methods", func(t *testing.T) {
 		t.Parallel()
 
-		handler := newACPHTTPHandler(context.Background(), &stubBackend{sessionID: "s1"}, "test")
+		handler := newACPHTTPHandler(context.Background(), &stubBackend{sessionID: "s1"}, "test", nil)
 		srv := httptest.NewServer(handler)
 		defer srv.Close()
 
@@ -178,7 +178,7 @@ func TestACPHTTPHandler(t *testing.T) {
 		t.Parallel()
 
 		backend := &stubBackend{sessionID: "sess-1"}
-		handler := newACPHTTPHandler(context.Background(), backend, "test")
+		handler := newACPHTTPHandler(context.Background(), backend, "test", nil)
 		srv := httptest.NewServer(handler)
 		defer srv.Close()
 

@@ -28,6 +28,21 @@ type SessionBackend interface {
 	Cancel(sessionID string)
 }
 
+// PermissionFunc asks the client to approve an action described by message
+// on behalf of the given session. It returns true only when the client
+// explicitly selects an "allow" option; cancellation, rejection, protocol
+// errors and timeouts all yield false (fail-closed).
+type PermissionFunc func(ctx context.Context, sessionID, message string) bool
+
+// PermissionBinder is an optional SessionBackend extension. When the backend
+// implements it, Serve binds the backend to the connection's outgoing
+// permission channel before processing any messages, so that agent tools can
+// request human approval via "session/request_permission" while a prompt is
+// in flight.
+type PermissionBinder interface {
+	BindPermissions(fn PermissionFunc)
+}
+
 // Serve reads newline-delimited JSON-RPC 2.0 requests from in and writes
 // responses and notifications to out, speaking a minimal ACP surface.
 // All agent work is delegated to backend. The stream on out contains only
@@ -40,9 +55,11 @@ type SessionBackend interface {
 // in flight are handled without blocking. All other methods are fast and are
 // handled sequentially in dispatch order, which guarantees that session/new
 // completes before a subsequent session/prompt on the same stream is routed.
-// Filesystem and permission requests are handled purely as INCOMING client
-// requests; this server never issues outgoing agent-to-client requests, so no
-// pending-request map is needed. All writes to out are serialized by a mutex.
+// Filesystem requests are handled purely as INCOMING client requests.
+// Permission requests ("session/request_permission") are OUTGOING
+// agent-to-client requests: Serve keeps a pending-request map correlating
+// client responses (messages without a method) by JSON-RPC id. All writes
+// to out are serialized by a mutex.
 //
 // Serve blocks until ctx is cancelled (returns ctx.Err()) or in reaches EOF
 // (returns nil). Non-EOF read errors and output write errors are returned
@@ -50,6 +67,14 @@ type SessionBackend interface {
 // returning, so ctx-cancel latency depends on the backend honoring ctx in
 // Prompt: a backend that ignores ctx keeps Serve blocked until Prompt returns.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBackend, version string) error {
+	return ServeWithBinder(ctx, in, out, backend, version, nil)
+}
+
+// ServeWithBinder is Serve with an explicit permission binder. When binder is
+// non-nil it is bound to this connection's outgoing permission channel for
+// the duration of the call; otherwise the backend itself is used if it
+// implements PermissionBinder.
+func ServeWithBinder(ctx context.Context, in io.Reader, out io.Writer, backend SessionBackend, version string, binder PermissionBinder) error {
 	if backend == nil {
 		return ErrNilBackend
 	}
@@ -64,6 +89,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 		out:      out,
 		sessions: make(map[string]*sessionState),
 		tools:    make(map[string]*toolState),
+		pending:  make(map[uint64]chan *rpcInResponse),
 	}
 
 	// Close all session file guards when Serve returns.
@@ -72,7 +98,28 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// Bind the permission channel so agent tools can ask the client for
+	// approval while prompts are in flight. An explicit binder takes
+	// precedence; otherwise the backend is used if it implements the
+	// interface.
+	if binder == nil {
+		binder, _ = backend.(PermissionBinder)
+	}
+
+	if binder != nil {
+		binder.BindPermissions(s.requestPermission)
+		defer binder.BindPermissions(nil)
+	}
+
 	var wg sync.WaitGroup
+
+	// Fail all pending outgoing requests when Serve returns, releasing any
+	// handler blocked on a permission response that will never arrive.
+	// Registered FIRST so it runs LAST (LIFO), after the WaitGroup wait.
+	defer s.cancelPending()
+
+	// Await in-flight handlers on every exit path.
+	defer wg.Wait()
 
 	// The reader goroutine decouples blocking reads from ctx cancellation.
 	// If Serve returns while a read is blocked, the goroutine finishes on the
@@ -100,7 +147,9 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 	for {
 		select {
 		case <-ctx.Done():
-			wg.Wait()
+			// No more responses can arrive: release pending permission
+			// waiters (fail-closed) before awaiting in-flight handlers.
+			s.cancelPending()
 
 			return ctx.Err()
 		case res := <-lines:
@@ -109,17 +158,20 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 			}
 
 			if err := s.writeError(); err != nil {
-				wg.Wait()
-
 				return fmt.Errorf("acp: write output failed: %w", err)
 			}
 
 			if res.err != nil {
-				wg.Wait()
+				// The input stream ended: no permission responses can arrive
+				// anymore. Release pending waiters (fail-closed) so blocked
+				// handlers can finish before the wait below.
+				s.cancelPending()
 
-				// Re-check the output error AFTER awaiting in-flight handlers:
+				// Await in-flight handlers before checking the output error:
 				// a prompt goroutine may fail its final write after the EOF
 				// line was read, and that failure must not be swallowed.
+				wg.Wait()
+
 				if err := s.writeError(); err != nil {
 					return fmt.Errorf("acp: write output failed: %w", err)
 				}
@@ -156,6 +208,10 @@ type server struct {
 	tools  map[string]*toolState // sessionID -> last tool call state
 
 	toolSeq atomic.Uint64
+
+	reqSeq  atomic.Uint64
+	pendMu  sync.Mutex
+	pending map[uint64]chan *rpcInResponse // outgoing request id -> response channel
 }
 
 // sessionState holds the per-session filesystem access control. guard is a
@@ -202,10 +258,11 @@ func (s *server) dispatch(ctx context.Context, wg *sync.WaitGroup, line []byte) 
 		return
 	}
 
-	// A message without a method is a response to an agent-initiated request.
-	// This minimal server never issues outgoing requests, so such messages
-	// are silently ignored.
+	// A message without a method is a response to an agent-initiated request
+	// (e.g. "session/request_permission"). Correlate it by JSON-RPC id.
 	if req.Method == "" {
+		s.deliverResponse(&req)
+
 		return
 	}
 
@@ -245,8 +302,6 @@ func (s *server) handle(ctx context.Context, req *rpcRequest) {
 		result, rerr = s.handleFsRead(req.Params)
 	case "fs/write_text_file":
 		result, rerr = s.handleFsWrite(req.Params)
-	case "session/request_permission":
-		result, rerr = s.handlePermission(req.Params)
 	default:
 		rerr = &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
 	}
@@ -643,23 +698,108 @@ func (s *server) handleFsWrite(raw json.RawMessage) (any, *rpcError) {
 	return struct{}{}, nil
 }
 
-// handlePermission implements a minimal auto-approval policy: it selects the
-// first option whose kind starts with "allow" (e.g. "allow_once",
-// "allow_always"). If no allow option is present, the request is cancelled.
-// A production implementation would ask the human user instead.
-func (s *server) handlePermission(raw json.RawMessage) (any, *rpcError) {
-	var params permissionParams
-	if err := json.Unmarshal(raw, &params); err != nil {
-		return nil, invalidParams(err)
+// requestPermission sends an outgoing "session/request_permission" request to
+// the client and waits for the user's decision. It returns true only when the
+// client selects an option whose kind starts with "allow". Rejection,
+// cancellation, protocol errors, context cancellation and stream shutdown all
+// yield false (fail-closed).
+func (s *server) requestPermission(ctx context.Context, sessionID, message string) bool {
+	id := s.reqSeq.Add(1)
+	ch := make(chan *rpcInResponse, 1)
+
+	s.pendMu.Lock()
+	s.pending[id] = ch
+	s.pendMu.Unlock()
+
+	defer func() {
+		s.pendMu.Lock()
+		delete(s.pending, id)
+		s.pendMu.Unlock()
+	}()
+
+	toolCallID := fmt.Sprintf("tool-%d", s.toolSeq.Add(1))
+
+	s.writeMessage(&rpcOutRequest{
+		JSONRPC: "2.0",
+		ID:      id,
+		Method:  "session/request_permission",
+		Params: permissionParams{
+			SessionID: sessionID,
+			ToolCall: permissionToolCall{
+				ToolCallID: toolCallID,
+				Title:      message,
+				Kind:       "execute",
+				Status:     "pending",
+			},
+			Options: []permissionOption{
+				{OptionID: "allow-once", Name: "Allow once", Kind: "allow_once"},
+				{OptionID: "reject-once", Name: "Reject", Kind: "reject_once"},
+			},
+		},
+	})
+
+	var resp *rpcInResponse
+
+	select {
+	case resp = <-ch:
+	case <-ctx.Done():
+		return false
 	}
 
-	for _, opt := range params.Options {
-		if strings.HasPrefix(opt.Kind, "allow") {
-			return &permissionResult{
-				Outcome: permissionOutcome{Outcome: "selected", OptionID: opt.OptionID},
-			}, nil
-		}
+	if resp == nil || resp.Error != nil || len(resp.Result) == 0 {
+		return false
 	}
 
-	return &permissionResult{Outcome: permissionOutcome{Outcome: "cancelled"}}, nil
+	var result permissionResult
+	if err := json.Unmarshal(resp.Result, &result); err != nil {
+		return false
+	}
+
+	if result.Outcome.Outcome != "selected" {
+		return false
+	}
+
+	return strings.HasPrefix(result.Outcome.OptionID, "allow")
+}
+
+// deliverResponse routes an incoming response to the waiter registered in the
+// pending map. Unknown ids are ignored (the waiter may have timed out).
+func (s *server) deliverResponse(req *rpcRequest) {
+	var id uint64
+	if err := json.Unmarshal(req.ID, &id); err != nil {
+		return
+	}
+
+	s.pendMu.Lock()
+	ch, ok := s.pending[id]
+	if ok {
+		delete(s.pending, id)
+	}
+	s.pendMu.Unlock()
+
+	if !ok {
+		return
+	}
+
+	// Re-parse the original request fields into the response type: rpcRequest
+	// has no Result/Error fields, so they must be recovered from the raw line.
+	resp := &rpcInResponse{
+		ID:     req.ID,
+		Result: req.Result,
+		Error:  req.Error,
+	}
+
+	ch <- resp
+}
+
+// cancelPending unblocks all waiters of outgoing requests with a nil response
+// (fail-closed) when the connection shuts down.
+func (s *server) cancelPending() {
+	s.pendMu.Lock()
+	defer s.pendMu.Unlock()
+
+	for id, ch := range s.pending {
+		ch <- nil
+		delete(s.pending, id)
+	}
 }

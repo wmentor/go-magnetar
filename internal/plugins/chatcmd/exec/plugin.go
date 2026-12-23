@@ -40,7 +40,7 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 	}
 
 	// security: block dangerous patterns
-	if err := p.execGuard.Check(args, p.state.ReadOnly); err != nil {
+	if err := p.execGuard.Check(ctx, args, p.state.ReadOnly); err != nil {
 		//nolint:nilerr // Intentionally return nil error: blocked command is a user-facing message, not a system error.
 		return &plugin.ChatCommandResponse{Stdout: "Error: command blocked by security policy"}, nil
 	}

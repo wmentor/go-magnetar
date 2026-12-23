@@ -1,6 +1,7 @@
 package security
 
 import (
+	"context"
 	"sort"
 	"strings"
 
@@ -17,8 +18,8 @@ type Rule struct {
 
 // ExecGuard checks shell commands against configured pattern rules.
 type ExecGuard struct {
-	rules   []Rule                            // sorted by specificity (most specific first)
-	askFunc func(command, reason string) bool // callback for "ask" mode; nil = always deny
+	rules   []Rule                                                 // sorted by specificity (most specific first)
+	askFunc func(ctx context.Context, command, reason string) bool // callback for "ask" mode; nil = always deny
 }
 
 // NewExecGuard creates a new ExecGuard from config.
@@ -64,14 +65,16 @@ func NewExecGuard(cfg plugin.Config) *ExecGuard {
 
 // SetAskFunc sets the callback for "ask" mode.
 // If nil, "ask" is treated as forbidden.
-func (g *ExecGuard) SetAskFunc(fn func(command, reason string) bool) {
+func (g *ExecGuard) SetAskFunc(fn func(ctx context.Context, command, reason string) bool) {
 	g.askFunc = fn
 }
 
 // Check verifies if the given command is allowed based on configured rules.
 // Returns ErrForbidden if the command is denied.
 // The isReadonly parameter indicates whether the system is in read-only mode.
-func (g *ExecGuard) Check(command string, isReadonly bool) error {
+// The context is passed to the "ask" callback so cancellation interrupts
+// pending confirmations.
+func (g *ExecGuard) Check(ctx context.Context, command string, isReadonly bool) error {
 	// No rules = no restrictions
 	if len(g.rules) == 0 {
 		return nil
@@ -87,7 +90,7 @@ func (g *ExecGuard) Check(command string, isReadonly bool) error {
 
 	// Extract and check each sub-command
 	for _, stmt := range file.Stmts {
-		if err := g.checkStmt(stmt, isReadonly); err != nil {
+		if err := g.checkStmt(ctx, stmt, isReadonly); err != nil {
 			return err
 		}
 	}
@@ -96,7 +99,7 @@ func (g *ExecGuard) Check(command string, isReadonly bool) error {
 }
 
 // checkStmt checks a single statement from the parsed AST.
-func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
+func (g *ExecGuard) checkStmt(ctx context.Context, stmt *syntax.Stmt, isReadonly bool) error {
 	// Check output redirections before anything else — applies to all statement types
 	if err := g.checkRedirs(stmt, isReadonly); err != nil {
 		return err
@@ -120,43 +123,43 @@ func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
 		// If the command contains dynamic parts (expansions, substitutions),
 		// try to match with wildcard patterns
 		if hasDynamic {
-			return g.checkCommandWithWildcard(cmdStr, isReadonly)
+			return g.checkCommandWithWildcard(ctx, cmdStr, isReadonly)
 		}
-		return g.checkCommand(cmdStr, isReadonly)
+		return g.checkCommand(ctx, cmdStr, isReadonly)
 
 	case *syntax.BinaryCmd:
 		// Handle binary operators: && (and), || (or), | (pipe)
 		// Recursively check both sides - if ANY command is forbidden, the whole pipeline fails
-		if err := g.checkStmt(cmd.X, isReadonly); err != nil {
+		if err := g.checkStmt(ctx, cmd.X, isReadonly); err != nil {
 			return err
 		}
-		return g.checkStmt(cmd.Y, isReadonly)
+		return g.checkStmt(ctx, cmd.Y, isReadonly)
 
 	case *syntax.IfClause:
 		// Check condition and branches
 		for _, cond := range cmd.Cond {
-			if err := g.checkStmt(cond, isReadonly); err != nil {
+			if err := g.checkStmt(ctx, cond, isReadonly); err != nil {
 				return err
 			}
 		}
 		for _, thenStmt := range cmd.Then {
-			if err := g.checkStmt(thenStmt, isReadonly); err != nil {
+			if err := g.checkStmt(ctx, thenStmt, isReadonly); err != nil {
 				return err
 			}
 		}
 		if cmd.Else != nil {
-			return g.checkElseClause(cmd.Else, isReadonly)
+			return g.checkElseClause(ctx, cmd.Else, isReadonly)
 		}
 
 	case *syntax.WhileClause:
 		// Check condition and body
 		for _, cond := range cmd.Cond {
-			if err := g.checkStmt(cond, isReadonly); err != nil {
+			if err := g.checkStmt(ctx, cond, isReadonly); err != nil {
 				return err
 			}
 		}
 		for _, bodyStmt := range cmd.Do {
-			if err := g.checkStmt(bodyStmt, isReadonly); err != nil {
+			if err := g.checkStmt(ctx, bodyStmt, isReadonly); err != nil {
 				return err
 			}
 		}
@@ -164,7 +167,7 @@ func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
 	case *syntax.ForClause:
 		// Check body
 		for _, bodyStmt := range cmd.Do {
-			if err := g.checkStmt(bodyStmt, isReadonly); err != nil {
+			if err := g.checkStmt(ctx, bodyStmt, isReadonly); err != nil {
 				return err
 			}
 		}
@@ -173,7 +176,7 @@ func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
 		// Check each case item
 		for _, caseItem := range cmd.Items {
 			for _, itemStmt := range caseItem.Stmts {
-				if err := g.checkStmt(itemStmt, isReadonly); err != nil {
+				if err := g.checkStmt(ctx, itemStmt, isReadonly); err != nil {
 					return err
 				}
 			}
@@ -182,7 +185,7 @@ func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
 	case *syntax.Subshell:
 		// Check statements inside subshell
 		for _, subStmt := range cmd.Stmts {
-			if err := g.checkStmt(subStmt, isReadonly); err != nil {
+			if err := g.checkStmt(ctx, subStmt, isReadonly); err != nil {
 				return err
 			}
 		}
@@ -190,7 +193,7 @@ func (g *ExecGuard) checkStmt(stmt *syntax.Stmt, isReadonly bool) error {
 	case *syntax.Block:
 		// Check statements inside block { }
 		for _, blockStmt := range cmd.Stmts {
-			if err := g.checkStmt(blockStmt, isReadonly); err != nil {
+			if err := g.checkStmt(ctx, blockStmt, isReadonly); err != nil {
 				return err
 			}
 		}
@@ -264,19 +267,19 @@ func (g *ExecGuard) isCloseRedirTarget(redir *syntax.Redirect) bool {
 }
 
 // checkElseClause recursively checks else/elif clauses.
-func (g *ExecGuard) checkElseClause(elseClause *syntax.IfClause, isReadonly bool) error {
+func (g *ExecGuard) checkElseClause(ctx context.Context, elseClause *syntax.IfClause, isReadonly bool) error {
 	for _, cond := range elseClause.Cond {
-		if err := g.checkStmt(cond, isReadonly); err != nil {
+		if err := g.checkStmt(ctx, cond, isReadonly); err != nil {
 			return err
 		}
 	}
 	for _, thenStmt := range elseClause.Then {
-		if err := g.checkStmt(thenStmt, isReadonly); err != nil {
+		if err := g.checkStmt(ctx, thenStmt, isReadonly); err != nil {
 			return err
 		}
 	}
 	if elseClause.Else != nil {
-		return g.checkElseClause(elseClause.Else, isReadonly)
+		return g.checkElseClause(ctx, elseClause.Else, isReadonly)
 	}
 	return nil
 }
@@ -340,17 +343,17 @@ func (g *ExecGuard) extractWordString(word *syntax.Word) (string, bool) {
 }
 
 // checkCommand checks a single command string against the rules.
-func (g *ExecGuard) checkCommand(cmdStr string, isReadonly bool) error {
+func (g *ExecGuard) checkCommand(ctx context.Context, cmdStr string, isReadonly bool) error {
 	// Find the first matching rule (rules are pre-sorted by specificity)
 	for _, rule := range g.rules {
 		if g.matchPattern(rule.pattern, cmdStr) {
-			return g.applyRule(rule, cmdStr, isReadonly)
+			return g.applyRule(ctx, rule, cmdStr, isReadonly)
 		}
 	}
 
 	// No matching rule found - treat as "ask" mode
 	if g.askFunc != nil {
-		if g.askFunc(cmdStr, "command not in rule list, requires confirmation") {
+		if g.askFunc(ctx, cmdStr, "command not in rule list, requires confirmation") {
 			return nil
 		}
 		return ErrForbidden
@@ -364,11 +367,11 @@ func (g *ExecGuard) checkCommand(cmdStr string, isReadonly bool) error {
 // It tries to match the command with wildcard patterns by appending " *" to the
 // extracted command name, allowing patterns like "echo *" to match "echo" with
 // dynamic arguments.
-func (g *ExecGuard) checkCommandWithWildcard(cmdStr string, isReadonly bool) error {
+func (g *ExecGuard) checkCommandWithWildcard(ctx context.Context, cmdStr string, isReadonly bool) error {
 	// First try exact match (in case there's a rule for just the command name)
 	for _, rule := range g.rules {
 		if g.matchPattern(rule.pattern, cmdStr) {
-			return g.applyRule(rule, cmdStr, isReadonly)
+			return g.applyRule(ctx, rule, cmdStr, isReadonly)
 		}
 	}
 
@@ -376,13 +379,13 @@ func (g *ExecGuard) checkCommandWithWildcard(cmdStr string, isReadonly bool) err
 	cmdWithWildcard := cmdStr + " *"
 	for _, rule := range g.rules {
 		if g.matchPattern(rule.pattern, cmdWithWildcard) {
-			return g.applyRule(rule, cmdStr, isReadonly)
+			return g.applyRule(ctx, rule, cmdStr, isReadonly)
 		}
 	}
 
 	// No matching rule found - treat as "ask" mode
 	if g.askFunc != nil {
-		if g.askFunc(cmdStr, "command not in rule list, requires confirmation") {
+		if g.askFunc(ctx, cmdStr, "command not in rule list, requires confirmation") {
 			return nil
 		}
 		return ErrForbidden
@@ -452,7 +455,7 @@ func (g *ExecGuard) matchPattern(pattern, cmdStr string) bool {
 }
 
 // applyRule applies a rule's access mode and returns appropriate error.
-func (g *ExecGuard) applyRule(rule Rule, cmdStr string, isReadonly bool) error {
+func (g *ExecGuard) applyRule(ctx context.Context, rule Rule, cmdStr string, isReadonly bool) error {
 	switch rule.access {
 	case "ro":
 		// Read-only command - always allowed (can run in any mode)
@@ -470,7 +473,7 @@ func (g *ExecGuard) applyRule(rule Rule, cmdStr string, isReadonly bool) error {
 		if g.askFunc == nil {
 			return ErrForbidden
 		}
-		if g.askFunc(cmdStr, "command requires confirmation") {
+		if g.askFunc(ctx, cmdStr, "command requires confirmation") {
 			return nil
 		}
 		return ErrForbidden

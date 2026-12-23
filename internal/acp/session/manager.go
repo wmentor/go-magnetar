@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/wmentor/go-magnetar/internal/acp"
 	chat "github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
@@ -101,6 +102,10 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify fun
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	// Carry the ACP session ID so tools (via plugin.AskService) can bind
+	// permission requests to this session.
+	runCtx = acp.WithSessionID(runCtx, sessionID)
 
 	s.cancelMu.Lock()
 	s.cancel = cancel

@@ -1,6 +1,7 @@
 package security
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -64,7 +65,7 @@ func TestExecGuard_Check(t *testing.T) {
 		rules      map[string]string
 		command    string
 		isReadonly bool
-		askFunc    func(string, string) bool
+		askFunc    func(context.Context, string, string) bool
 		wantErr    error
 	}{
 		{
@@ -156,7 +157,7 @@ func TestExecGuard_Check(t *testing.T) {
 				"rm *": "ask",
 			},
 			command: "rm file.txt",
-			askFunc: func(cmd, reason string) bool { return true },
+			askFunc: func(_ context.Context, cmd, reason string) bool { return true },
 			wantErr: nil,
 		},
 		{
@@ -165,7 +166,7 @@ func TestExecGuard_Check(t *testing.T) {
 				"rm *": "ask",
 			},
 			command: "rm file.txt",
-			askFunc: func(cmd, reason string) bool { return false },
+			askFunc: func(_ context.Context, cmd, reason string) bool { return false },
 			wantErr: ErrForbidden,
 		},
 		{
@@ -597,7 +598,7 @@ func TestExecGuard_Check(t *testing.T) {
 				guard.SetAskFunc(tt.askFunc)
 			}
 
-			err := guard.Check(tt.command, tt.isReadonly)
+			err := guard.Check(context.Background(), tt.command, tt.isReadonly)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Check(%q) error = %v, want %v", tt.command, err, tt.wantErr)
 			}
@@ -659,7 +660,7 @@ func TestExecGuard_Specificity(t *testing.T) {
 			}
 
 			guard := NewExecGuard(cfg)
-			err := guard.Check(tt.command, false)
+			err := guard.Check(context.Background(), tt.command, false)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Check(%q) error = %v, want %v", tt.command, err, tt.wantErr)
 			}
@@ -686,7 +687,7 @@ func TestExecGuard_AskFunc(t *testing.T) {
 		guard := NewExecGuard(cfg)
 
 		askCalled := false
-		guard.SetAskFunc(func(cmd, reason string) bool {
+		guard.SetAskFunc(func(_ context.Context, cmd, reason string) bool {
 			askCalled = true
 			if cmd != "rm file.txt" {
 				t.Errorf("ask callback got command %q, want %q", cmd, "rm file.txt")
@@ -694,7 +695,7 @@ func TestExecGuard_AskFunc(t *testing.T) {
 			return true
 		})
 
-		err := guard.Check("rm file.txt", false)
+		err := guard.Check(context.Background(), "rm file.txt", false)
 		if err != nil {
 			t.Errorf("Check() error = %v, want nil", err)
 		}
@@ -717,11 +718,11 @@ func TestExecGuard_AskFunc(t *testing.T) {
 		}
 
 		guard := NewExecGuard(cfg)
-		guard.SetAskFunc(func(cmd, reason string) bool {
+		guard.SetAskFunc(func(_ context.Context, cmd, reason string) bool {
 			return false
 		})
 
-		err := guard.Check("rm file.txt", false)
+		err := guard.Check(context.Background(), "rm file.txt", false)
 		if !errors.Is(err, ErrForbidden) {
 			t.Errorf("Check() error = %v, want ErrForbidden", err)
 		}
@@ -743,7 +744,7 @@ func TestExecGuard_AskFunc(t *testing.T) {
 		guard := NewExecGuard(cfg)
 		// Don't set askFunc
 
-		err := guard.Check("rm file.txt", false)
+		err := guard.Check(context.Background(), "rm file.txt", false)
 		if !errors.Is(err, ErrForbidden) {
 			t.Errorf("Check() error = %v, want ErrForbidden", err)
 		}
@@ -813,7 +814,7 @@ func TestExecGuard_ReadOnlyMode(t *testing.T) {
 			}
 
 			guard := NewExecGuard(cfg)
-			err := guard.Check(tt.command, tt.isReadonly)
+			err := guard.Check(context.Background(), tt.command, tt.isReadonly)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Check(%q, readonly=%v) error = %v, want %v", tt.command, tt.isReadonly, err, tt.wantErr)
 			}
@@ -940,7 +941,7 @@ func TestExecGuard_ComplexCommands(t *testing.T) {
 			}
 
 			guard := NewExecGuard(cfg)
-			err := guard.Check(tt.command, false)
+			err := guard.Check(context.Background(), tt.command, false)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Check(%q) error = %v, want %v", tt.command, err, tt.wantErr)
 			}
@@ -997,7 +998,7 @@ func TestExecGuard_Disabled(t *testing.T) {
 			}
 
 			guard := NewExecGuard(cfg)
-			err := guard.Check(tt.command, false)
+			err := guard.Check(context.Background(), tt.command, false)
 			if err != nil {
 				t.Errorf("Check(%q) with guard disabled should allow all commands, got error: %v", tt.command, err)
 			}

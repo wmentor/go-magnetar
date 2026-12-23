@@ -14,12 +14,15 @@ const (
 const protocolVersion = 1
 
 // rpcRequest is an incoming JSON-RPC 2.0 request or notification.
-// A message without ID is a notification; a message without Method is a response.
+// A message without ID is a notification; a message without Method is a
+// response to an agent-initiated request (Result/Error are then populated).
 type rpcRequest struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
 }
 
 // rpcResponse is an outgoing JSON-RPC 2.0 response.
@@ -41,6 +44,24 @@ type rpcNotification struct {
 	JSONRPC string `json:"jsonrpc"`
 	Method  string `json:"method"`
 	Params  any    `json:"params,omitempty"`
+}
+
+// rpcOutRequest is an outgoing agent-to-client JSON-RPC 2.0 request
+// (e.g. "session/request_permission"). The client answers with a response
+// carrying the same ID.
+type rpcOutRequest struct {
+	JSONRPC string `json:"jsonrpc"`
+	ID      uint64 `json:"id"`
+	Method  string `json:"method"`
+	Params  any    `json:"params,omitempty"`
+}
+
+// rpcInResponse is an incoming JSON-RPC 2.0 response to an agent-initiated
+// request, correlated by ID.
+type rpcInResponse struct {
+	ID     json.RawMessage `json:"id"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *rpcError       `json:"error,omitempty"`
 }
 
 // initializeParams are the params of the "initialize" request.
@@ -166,10 +187,20 @@ type permissionOption struct {
 	Kind     string `json:"kind"`
 }
 
-// permissionParams are the params of the "session/request_permission" request.
+// permissionParams are the params of the outgoing "session/request_permission"
+// agent-to-client request.
 type permissionParams struct {
 	SessionID string             `json:"sessionId"`
+	ToolCall  permissionToolCall `json:"toolCall"`
 	Options   []permissionOption `json:"options"`
+}
+
+// permissionToolCall describes the tool call awaiting permission.
+type permissionToolCall struct {
+	ToolCallID string `json:"toolCallId"`
+	Title      string `json:"title"`
+	Kind       string `json:"kind"`
+	Status     string `json:"status"`
 }
 
 // permissionOutcome is the outcome of a permission request.

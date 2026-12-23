@@ -120,7 +120,7 @@ Otherwise the CLI rejects daemon mode with: `Daemon mode is only available for M
 
 - The HTTP endpoint is **unauthenticated**. The code default for `acp.server.host` is empty (all interfaces); the generated config template sets `localhost`. Bind to `localhost` or enable TLS when exposing the endpoint beyond the local machine.
 - Filesystem access via `fs/read_text_file` / `fs/write_text_file` is sandboxed per session to the `cwd` passed in `session/new` (deny-by-default `FileGuard`); see [acp.md](./acp.md#filesystem-sandbox).
-- `session/request_permission` is **auto-approved** by the protocol core (first `allow*` option); see [acp.md](./acp.md#supported-acp-methods).
+- **Command approval is delegated to the client**: commands that the security `ExecGuard` flags as `ask` (or that match no rule) trigger an outgoing `session/request_permission` request; the human user decides in the IDE. Rejection, cancellation, protocol errors and stream shutdown all deny the command (fail-closed). See [acp.md](./acp.md#supported-acp-methods).
 
 ## Protocol Capabilities and Limitations
 
@@ -132,11 +132,11 @@ The `initialize` response advertises the following capabilities:
 - `loadSession: false` — **`session/load` is not implemented**; sessions cannot be resumed after the process exits.
 - `authenticate` is a no-op that always succeeds (no authentication required).
 
-Supported methods: `initialize`, `authenticate`, `session/new`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`, `session/request_permission`. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.
+Supported incoming methods: `initialize`, `authenticate`, `session/new`, `session/prompt`, `session/cancel` (notification), `fs/read_text_file`, `fs/write_text_file`. The server also issues the outgoing agent-to-client request `session/request_permission` and correlates the client's response by JSON-RPC id. During a prompt the server streams `session/update` notifications (`agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`); the prompt result carries `stopReason: end_turn | cancelled | refusal`.
 
 Further limitations:
 
-- **Permission requests are auto-approved**: `session/request_permission` automatically selects the first `allow*` option instead of asking the human user (see Security Notes above).
+- **Permission requests in HTTP mode are per-POST**: the outgoing `session/request_permission` request and the client's response must travel within the same POST stream; a response arriving on a different POST is not correlated and the command is denied when the stream ends. Use stdio mode for full permission support.
 - **Filesystem access is cwd-restricted**: `fs/read_text_file` / `fs/write_text_file` only work inside the `cwd` passed to `session/new` (deny-by-default guard).
 - **HTTP transport is ndjson request/response, not WebSocket**: each POST body is a self-contained stream of JSON-RPC messages (see the HTTP session caveat above).
 - `mcpServers` passed to `session/new` is accepted but ignored.
