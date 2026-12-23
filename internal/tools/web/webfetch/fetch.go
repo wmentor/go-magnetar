@@ -242,7 +242,7 @@ func (t *Tool) WebFetchString(args string) (string, error) {
 	}
 
 	// Extract content from response
-	if resp, ok := result.(tools.Response); ok {
+	if resp, ok := result.(*tools.Response); ok {
 		return resp.Result, nil
 	}
 	if resp, ok := result.(map[string]any); ok {
