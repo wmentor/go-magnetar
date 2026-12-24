@@ -10,6 +10,7 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/security"
+	"github.com/wmentor/go-magnetar/internal/shell"
 )
 
 func init() {
@@ -54,7 +55,7 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 	cmd.Stdout = buffer
 	cmd.Stderr = buffer
 
-	SetupProcOpts(cmd)
+	shell.SetupProcOpts(cmd)
 
 	err := cmd.Run()
 	if err != nil {

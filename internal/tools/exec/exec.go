@@ -14,6 +14,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/security"
+	"github.com/wmentor/go-magnetar/internal/shell"
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
@@ -120,8 +121,12 @@ func (t *Tool) Exec(ctx context.Context, params *ExecParams) (any, error) {
 		return nil, fmt.Errorf("exec blocked: %s", reason)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, execTimeout)
-	defer cancel()
+	timeout := t.cfg.Duration("exec.timeout")
+	if timeout != 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, execTimeout)
+		defer cancel()
+	}
 
 	// #nosec G204 -- command validation is done in checkSecurity
 	cmd := exec.CommandContext(ctx, "sh", "-c", params.Command)
@@ -140,6 +145,8 @@ func (t *Tool) Exec(ctx context.Context, params *ExecParams) (any, error) {
 	}
 	cmd.Stdout = writer
 	cmd.Stderr = writer
+
+	shell.SetupProcOpts(cmd)
 
 	cmdErr := cmd.Run()
 

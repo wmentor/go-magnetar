@@ -1,6 +1,6 @@
 //go:build windows
 
-package execplugin
+package shell
 
 import (
 	"os/exec"

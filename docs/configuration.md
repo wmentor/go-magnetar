@@ -52,6 +52,31 @@ go-magnetar -p production
 | `mcp` | object | MCP server configuration (stdio or HTTP mode) |
 | `acp` | object | ACP server configuration (stdio or ndjson HTTP mode) |
 | `beep` | object | Interactive chat beep configuration (notification on long response times) |
+| `exec` | object | Command execution settings for the `exec` tool |
+
+### Exec Configuration
+
+The `exec` block controls the timeout for shell command execution performed by the `exec` tool:
+
+| Key | Type | Description |
+|---|---|---|
+| `exec.timeout` | string | Timeout for command execution (default: `15m`; e.g., `30s`, `1h30m`, `500ms`) |
+
+**Duration format:**
+
+The value is parsed as a Go `time.Duration` string — a possibly signed sequence of decimal numbers, each with an optional fraction and a unit suffix. Supported units: `ns` (nanoseconds), `us` or `µs` (microseconds), `ms` (milliseconds), `s` (seconds), `m` (minutes), `h` (hours). Units may be combined (e.g., `1m30s`).
+
+**Examples:**
+- `15m` — 15 minutes (default)
+- `30s` — 30 seconds
+- `1h30m` — 1 hour and 30 minutes
+- `500ms` — 500 milliseconds
+
+**Example:**
+```yaml
+exec:
+  timeout: 15m  # kill commands running longer than 15 minutes
+```
 
 **Note:** Plugin configuration files are automatically loaded from `<config_dir>/plugins/*.yml`. The `include` directive is no longer supported.
 
