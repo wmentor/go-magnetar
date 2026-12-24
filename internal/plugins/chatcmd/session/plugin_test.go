@@ -17,9 +17,19 @@ import (
 
 type mockAgent struct {
 	messages []openai.ChatCompletionMessage
+	// full, when non-nil, is the archival full log returned by FullMessages
+	// (simulates a compacted working context diverging from the archive).
+	full []openai.ChatCompletionMessage
 }
 
 func (a *mockAgent) Messages() []openai.ChatCompletionMessage {
+	return a.messages
+}
+
+func (a *mockAgent) FullMessages() []openai.ChatCompletionMessage {
+	if a.full != nil {
+		return a.full
+	}
 	return a.messages
 }
 
@@ -55,10 +65,13 @@ func TestSaveSessionCommand(t *testing.T) {
 	tests := []struct {
 		name             string
 		messages         []openai.ChatCompletionMessage
+		full             []openai.ChatCompletionMessage
 		args             string
 		wantStdout       string
 		wantStdoutPrefix string
 		wantFile         string
+		wantErr          bool
+		wantSave         []openai.ChatCompletionMessage // expected persisted messages; nil = just check the file exists
 	}{
 		{
 			name:       "save session with valid filename",
@@ -79,6 +92,25 @@ func TestSaveSessionCommand(t *testing.T) {
 			args:             missingDirFile,
 			wantStdoutPrefix: "Error saving file: ",
 		},
+		{
+			name: "saves full log after compaction, not the summarized working context",
+			messages: []openai.ChatCompletionMessage{
+				{Role: "system", Content: "sys"},
+				{Role: "assistant", Content: "condensed summary"},
+			},
+			full: []openai.ChatCompletionMessage{
+				{Role: "system", Content: "sys"},
+				{Role: "user", Content: "original question"},
+				{Role: "assistant", Content: "original answer"},
+			},
+			args:    sessionFile,
+			wantErr: false,
+			wantSave: []openai.ChatCompletionMessage{
+				{Role: "system", Content: "sys"},
+				{Role: "user", Content: "original question"},
+				{Role: "assistant", Content: "original answer"},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -96,7 +128,7 @@ func TestSaveSessionCommand(t *testing.T) {
 				t.Fatal("no command registered")
 			}
 
-			agent := &mockAgent{messages: tt.messages}
+			agent := &mockAgent{messages: tt.messages, full: tt.full}
 			cmdInput := &plugin.ChatCommandInput{
 				AgentHandler: agent,
 				Args:         tt.args,
@@ -128,6 +160,17 @@ func TestSaveSessionCommand(t *testing.T) {
 				var savedMsgs []openai.ChatCompletionMessage
 				if err := json.Unmarshal(data, &savedMsgs); err != nil {
 					t.Errorf("Failed to parse session file: %v", err)
+				}
+
+				if tt.wantSave != nil {
+					if len(savedMsgs) != len(tt.wantSave) {
+						t.Fatalf("saved messages length = %d, want %d", len(savedMsgs), len(tt.wantSave))
+					}
+					for i, want := range tt.wantSave {
+						if savedMsgs[i].Role != want.Role || savedMsgs[i].Content != want.Content {
+							t.Errorf("saved message %d = %+v, want %+v", i, savedMsgs[i], want)
+						}
+					}
 				}
 			}
 		})

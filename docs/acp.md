@@ -48,11 +48,14 @@ type SessionBackend interface {
 type NotifyFunc func(ev NotifyEvent)
 
 // NotifyEvent is a single streaming update. Kind is one of
-// "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update".
+// "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update",
+// "session_info_update", "compaction".
 // Chunk kinds use Text; tool kinds use ToolCallID (the LLM tool call id),
 // Title (tool name), ToolKind (ACP kind: read/edit/execute/...), Status
 // (pending/in_progress/completed/failed), RawInput (raw JSON arguments),
 // Locations (file paths) and Content (tool output text on completion).
+// Meta carries optional structured details (e.g. compaction message counts),
+// forwarded as the ACP _meta extension field.
 type NotifyEvent struct {
     Kind       string
     Text       string
@@ -63,6 +66,7 @@ type NotifyEvent struct {
     RawInput   json.RawMessage
     Locations  []string
     Content    string
+    Meta       map[string]any
 }
 
 // Serve reads newline-delimited JSON-RPC 2.0 requests from in and writes
@@ -231,6 +235,7 @@ Every backend `notify(NotifyEvent)` callback is forwarded as a JSON-RPC **notifi
 | `tool_call` | `ToolCallID`, `Title`, `ToolKind`, `RawInput`, `Locations` | `{"sessionUpdate": "tool_call", "toolCallId": <id>, "title": <name>, "kind": <kind>, "status": "pending", "rawInput": {...}, "locations": [{"path": ...}]}` |
 | `tool_call_update` | `ToolCallID`, `Status`, `Content` | `{"sessionUpdate": "tool_call_update", "toolCallId": <id>, "title": ..., "status": <status>, "content": [{"type": "content", "content": {"type": "text", "text": <output>}}]}` |
 | `session_info_update` | `Title` (new session title) | `{"sessionUpdate": "session_info_update", "title": ...}` — emitted after the first prompt auto-generates the title and after `session/set_title` |
+| `compaction` | `Text` (notice), `Meta` (`{"compaction":{"before":N,"after":M}}`) | `{"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ...}, "_meta": {...}}` — emitted when the agent compacts its working context; standard clients render the notice as text, aware clients react to `_meta`. The persisted full history is not affected |
 | other kinds | `Text` | forwarded as a text chunk (forward-compatible) |
 
 ### History replay (`session/load`)
@@ -246,6 +251,8 @@ Replay rules per stored message (`replayHistory` in `load.go`):
 | `assistant` (tool calls) | per call: `tool_call` with `status: "completed"`, `title` = tool name, `kind` from the tool-kind mapping, `rawInput` = raw JSON arguments (omitted for empty/invalid JSON), `locations` extracted from `path`/`filename`/`file`/`archive_path` — followed by a `tool_call_update` with `status: "completed"` |
 | `tool` | `tool_call_update` with `status: "completed"` and the output text as content, correlated by `ToolCallID`. JSON tool responses (`{"status":...,"result":...}`) are unwrapped to the `result` text; plain strings are forwarded as-is. Unlike live streaming, replayed output is **not truncated** — the client sees the full stored history. |
 | `system` | **skipped** — the system prompt is rebuilt by the agent |
+
+The replayed history is the agent's **archival full log** (`FullMessages()`), never the compacted working context — so every replayed `tool_call_update` is guaranteed to have its originating `tool_call` announcement, even after automatic compaction. A cancelled turn may leave a trailing assistant `tool_calls` message without tool responses in the persisted log; it is replayed as a completed call without output, and the agent's context trimming drops such dangling chains before the next LLM request.
 
 Reasoning/thought content is not persisted, so no `agent_thought_chunk` notifications are replayed. The tool-kind mapping mirrors the session manager's live-streaming handler (`internal/acp/session/notify.go`); the protocol core keeps its own copy to stay decoupled from the session package (which imports `acp`).
 

@@ -221,6 +221,16 @@ type chunkUpdate struct {
 	Content       textContent `json:"content"`
 }
 
+// compactionUpdate is an informational session update announcing that the
+// agent compacted its working context ("compaction"). It is delivered as an
+// agent_message_chunk with a _meta extension so standard clients render the
+// notice as text while aware clients can react to the structured details.
+type compactionUpdate struct {
+	SessionUpdate string         `json:"sessionUpdate"`
+	Content       textContent    `json:"content"`
+	Meta          map[string]any `json:"_meta,omitempty"`
+}
+
 // toolCallUpdate is a session update describing a tool call or its status change.
 // Kind maps the tool to an ACP tool kind (read/edit/delete/move/search/execute/
 // think/fetch/other); RawInput carries the raw JSON arguments; Content carries

@@ -10,6 +10,7 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/http/requester"
+	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 )
 
@@ -32,18 +33,33 @@ var defaultTimeout = time.Minute * 5
 // Summarizer condenses a slice of chat messages into a single summary message
 // using the configured LLM.
 type Summarizer struct {
-	cfg *config.Config
-	llm *openai.Client
+	cfg     *config.Config
+	llm     *openai.Client
+	printer printer.Printer
 }
 
 // New creates a Summarizer backed by the same LLM as the chat agent.
-func New(cfg *config.Config) *Summarizer {
+// The printer is used for diagnostics; the client factory provides the
+// shared HTTP client (no per-summarizer transport is created). When cf is
+// nil a private requester factory is created as a fallback (embedders/tests).
+func New(cfg *config.Config, p printer.Printer, cf plugin.ClientFactory) *Summarizer {
+	if p == nil {
+		p = printer.GetDefault()
+	}
+	if cf == nil {
+		cf = requester.NewFactory(cfg)
+	}
+
 	llmCfg := openai.DefaultConfig(cfg.ProfileParamString("llm.api_key"))
 	llmCfg.BaseURL = cfg.ProfileParamString("llm.base_url")
-	llmCfg.HTTPClient = requester.NewFactory(cfg).Get()
+	// plugin.Client satisfies openai.HTTPDoer (Do only), so the shared
+	// requester client is reused without creating a per-summarizer transport.
+	llmCfg.HTTPClient = cf.Get()
+
 	return &Summarizer{
-		cfg: cfg,
-		llm: openai.NewClientWithConfig(llmCfg),
+		cfg:     cfg,
+		llm:     openai.NewClientWithConfig(llmCfg),
+		printer: p,
 	}
 }
 
@@ -117,7 +133,7 @@ func (s *Summarizer) compactFull(ctx context.Context, messages []openai.ChatComp
 	system := messages[0]
 	rest := messages[1:]
 
-	printer.Info("summarizer: compacting full history",
+	s.printer.Info("summarizer: compacting full history",
 		"mode", ModeCompact,
 		"summarize", len(rest),
 	)
@@ -135,7 +151,7 @@ func (s *Summarizer) compactFull(ctx context.Context, messages []openai.ChatComp
 		},
 	}
 
-	printer.Debug("summarizer: history compacted",
+	s.printer.Debug("summarizer: history compacted",
 		"mode", ModeCompact,
 		"before", len(messages),
 		"after", len(result),
@@ -166,8 +182,33 @@ func (s *Summarizer) compactSoft(ctx context.Context, messages []openai.ChatComp
 	toSummarize := rest
 	tail := []openai.ChatCompletionMessage{}
 	if saveTail > 0 {
-		toSummarize = rest[:len(rest)-saveTail]
-		tail = rest[len(rest)-saveTail:]
+		cut := len(rest) - saveTail
+
+		// Align the boundary LEFT so that the boundary never splits an
+		// assistant tool_calls message from its tool responses:
+		//   - the tail must not start with role=tool messages whose
+		//     originating assistant message would end up in the head;
+		//   - the head must not end with an assistant message carrying
+		//     ToolCalls whose responses fall into the tail.
+		// Moving the cut left only grows the tail (it stays at least
+		// saveTail messages long) and keeps whole tool-call chains intact.
+		for cut > 0 {
+			if rest[cut].Role == openai.ChatMessageRoleTool {
+				// Move the tool response into the head together with its assistant.
+				cut--
+				continue
+			}
+			if rest[cut-1].Role == openai.ChatMessageRoleAssistant && len(rest[cut-1].ToolCalls) > 0 {
+				// Move the assistant-with-tool_calls into the tail together with its responses.
+				cut--
+				continue
+			}
+			// Boundary is safe: no chain is split.
+			break
+		}
+
+		toSummarize = rest[:cut]
+		tail = rest[cut:]
 	}
 
 	if len(toSummarize) == 0 {
@@ -175,7 +216,7 @@ func (s *Summarizer) compactSoft(ctx context.Context, messages []openai.ChatComp
 		return messages, nil
 	}
 
-	printer.Info("summarizer: compacting history",
+	s.printer.Info("summarizer: compacting history",
 		"mode", ModeSoft,
 		"summarize", len(toSummarize),
 		"preserve_tail", len(tail),
@@ -194,7 +235,7 @@ func (s *Summarizer) compactSoft(ctx context.Context, messages []openai.ChatComp
 	})
 	result = append(result, tail...)
 
-	printer.Debug("summarizer: history compacted",
+	s.printer.Debug("summarizer: history compacted",
 		"mode", ModeSoft,
 		"before", 1+len(rest),
 		"after", len(result),
@@ -205,20 +246,11 @@ func (s *Summarizer) compactSoft(ctx context.Context, messages []openai.ChatComp
 
 // summarize calls the LLM to produce a textual summary of the given messages.
 func (s *Summarizer) summarize(ctx context.Context, messages []openai.ChatCompletionMessage) (string, error) {
-	// Build a plain-text transcript to pass to the summarizer.
-	var sb strings.Builder
-	for _, m := range messages {
-		sb.WriteString(m.Role)
-		sb.WriteString(": ")
-		sb.WriteString(m.Content)
-		sb.WriteString("\n")
-	}
-
 	req := openai.ChatCompletionRequest{
 		Model: s.cfg.ProfileParamString("llm.model"),
 		Messages: []openai.ChatCompletionMessage{
 			{Role: openai.ChatMessageRoleSystem, Content: summaryPrompt},
-			{Role: openai.ChatMessageRoleUser, Content: sb.String()},
+			{Role: openai.ChatMessageRoleUser, Content: buildTranscript(messages)},
 		},
 	}
 
@@ -236,10 +268,58 @@ func (s *Summarizer) summarize(ctx context.Context, messages []openai.ChatComple
 	return resp.Choices[0].Message.Content, nil
 }
 
+// buildTranscript renders messages as a plain-text transcript for the
+// summarizer. It includes multi-part text content and tool calls (name and
+// arguments) so tool interactions are not lost from the summary.
+func buildTranscript(messages []openai.ChatCompletionMessage) string {
+	var sb strings.Builder
+
+	for _, m := range messages {
+		sb.WriteString(m.Role)
+		if m.Role == openai.ChatMessageRoleTool && m.ToolCallID != "" {
+			fmt.Fprintf(&sb, "(%s)", m.ToolCallID)
+		}
+		sb.WriteString(": ")
+		sb.WriteString(messageText(m))
+
+		for _, tc := range m.ToolCalls {
+			fmt.Fprintf(&sb, "\n  tool_call %s(%s)", tc.Function.Name, tc.Function.Arguments)
+		}
+
+		sb.WriteString("\n")
+	}
+
+	return sb.String()
+}
+
+// messageText returns the textual content of a message, flattening multi-part
+// content to its text parts when the plain Content field is empty.
+func messageText(m openai.ChatCompletionMessage) string {
+	if m.Content != "" || len(m.MultiContent) == 0 {
+		return m.Content
+	}
+
+	var sb strings.Builder
+	for _, part := range m.MultiContent {
+		if part.Type != openai.ChatMessagePartTypeText || part.Text == "" {
+			continue
+		}
+		if sb.Len() > 0 {
+			sb.WriteByte('\n')
+		}
+		sb.WriteString(part.Text)
+	}
+
+	return sb.String()
+}
+
 // estimateTokens returns a rough token estimate for a single message.
 // 1 token ≈ 4 characters (matches the approximation used in the chat agent).
 func estimateTokens(m openai.ChatCompletionMessage) int {
 	chars := len(m.Role) + len(m.Content)
+	for _, part := range m.MultiContent {
+		chars += len(part.Text)
+	}
 	for _, tc := range m.ToolCalls {
 		chars += len(tc.Function.Name) + len(tc.Function.Arguments)
 	}

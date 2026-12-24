@@ -138,7 +138,8 @@ type mockAgent struct {
 	messages []openai.ChatCompletionMessage
 }
 
-func (a *mockAgent) Messages() []openai.ChatCompletionMessage { return a.messages }
+func (a *mockAgent) Messages() []openai.ChatCompletionMessage     { return a.messages }
+func (a *mockAgent) FullMessages() []openai.ChatCompletionMessage { return a.messages }
 func (a *mockAgent) SetMessages(msgs []openai.ChatCompletionMessage) {
 	a.messages = msgs
 }

@@ -630,6 +630,14 @@ func (s *server) sendUpdate(sessionID string, ev NotifyEvent) {
 		update = s.toolUpdate(sessionID, ev)
 	case KindSessionInfoUpdate:
 		update = sessionInfoUpdate{SessionUpdate: KindSessionInfoUpdate, Title: ev.Title}
+	case KindCompaction:
+		// Deliver as a visible message chunk with structured _meta details:
+		// standard ACP clients render the notice, aware clients can react.
+		update = compactionUpdate{
+			SessionUpdate: "agent_message_chunk",
+			Content:       textContent{Type: "text", Text: ev.Text},
+			Meta:          ev.Meta,
+		}
 	default:
 		// Unknown kinds are forwarded as text chunks to stay forward-compatible.
 		update = chunkUpdate{

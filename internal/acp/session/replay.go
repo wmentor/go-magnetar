@@ -41,7 +41,10 @@ func (m *Manager) SessionMessages(sessionID string) ([]acp.ReplayMessage, error)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return replayMessages(s.agent.Messages()), nil
+	// Replay the archival full log, not the compacted working context:
+	// the client must see the complete conversation, and every replayed
+	// tool_call_update must have its originating tool_call announcement.
+	return replayMessages(s.agent.FullMessages()), nil
 }
 
 // replayMessages converts stored chat messages to the plain replay types of

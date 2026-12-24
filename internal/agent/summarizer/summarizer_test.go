@@ -73,7 +73,7 @@ func TestSummarizerMode(t *testing.T) {
 			t.Parallel()
 
 			cfg := loadTestConfig(t, tt.yaml)
-			s := New(cfg)
+			s := New(cfg, nil, nil)
 			if got := s.Mode(); got != tt.want {
 				t.Errorf("Mode() = %q, want %q", got, tt.want)
 			}
@@ -89,7 +89,7 @@ func TestSummarizerCompactNoOpWhenNothingToSummarize(t *testing.T) {
 			t.Parallel()
 
 			cfg := loadTestConfig(t, fmt.Sprintf("compact:\n  mode: %s\n  save_tail: 6\n", mode))
-			s := New(cfg)
+			s := New(cfg, nil, nil)
 
 			empty, err := s.Compact(context.Background(), nil)
 			if err != nil || len(empty) != 0 {
@@ -139,7 +139,7 @@ func TestSummarizerCompactStrategies(t *testing.T) {
 	t.Run("soft mode preserves save_tail messages", func(t *testing.T) {
 		yaml := fmt.Sprintf("profile: default\nprofiles:\n  default:\n    llm:\n      base_url: %q\n      api_key: test\n      model: gpt-test\ncompact:\n  mode: soft\n  save_tail: 2\n", srv.URL)
 		cfg := loadTestConfig(t, yaml)
-		s := New(cfg)
+		s := New(cfg, nil, nil)
 
 		got, err := s.Compact(context.Background(), history)
 		if err != nil {
@@ -163,7 +163,7 @@ func TestSummarizerCompactStrategies(t *testing.T) {
 	t.Run("compact mode summarizes entire non-system history into single message", func(t *testing.T) {
 		yaml := fmt.Sprintf("profile: default\nprofiles:\n  default:\n    llm:\n      base_url: %q\n      api_key: test\n      model: gpt-test\ncompact:\n  mode: compact\n  save_tail: 2\n", srv.URL)
 		cfg := loadTestConfig(t, yaml)
-		s := New(cfg)
+		s := New(cfg, nil, nil)
 
 		got, err := s.Compact(context.Background(), history)
 		if err != nil {
@@ -189,7 +189,7 @@ func TestSummarizerCompactStrategies(t *testing.T) {
 	t.Run("explicit mode override full and soft", func(t *testing.T) {
 		yaml := fmt.Sprintf("profile: default\nprofiles:\n  default:\n    llm:\n      base_url: %q\n      api_key: test\n      model: gpt-test\ncompact:\n  mode: soft\n  save_tail: 2\n", srv.URL)
 		cfg := loadTestConfig(t, yaml)
-		s := New(cfg)
+		s := New(cfg, nil, nil)
 
 		gotFull, err := s.Compact(context.Background(), history, "full")
 		if err != nil {
