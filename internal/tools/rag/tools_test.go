@@ -1,11 +1,13 @@
 package rag_test
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/wmentor/go-magnetar/internal/config"
+	"github.com/wmentor/go-magnetar/internal/printer"
 	"github.com/wmentor/go-magnetar/internal/tools/rag"
 )
 
@@ -61,10 +63,12 @@ func TestContentUUID(t *testing.T) {
 func TestNewEmbeddingClient(t *testing.T) {
 	t.Parallel()
 
+	testPrinter := printer.New(io.Discard, false)
+
 	t.Run("nil config", func(t *testing.T) {
 		t.Parallel()
 
-		client := rag.NewEmbeddingClient(nil)
+		client := rag.NewEmbeddingClient(nil, testPrinter)
 		if client == nil {
 			t.Fatal("NewEmbeddingClient(nil) returned nil")
 		}
@@ -84,7 +88,7 @@ func TestNewEmbeddingClient(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		client := rag.NewEmbeddingClient(cfg)
+		client := rag.NewEmbeddingClient(cfg, testPrinter)
 		if client == nil {
 			t.Fatal("NewEmbeddingClient(cfg) returned nil")
 		}

@@ -91,6 +91,52 @@ func (_c *ClientFactory_Get_Call) RunAndReturn(run func() plugin.Client) *Client
 	return _c
 }
 
+// GetRetrier provides a mock function for the type ClientFactory
+func (_mock *ClientFactory) GetRetrier() plugin.Client {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetRetrier")
+	}
+
+	var r0 plugin.Client
+	if returnFunc, ok := ret.Get(0).(func() plugin.Client); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(plugin.Client)
+		}
+	}
+	return r0
+}
+
+// ClientFactory_GetRetrier_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetRetrier'
+type ClientFactory_GetRetrier_Call struct {
+	*mock.Call
+}
+
+// GetRetrier is a helper method to define mock.On call
+func (_e *ClientFactory_Expecter) GetRetrier() *ClientFactory_GetRetrier_Call {
+	return &ClientFactory_GetRetrier_Call{Call: _e.mock.On("GetRetrier")}
+}
+
+func (_c *ClientFactory_GetRetrier_Call) Run(run func()) *ClientFactory_GetRetrier_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *ClientFactory_GetRetrier_Call) Return(client plugin.Client) *ClientFactory_GetRetrier_Call {
+	_c.Call.Return(client)
+	return _c
+}
+
+func (_c *ClientFactory_GetRetrier_Call) RunAndReturn(run func() plugin.Client) *ClientFactory_GetRetrier_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Put provides a mock function for the type ClientFactory
 func (_mock *ClientFactory) Put(c plugin.Client) {
 	_mock.Called(c)

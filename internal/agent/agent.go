@@ -166,7 +166,7 @@ func New(agentName string, state *plugin.State, opts *AgentOpts) (*Agent, error)
 
 	llmCfg := openai.DefaultConfig(cfg.ProfileParamString("llm.api_key"))
 	llmCfg.BaseURL = cfg.ProfileParamString("llm.base_url")
-	llmCfg.HTTPClient = state.RequesterFactory.Get()
+	llmCfg.HTTPClient = state.RequesterFactory.GetRetrier()
 	llmClient := openai.NewClientWithConfig(llmCfg)
 
 	messages := []openai.ChatCompletionMessage{
@@ -1317,7 +1317,7 @@ func (b *Agent) SetMainFlag(flag bool) {
 func (b *Agent) Reconfigure() {
 	llmCfg := openai.DefaultConfig(b.Config().ProfileParamString("llm.api_key"))
 	llmCfg.BaseURL = b.Config().ProfileParamString("llm.base_url")
-	llmCfg.HTTPClient = requester.NewFactory(b.Config()).Get()
+	llmCfg.HTTPClient = requester.NewFactory(b.Config(), b.state.Printer).Get()
 	b.SetLLM(openai.NewClientWithConfig(llmCfg))
 }
 

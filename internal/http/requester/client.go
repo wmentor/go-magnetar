@@ -11,6 +11,7 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/printer"
 )
 
 const (
@@ -35,7 +36,6 @@ func (w *wrappedClient) Do(req *http.Request) (*http.Response, error) {
 		embeddingRequests.Add(1)
 	}
 
-	//nolint:gosec // URL path is controlled internally
 	resp, err := w.client.Do(req)
 	if err != nil || resp.StatusCode >= 400 {
 		failedRequests.Add(1)
@@ -72,7 +72,7 @@ func GetFailedRequests() int64 {
 	return failedRequests.Load()
 }
 
-func NewFactory(cfg *config.Config) plugin.ClientFactory {
+func NewFactory(cfg *config.Config, p printer.Printer) plugin.ClientFactory {
 	transport := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // ok.
 
 	if transport.TLSClientConfig != nil {
@@ -105,14 +105,16 @@ func NewFactory(cfg *config.Config) plugin.ClientFactory {
 	wc := &wrappedClient{client: baseClient}
 
 	return &factory{
-		cfg:    cfg,
-		client: wc,
+		cfg:     cfg,
+		client:  wc,
+		printer: p,
 	}
 }
 
 type factory struct {
-	cfg    *config.Config
-	client plugin.Client
+	cfg     *config.Config
+	client  plugin.Client
+	printer printer.Printer
 }
 
 func (f *factory) Get() plugin.Client {
@@ -120,4 +122,8 @@ func (f *factory) Get() plugin.Client {
 }
 
 func (f *factory) Put(_ plugin.Client) {
+}
+
+func (f *factory) GetRetrier() plugin.Client {
+	return newRetryClient(f.client, f.printer)
 }

@@ -212,7 +212,7 @@ func Execute() error {
 		SkillStore:       skillStore,
 		ResponseStore:    responseStore,
 		ToolStore:        toolStore,
-		RequesterFactory: requester.NewFactory(cfg),
+		RequesterFactory: requester.NewFactory(cfg, currentPrinter),
 		Printer:          currentPrinter,
 		AgentStore:       agentStore,
 		MaskService:      maskService,

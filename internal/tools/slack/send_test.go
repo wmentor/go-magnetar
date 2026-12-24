@@ -42,8 +42,9 @@ func (c *fakeClient) Do(req *http.Request) (*http.Response, error) {
 
 type factory struct{ client *fakeClient }
 
-func (f factory) Get() plugin.Client { return f.client }
-func (f factory) Put(plugin.Client)  {}
+func (f factory) Get() plugin.Client        { return f.client }
+func (f factory) Put(plugin.Client)         {}
+func (f factory) GetRetrier() plugin.Client { return f.Get() }
 
 type settings struct {
 	enable  bool

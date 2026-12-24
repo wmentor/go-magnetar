@@ -11,6 +11,7 @@ var ErrNoWebProcessor = errors.New("web processor skip URL")
 type ClientFactory interface {
 	Get() Client
 	Put(c Client)
+	GetRetrier() Client
 }
 
 type Client interface {

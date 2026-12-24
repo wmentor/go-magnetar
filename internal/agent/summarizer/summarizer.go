@@ -47,14 +47,14 @@ func New(cfg *config.Config, p printer.Printer, cf plugin.ClientFactory) *Summar
 		p = printer.GetDefault()
 	}
 	if cf == nil {
-		cf = requester.NewFactory(cfg)
+		cf = requester.NewFactory(cfg, p)
 	}
 
 	llmCfg := openai.DefaultConfig(cfg.ProfileParamString("llm.api_key"))
 	llmCfg.BaseURL = cfg.ProfileParamString("llm.base_url")
 	// plugin.Client satisfies openai.HTTPDoer (Do only), so the shared
 	// requester client is reused without creating a per-summarizer transport.
-	llmCfg.HTTPClient = cf.Get()
+	llmCfg.HTTPClient = cf.GetRetrier()
 
 	return &Summarizer{
 		cfg:     cfg,

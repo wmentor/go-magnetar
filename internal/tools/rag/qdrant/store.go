@@ -45,13 +45,15 @@ func (s *Store) Name() string {
 
 // NewStore creates a new qdrant store instance.
 func NewStore(cfg *config.Config) (*Store, error) {
+	p := printer.GetDefault()
+
 	// Build OpenAI embedding client.
-	embedClient := rag.NewEmbeddingClient(cfg)
+	embedClient := rag.NewEmbeddingClient(cfg, p)
 
 	// Build LLM client for query expansion (reuses main LLM config).
 	llmCfg := openai.DefaultConfig(cfg.ProfileParamString("llm.api_key"))
 	llmCfg.BaseURL = cfg.ProfileParamString("llm.base_url")
-	llmCfg.HTTPClient = requester.NewFactory(cfg).Get()
+	llmCfg.HTTPClient = requester.NewFactory(cfg, p).Get()
 	llmClient := openai.NewClientWithConfig(llmCfg)
 
 	// Parse connstr to extract host and port for gRPC.

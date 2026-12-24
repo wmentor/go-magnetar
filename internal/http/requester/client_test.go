@@ -1,6 +1,7 @@
 package requester_test
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,13 +10,16 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/http/requester"
 	"github.com/wmentor/go-magnetar/internal/plugin"
+	"github.com/wmentor/go-magnetar/internal/printer"
 )
+
+var testPrinter = printer.New(io.Discard, false)
 
 func TestGet(t *testing.T) {
 	t.Parallel()
 
 	for range 10 {
-		client := requester.NewFactory(nil).Get()
+		client := requester.NewFactory(nil, testPrinter).Get()
 		require.NotNil(t, client)
 	}
 }
@@ -23,7 +27,7 @@ func TestGet(t *testing.T) {
 func TestNewFactory(t *testing.T) {
 	t.Parallel()
 
-	factory := requester.NewFactory(nil)
+	factory := requester.NewFactory(nil, testPrinter)
 	require.NotNil(t, factory)
 
 	// Verify that factory implements ClientFactory interface
@@ -33,7 +37,7 @@ func TestNewFactory(t *testing.T) {
 func TestFactory_Get(t *testing.T) {
 	t.Parallel()
 
-	factory := requester.NewFactory(nil)
+	factory := requester.NewFactory(nil, testPrinter)
 
 	// Test that Get() returns a non-nil client
 	client := factory.Get()
@@ -59,7 +63,7 @@ func TestFactory_Get(t *testing.T) {
 func TestFactory_Put(t *testing.T) {
 	t.Parallel()
 
-	factory := requester.NewFactory(nil)
+	factory := requester.NewFactory(nil, testPrinter)
 
 	// Test that Put() does not panic
 	client := factory.Get()
