@@ -429,7 +429,12 @@ Controls conversation history compression:
 |---|---|---|
 | `mode` | string | Compacting strategy: `soft` (preserve `save_tail` messages) or `compact` (summarize entire history into a single message; default: `soft`) |
 | `threshold` | integer | Token threshold for compression; `0` = auto (80% of `llm.context`) |
-| `save_tail` | integer | Number of trailing messages to preserve unchanged in `soft` mode (default: `6`) |
+| `save_tail` | integer | Number of trailing messages to preserve unchanged in `soft` mode (default: `6`). The boundary is aligned so an assistant `tool_calls` message is never separated from its `tool` response messages — the preserved tail may grow beyond `save_tail` to keep whole tool-call chains intact |
+
+**Notes:**
+
+- Compaction only affects the agent's *working context* (the LLM message list). In ACP mode the persisted session history and `session/load` replay always use the uncompacted full log, and the client is notified about compaction via a `compaction` session update (see [docs/acp_session.md](./acp_session.md)).
+- The summarization transcript includes tool calls (name and arguments) and multi-part text content, so tool interactions are preserved in the summary.
 
 ## Environment Variables and Configuration
 

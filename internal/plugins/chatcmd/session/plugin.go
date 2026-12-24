@@ -30,7 +30,10 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 			}
 
 			filename := filepath.Clean(common.ExpandHome(args))
-			msgs := params.AgentHandler.Messages()
+			// Save the archival full log, not the working context: after
+			// /compact the working context is a summary, and saving it
+			// would permanently lose the conversation history.
+			msgs := params.AgentHandler.FullMessages()
 
 			data, err := json.MarshalIndent(msgs, "", "  ")
 			if err != nil {

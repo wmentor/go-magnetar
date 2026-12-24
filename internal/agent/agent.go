@@ -91,6 +91,17 @@ type Agent struct {
 	llm         *openai.Client
 	summarizer  *summarizer.Summarizer
 	messages    []openai.ChatCompletionMessage
+
+	// fullLog is the append-only archival conversation log. Unlike messages
+	// (the working LLM context), it is never compacted or trimmed, so it can
+	// be persisted and replayed in full (e.g. ACP session/load). It is
+	// initialized lazily from messages on the first append.
+	fullLog []openai.ChatCompletionMessage
+
+	// onCompaction, when set, is called after a successful automatic
+	// compaction with the working-context message counts before and after.
+	onCompaction func(before, after int)
+
 	toolStore   ToolStoreAdapter
 	maskService MaskServiceAdapter
 	printer     PrinterAdapter
@@ -170,7 +181,7 @@ func New(agentName string, state *plugin.State, opts *AgentOpts) (*Agent, error)
 		Temperature: a.Temperature,
 		cfg:         cfg,
 		llm:         llmClient,
-		summarizer:  summarizer.New(cfg),
+		summarizer:  summarizer.New(cfg, state.Printer, state.RequesterFactory),
 		messages:    messages,
 		toolStore:   &ToolStoreWrapper{Store: toolStore},
 		maskService: &MaskServiceWrapper{Service: state.MaskService},
@@ -199,14 +210,48 @@ func (b *Agent) Name() string {
 	return b.name
 }
 
-// Messages returns the current message history.
+// Messages returns the current working message history (the LLM context,
+// possibly compacted).
 func (b *Agent) Messages() []openai.ChatCompletionMessage {
 	return b.messages
 }
 
-// SetMessages replaces the message history.
+// SetMessages replaces the message history and resets the archival full log
+// to the same content (used on session restore and explicit history resets).
 func (b *Agent) SetMessages(msgs []openai.ChatCompletionMessage) {
 	b.messages = msgs
+	b.fullLog = append([]openai.ChatCompletionMessage(nil), msgs...)
+}
+
+// FullMessages returns the append-only archival conversation log. It is
+// never compacted or trimmed, so it contains the complete history since the
+// last SetMessages (session creation or restore).
+//
+// The returned slice is the internal storage: callers must treat it as
+// read-only (copy before mutating), like Messages().
+func (b *Agent) FullMessages() []openai.ChatCompletionMessage {
+	if b.fullLog == nil {
+		return b.messages
+	}
+	return b.fullLog
+}
+
+// SetOnCompaction installs a callback invoked after a successful automatic
+// compaction with the working-context message counts before and after.
+// Passing nil removes the callback. Not safe to call concurrently with a
+// running ask loop; install it before starting prompts.
+func (b *Agent) SetOnCompaction(fn func(before, after int)) {
+	b.onCompaction = fn
+}
+
+// appendMessage appends a message to both the working context and the
+// archival full log. The full log is initialized lazily from the current
+// working context so agents constructed via NewBaseAgent (without an
+// explicit SetMessages) still archive their initial history.
+func (b *Agent) appendMessage(msg openai.ChatCompletionMessage) {
+	b.ensureFullLog()
+	b.messages = append(b.messages, msg)
+	b.fullLog = append(b.fullLog, msg)
 }
 
 // Config returns the agent's configuration.
@@ -325,6 +370,12 @@ func (b *Agent) FormatGeneratedTokens() string {
 // EstimateTokens returns a rough token count for a single message.
 func EstimateTokens(m openai.ChatCompletionMessage) int {
 	chars := len(m.Role) + len(m.Content)
+	// Only text parts are counted; image parts contribute ~0 to this rough
+	// estimate (acceptable — real usage counters take over after the first
+	// LLM response).
+	for _, part := range m.MultiContent {
+		chars += len(part.Text)
+	}
 	for _, tc := range m.ToolCalls {
 		chars += len(tc.Function.Name) + len(tc.Function.Arguments)
 	}
@@ -361,16 +412,78 @@ func (b *Agent) TrimMessages(reservedOutputTokens int) []openai.ChatCompletionMe
 		keep[l], keep[r] = keep[r], keep[l]
 	}
 
+	// The kept slice is a contiguous suffix of the history, so tool responses
+	// always follow their assistant tool_calls message — except at the very
+	// start: leading role=tool messages are orphans whose originating assistant
+	// message was dropped by the budget. Strip them so the boundary never
+	// splits an assistant tool_calls message from its tool responses.
+	orphaned := 0
+	for orphaned < len(keep) && keep[orphaned].Role == openai.ChatMessageRoleTool {
+		orphaned++
+	}
+	keep = keep[orphaned:]
+
+	// A cancelled turn can leave a trailing assistant tool_calls message
+	// whose tool responses were never appended (the prompt was cancelled
+	// mid-turn and the partial history was persisted). Such a dangling
+	// chain is rejected by OpenAI-compatible APIs, so drop it here.
+	keep = dropDanglingToolCalls(keep)
+
 	trimmed := make([]openai.ChatCompletionMessage, 0, 1+len(keep))
 	trimmed = append(trimmed, system)
 	trimmed = append(trimmed, keep...)
 
-	if dropped := len(tail) - len(keep); dropped > 0 {
+	if dropped := len(tail) - len(keep); dropped > 0 { // includes stripped orphan tool messages
 		b.printer.Debug(b.logPrefix+": trimmed message history to fit context window",
 			"dropped", dropped, "kept", len(keep))
 	}
 
 	return trimmed
+}
+
+// dropDanglingToolCalls removes trailing incomplete tool-call chains: an
+// assistant tool_calls message whose responses are missing entirely or only
+// partially present at the end of msgs (a cancelled turn can persist such a
+// chain). Complete chains earlier in the history are preserved.
+func dropDanglingToolCalls(msgs []openai.ChatCompletionMessage) []openai.ChatCompletionMessage {
+	for len(msgs) > 0 {
+		// Find the last non-tool message; everything after it is a run of
+		// tool responses belonging to it (contiguous suffix invariant).
+		i := len(msgs) - 1
+		for i >= 0 && msgs[i].Role == openai.ChatMessageRoleTool {
+			i--
+		}
+		if i < 0 {
+			// Only tool messages remain — all orphans.
+			return nil
+		}
+
+		last := msgs[i]
+		if last.Role != openai.ChatMessageRoleAssistant || len(last.ToolCalls) == 0 {
+			break
+		}
+
+		answered := make(map[string]bool, len(msgs)-i-1)
+		for _, t := range msgs[i+1:] {
+			answered[t.ToolCallID] = true
+		}
+		complete := true
+		for _, tc := range last.ToolCalls {
+			if !answered[tc.ID] {
+				complete = false
+				break
+			}
+		}
+		if complete {
+			break
+		}
+
+		// Drop the incomplete chain and re-check: an earlier chain may
+		// also have been left incomplete by a previous cancellation.
+		msgs = msgs[:i]
+	}
+
+	return msgs
 }
 
 // CompactIfNeeded checks whether the message history has reached the compaction
@@ -396,17 +509,53 @@ func (b *Agent) CompactIfNeeded(ctx context.Context) {
 		return
 	}
 
+	before := len(b.messages)
+
+	// Snapshot the archival log BEFORE replacing the working context: for
+	// agents constructed with pre-populated history (no SetMessages), the
+	// lazy fullLog init in appendMessage would otherwise capture the
+	// already-compacted context and lose the pre-compaction history.
+	b.ensureFullLog()
+
 	compacted, err := b.summarizer.Compact(ctx, b.messages)
 	if err != nil {
 		b.printer.Error(b.logPrefix+": history compaction failed, continuing with full history", "err", err)
 		return
 	}
+
+	// A no-op compaction (e.g. the boundary alignment consumed the whole
+	// history) must not reset counters or announce a compaction event.
+	if len(compacted) >= before {
+		return
+	}
+
+	// Only the working context is compacted; the archival full log keeps
+	// the complete history for persistence and replay.
 	b.messages = compacted
 
 	// Reset token usage after compaction since the message history changed
 	b.lastPromptTokens = 0
 	b.lastCompletionTokens = 0
 	b.lastTotalTokens = 0
+
+	if b.onCompaction != nil {
+		b.onCompaction(before, len(compacted))
+	}
+}
+
+// replaceWorkingContext replaces only the working LLM context, leaving the
+// archival full log untouched (used by manual compaction via AgentHandle).
+func (b *Agent) replaceWorkingContext(msgs []openai.ChatCompletionMessage) {
+	b.ensureFullLog()
+	b.messages = msgs
+}
+
+// ensureFullLog initializes the archival log from the current working
+// context if it has not been initialized yet.
+func (b *Agent) ensureFullLog() {
+	if b.fullLog == nil {
+		b.fullLog = append([]openai.ChatCompletionMessage(nil), b.messages...)
+	}
 }
 
 // compactionThreshold returns the token threshold for triggering compaction.
@@ -459,7 +608,7 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 
 	b.CompactIfNeeded(ctx)
 
-	b.messages = append(b.messages, openai.ChatCompletionMessage{
+	b.appendMessage(openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleUser,
 		Content: userInput,
 	})
@@ -528,7 +677,7 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 		}
 
 		choice := resp.Choices[0]
-		b.messages = append(b.messages, choice.Message)
+		b.appendMessage(choice.Message)
 
 		if choice.FinishReason == openai.FinishReasonLength {
 			b.printer.Error(b.logPrefix + ": LLM response was truncated (finish_reason=length); the answer may be incomplete")
@@ -597,7 +746,7 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 
 				tool, err := b.toolStore.GetTool(toolCall.Function.Name)
 				if err != nil {
-					b.messages = append(b.messages, openai.ChatCompletionMessage{
+					b.appendMessage(openai.ChatCompletionMessage{
 						Role:       openai.ChatMessageRoleTool,
 						Content:    "error: unknown tool " + toolCall.Function.Name,
 						ToolCallID: toolCall.ID,
@@ -608,7 +757,7 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 
 				if tool.RateLimit == 0 {
 					if _, has := alreadyDoneToolCalls[toolKey]; has {
-						b.messages = append(b.messages, openai.ChatCompletionMessage{
+						b.appendMessage(openai.ChatCompletionMessage{
 							Role:       openai.ChatMessageRoleTool,
 							Content:    LoopToolResponse,
 							ToolCallID: toolCall.ID,
@@ -627,7 +776,7 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 
 				allToolCallStat[rateLimitKey]++
 				if tool.RateLimit > 0 && tool.RateLimit < allToolCallStat[rateLimitKey] {
-					b.messages = append(b.messages, openai.ChatCompletionMessage{
+					b.appendMessage(openai.ChatCompletionMessage{
 						Role:       openai.ChatMessageRoleTool,
 						Content:    LoopToolResponse,
 						ToolCallID: toolCall.ID,
@@ -661,7 +810,7 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 					message = r.err.Error()
 				}
 
-				b.messages = append(b.messages, openai.ChatCompletionMessage{
+				b.appendMessage(openai.ChatCompletionMessage{
 					Role:       openai.ChatMessageRoleTool,
 					Content:    message,
 					ToolCallID: r.toolCall.ID,
@@ -704,7 +853,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 
 	b.CompactIfNeeded(ctx)
 
-	b.messages = append(b.messages, openai.ChatCompletionMessage{
+	b.appendMessage(openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleUser,
 		Content: userInput,
 	})
@@ -897,7 +1046,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 			assistantMessage.ToolCalls = toolCalls
 		}
 
-		b.messages = append(b.messages, assistantMessage)
+		b.appendMessage(assistantMessage)
 
 		if finishReason == openai.FinishReasonLength {
 			b.printer.Error(b.logPrefix + ": LLM response was truncated (finish_reason=length); the answer may be incomplete")
@@ -981,7 +1130,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 
 				tool, err := b.toolStore.GetTool(toolCall.Function.Name)
 				if err != nil {
-					b.messages = append(b.messages, openai.ChatCompletionMessage{
+					b.appendMessage(openai.ChatCompletionMessage{
 						Role:       openai.ChatMessageRoleTool,
 						Content:    "error: unknown tool " + toolCall.Function.Name,
 						ToolCallID: toolCall.ID,
@@ -993,7 +1142,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 
 				if tool.RateLimit == 0 {
 					if _, has := alreadyDoneToolCalls[toolKey]; has {
-						b.messages = append(b.messages, openai.ChatCompletionMessage{
+						b.appendMessage(openai.ChatCompletionMessage{
 							Role:       openai.ChatMessageRoleTool,
 							Content:    LoopToolResponse,
 							ToolCallID: toolCall.ID,
@@ -1012,7 +1161,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 
 				allToolCallStat[rateLimitKey]++
 				if tool.RateLimit > 0 && tool.RateLimit < allToolCallStat[rateLimitKey] {
-					b.messages = append(b.messages, openai.ChatCompletionMessage{
+					b.appendMessage(openai.ChatCompletionMessage{
 						Role:       openai.ChatMessageRoleTool,
 						Content:    LoopToolResponse,
 						ToolCallID: toolCall.ID,
@@ -1048,7 +1197,7 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 					message = r.err.Error()
 				}
 
-				b.messages = append(b.messages, openai.ChatCompletionMessage{
+				b.appendMessage(openai.ChatCompletionMessage{
 					Role:       openai.ChatMessageRoleTool,
 					Content:    message,
 					ToolCallID: r.toolCall.ID,

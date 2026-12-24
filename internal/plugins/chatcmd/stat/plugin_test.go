@@ -19,7 +19,8 @@ type fakeAgentHandle struct {
 	cfg  *config.Config
 }
 
-func (f *fakeAgentHandle) Messages() []openai.ChatCompletionMessage { return f.msgs }
+func (f *fakeAgentHandle) Messages() []openai.ChatCompletionMessage     { return f.msgs }
+func (f *fakeAgentHandle) FullMessages() []openai.ChatCompletionMessage { return f.msgs }
 func (f *fakeAgentHandle) SetMessages(msgs []openai.ChatCompletionMessage) {
 	f.msgs = msgs
 }

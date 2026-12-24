@@ -118,10 +118,10 @@ func (m *Manager) SetTitle(sessionID, title string) error {
 
 	// Persist immediately when a history file already exists, so the
 	// manual title survives eviction/restart even before the next prompt.
-	// The prompt lock guards Messages() against an in-flight prompt.
+	// The prompt lock guards FullMessages() against an in-flight prompt.
 	if m.store != nil && m.hasPersistedFile(sessionID) {
 		s.mu.Lock()
-		err := m.store.save(sessionID, s.cwd, effective, s.agent.Messages())
+		err := m.store.save(sessionID, s.cwd, effective, s.agent.FullMessages())
 		s.mu.Unlock()
 
 		if err != nil && m.state.Printer != nil {

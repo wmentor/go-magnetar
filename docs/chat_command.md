@@ -26,7 +26,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/profile` | — | Show current profile or switch to a different profile |
 | `/readonly` | — | Toggle read-only mode (blocks all modification operations) |
 | `/revert` | `/r` | Revert to the previous assistant answer and display it again |
-| `/session.save` | — | Save current conversation session to a file |
+| `/session.save` | — | Save the full conversation history to a file (uncompacted, even after `/compact`) |
 | `/skill` | `/sk` | List available skills or load/activate a skill |
 | `/stat` | — | Print context statistics: messages, tokens, bytes, LLM model, RAG model, vector size |
 | `/timing` | — | Toggle execution time display (on\|off) |
@@ -721,6 +721,8 @@ To save your current conversation session:
 ```
 /session.save /path/to/session.json
 ```
+
+The **archival full log** is saved — the complete conversation history, never the compacted working context. Even after `/compact` (manual or automatic), the saved file contains every original message, so no history is lost.
 
 The session is saved in OpenAI-compatible JSON format with the following structure:
 

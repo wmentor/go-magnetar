@@ -291,6 +291,24 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp
 
 	processed := s.agent.ProcessInput(runCtx, text)
 
+	// Announce automatic compaction to the client so it knows the agent's
+	// working context was summarized (the persisted full history is intact).
+	// The callback runs synchronously inside AskLoop under s.mu; notify is
+	// safe for concurrent use per the backend contract.
+	s.agent.SetOnCompaction(func(before, after int) {
+		if notify == nil {
+			return
+		}
+		notify(acp.NotifyEvent{
+			Kind: acp.KindCompaction,
+			Text: fmt.Sprintf("[context compacted: %d → %d messages]", before, after),
+			Meta: map[string]any{
+				"compaction": map[string]any{"before": before, "after": after},
+			},
+		})
+	})
+	defer s.agent.SetOnCompaction(nil)
+
 	_, err := s.agent.AskLoop(runCtx, processed, &chat.AskLoopConfig{
 		StreamHandler: newNotifyHandler(notify),
 	})
@@ -320,14 +338,16 @@ func (m *Manager) SetMaxSessions(limit int) {
 }
 
 // saveSession persists the session history best-effort. It must be called
-// while holding s.mu so Messages() is read without racing the agent loop.
+// while holding s.mu so FullMessages() is read without racing the agent loop.
+// The archival full log is persisted (never the compacted working context),
+// so compaction never destroys the stored conversation.
 // On the first save the auto title is derived from the first user message
 // (no LLM) and announced to the client via a session_info_update notify
 // event. Save failures are logged and never fail the prompt. After a
 // successful save the store is pruned to maxSessions files, exempting live
 // sessions.
 func (m *Manager) saveSession(sessionID string, s *session, notify acp.NotifyFunc) {
-	msgs := s.agent.Messages()
+	msgs := s.agent.FullMessages()
 
 	// Derive the auto title once, on the first save that has user text.
 	// It is immutable afterwards; manual titles override it.

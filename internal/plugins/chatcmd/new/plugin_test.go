@@ -20,6 +20,10 @@ func (a *mockAgent) Messages() []openai.ChatCompletionMessage {
 	return nil
 }
 
+func (a *mockAgent) FullMessages() []openai.ChatCompletionMessage {
+	return nil
+}
+
 func (a *mockAgent) SetMessages(msgs []openai.ChatCompletionMessage) {
 }
 

@@ -213,6 +213,10 @@ type ChatCommand struct {
 type AgentHandle interface {
 	// Messages returns a read-only snapshot of conversation history.
 	Messages() []openai.ChatCompletionMessage
+	// FullMessages returns a read-only snapshot of the archival full log:
+	// the complete history that is never compacted or trimmed (unlike
+	// Messages, which may return a summarized working context).
+	FullMessages() []openai.ChatCompletionMessage
 	// SetMessages replaces conversation history.
 	SetMessages([]openai.ChatCompletionMessage)
 	// Config returns the agent's effective configuration.

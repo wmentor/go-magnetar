@@ -47,11 +47,15 @@ go-magnetar/
 - Saves embeddings to Chromem/Qdrant
 - Used by `/index` command
 
-### 4. Summarizer (`internal/agent/summarizer/summarizer.go:21`)
+### 4. Summarizer (`internal/agent/summarizer/summarizer.go`)
 
 - **Conversation history compression**
 - Two modes: `soft` (keeps recent messages) and `full` (summarizes everything)
-- Invoked by `/compact` command
+- Invoked by `/compact` command and automatically by `Agent.CompactIfNeeded` when the token threshold is reached
+- Constructed via `New(cfg, printer, clientFactory)` — uses the injected `Printer` for diagnostics and the shared `RequesterFactory` HTTP client (no per-summarizer transport)
+- In `soft` mode the head/tail boundary is aligned so an assistant `tool_calls` message is never separated from its `tool` responses (no orphan tool messages in the LLM request)
+- The summarization transcript includes tool calls (name + arguments) and multi-part text content
+- Compaction replaces only the agent's working context (`Messages()`); the append-only archival log (`FullMessages()`) is never compacted — ACP persistence and `session/load` replay use the full log
 
 ## Agent Store
 
@@ -326,14 +330,17 @@ func (st *Store) Get(agentName string) (*plugin.Agent, error) {
 ### 3. Adapter Pattern — AgentHandle
 
 ```go
-// internal/plugin/plugin.go:120
+// internal/plugin/plugin.go
 type AgentHandle interface {
-    Messages() []openai.ChatCompletionMessage
+    Messages() []openai.ChatCompletionMessage     // working context (may be compacted)
+    FullMessages() []openai.ChatCompletionMessage // archival full log (never compacted)
     SetMessages([]openai.ChatCompletionMessage)
     Config() *config.Config
     // ...
 }
 ```
+
+`Messages()` returns the working LLM context, which compaction may replace with a summary. `FullMessages()` returns the append-only archival log — `/session.save` and ACP persistence use it so the complete history survives compaction. Both return defensive copies.
 
 ### 4. Composite Pattern — Agent Hierarchy
 

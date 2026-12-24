@@ -164,6 +164,52 @@ func (_c *AgentHandle_Config_Call) RunAndReturn(run func() *config.Config) *Agen
 	return _c
 }
 
+// FullMessages provides a mock function for the type AgentHandle
+func (_mock *AgentHandle) FullMessages() []openai.ChatCompletionMessage {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for FullMessages")
+	}
+
+	var r0 []openai.ChatCompletionMessage
+	if returnFunc, ok := ret.Get(0).(func() []openai.ChatCompletionMessage); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]openai.ChatCompletionMessage)
+		}
+	}
+	return r0
+}
+
+// AgentHandle_FullMessages_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FullMessages'
+type AgentHandle_FullMessages_Call struct {
+	*mock.Call
+}
+
+// FullMessages is a helper method to define mock.On call
+func (_e *AgentHandle_Expecter) FullMessages() *AgentHandle_FullMessages_Call {
+	return &AgentHandle_FullMessages_Call{Call: _e.mock.On("FullMessages")}
+}
+
+func (_c *AgentHandle_FullMessages_Call) Run(run func()) *AgentHandle_FullMessages_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *AgentHandle_FullMessages_Call) Return(chatCompletionMessages []openai.ChatCompletionMessage) *AgentHandle_FullMessages_Call {
+	_c.Call.Return(chatCompletionMessages)
+	return _c
+}
+
+func (_c *AgentHandle_FullMessages_Call) RunAndReturn(run func() []openai.ChatCompletionMessage) *AgentHandle_FullMessages_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Messages provides a mock function for the type AgentHandle
 func (_mock *AgentHandle) Messages() []openai.ChatCompletionMessage {
 	ret := _mock.Called()

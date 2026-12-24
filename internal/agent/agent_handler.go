@@ -27,6 +27,13 @@ func (h *agentHandle) Messages() []openai.ChatCompletionMessage {
 	return out
 }
 
+func (h *agentHandle) FullMessages() []openai.ChatCompletionMessage {
+	full := h.a.FullMessages()
+	out := make([]openai.ChatCompletionMessage, len(full))
+	copy(out, full)
+	return out
+}
+
 func (h *agentHandle) SetMessages(msgs []openai.ChatCompletionMessage) {
 	h.a.SetMessages(msgs)
 }
@@ -40,7 +47,9 @@ func (h *agentHandle) Compact(ctx context.Context, mode ...string) error {
 	if err != nil {
 		return err
 	}
-	h.a.SetMessages(compacted)
+	// Replace only the working context: the archival full log must survive
+	// manual compaction (ACP persistence and replay read the full log).
+	h.a.replaceWorkingContext(compacted)
 	return nil
 }
 
