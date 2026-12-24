@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,12 @@ import (
 
 // profileCommand is the chat command for switching configuration profiles.
 const profileCommand = "/profile"
+
+// skillCommand is the chat command for loading/activating skills.
+const skillCommand = "/skill"
+
+// skillCommandAlias is the short alias for the skill command.
+const skillCommandAlias = "/sk"
 
 // handleKey processes keyboard input.
 func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
@@ -88,13 +95,15 @@ func (m *model) handleKey(msg tea.KeyMsg) []tea.Cmd {
 	case "shift+end":
 		m.viewport.GotoBottom()
 	case "tab":
-		// Special case: if input is exactly "/profile" (case-insensitive) and
+		// Special case: if input is exactly "/profile", "/skill", or "/sk" (case-insensitive) and
 		// completion picker is not visible, skip command picker and go directly
-		// to profile name completion. The completion picker check ensures that
+		// to name completion. The completion picker check ensures that
 		// subsequent Tab presses cycle through options instead of re-triggering.
 		if !m.completionPicker.visible {
 			trimmedInput := strings.TrimSpace(m.input.Value())
-			if strings.EqualFold(trimmedInput, profileCommand) {
+			if strings.EqualFold(trimmedInput, profileCommand) ||
+				strings.EqualFold(trimmedInput, skillCommand) ||
+				strings.EqualFold(trimmedInput, skillCommandAlias) {
 				m.hidePicker()
 				m.handleTabCompletion()
 				break
@@ -414,6 +423,7 @@ func (m *model) handleTabCompletion() {
 
 	var completions []string
 	isProfileCmd := strings.EqualFold(words[0], profileCommand)
+	isSkillCmd := strings.EqualFold(words[0], skillCommand) || strings.EqualFold(words[0], skillCommandAlias)
 	textRuneCount := utf8.RuneCountInString(text)
 
 	// Special case: "/profile" without space - complete profile names with empty target
@@ -422,13 +432,26 @@ func (m *model) handleTabCompletion() {
 		targetWord = ""
 		if m.cfg != nil {
 			profiles := m.cfg.Profiles()
-			completions = completeProfileName(targetWord, profiles)
+			completions = completeName(targetWord, profiles)
 		}
 	} else if isProfileCmd && wordIdx == 1 {
 		// Completing the first argument (profile name) - cursor is on the profile name
 		if m.cfg != nil {
 			profiles := m.cfg.Profiles()
-			completions = completeProfileName(targetWord, profiles)
+			completions = completeName(targetWord, profiles)
+		}
+	} else if isSkillCmd && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
+		// Cursor is at end of "/skill" or "/sk" with no space - treat as starting new argument
+		targetWord = ""
+		if m.state != nil && m.state.SkillStore != nil {
+			skills := m.getEnabledSkillNames()
+			completions = completeName(targetWord, skills)
+		}
+	} else if isSkillCmd && wordIdx == 1 {
+		// Completing the first argument (skill name) - cursor is on the skill name
+		if m.state != nil && m.state.SkillStore != nil {
+			skills := m.getEnabledSkillNames()
+			completions = completeName(targetWord, skills)
 		}
 	} else {
 		// Default to file path completion
@@ -446,13 +469,14 @@ func (m *model) handleTabCompletion() {
 
 		// For file path completions, add trailing separator for directories
 		isProfileCompletion := isProfileCmd && wordIdx == 1
-		if !isProfileCompletion {
+		isSkillCompletion := isSkillCmd && wordIdx == 1
+		if !isProfileCompletion && !isSkillCompletion {
 			completion = addTrailingSeparator(completion)
 		}
 
-		// Special case: "/profile" without space - append with space
+		// Special case: "/profile", "/skill", or "/sk" without space - append with space
 		// Only apply when completing the command itself (len(words) == 1), not when completing arguments
-		if isProfileCmd && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
+		if (isProfileCmd || isSkillCmd) && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
 			newText := text + " " + completion
 			m.setInputValue(newText)
 			// Position cursor at end of completed word
@@ -472,12 +496,12 @@ func (m *model) handleTabCompletion() {
 	// First, apply common prefix if it's longer than current input
 	commonPrefix := findCommonPrefix(completions)
 
-	// Special case: "/profile" without space - append with space
+	// Special case: "/profile", "/skill", or "/sk" without space - append with space
 	// Only apply when completing the command itself (len(words) == 1), not when completing arguments
 	if commonPrefix != "" && commonPrefix != targetWord {
 		// Apply common prefix
-		if isProfileCmd && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
-			// Special case: "/profile" without space
+		if (isProfileCmd || isSkillCmd) && len(words) == 1 && cursorAbsPos == textRuneCount && !strings.HasSuffix(text, " ") {
+			// Special case: command without space
 			newText := text + " " + commonPrefix
 			m.setInputValue(newText)
 			// Update word boundaries after applying common prefix
@@ -513,6 +537,26 @@ func addTrailingSeparator(path string) string {
 		}
 	}
 	return path
+}
+
+// getEnabledSkillNames returns a list of enabled skill names from the skill store.
+func (m *model) getEnabledSkillNames() []string {
+	if m.state == nil || m.state.SkillStore == nil {
+		return nil
+	}
+
+	skills, err := m.state.SkillStore.List(context.Background())
+	if err != nil {
+		return nil
+	}
+
+	var names []string
+	for _, skill := range skills {
+		if skill.Enable {
+			names = append(names, skill.Name)
+		}
+	}
+	return names
 }
 
 // setInputValue replaces the input text, moves the cursor to the end and

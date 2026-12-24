@@ -126,18 +126,19 @@ func restoreTilde(expandedPath, originalPrefix string) string {
 	return expandedPath
 }
 
-// completeProfileName returns profile names that match the given prefix (case-insensitive).
-func completeProfileName(prefix string, profiles []string) []string {
-	if len(profiles) == 0 {
+// completeName returns names that match the given prefix (case-insensitive).
+// Used for both profile name and skill name tab completion.
+func completeName(prefix string, names []string) []string {
+	if len(names) == 0 {
 		return nil
 	}
 
 	lowerPrefix := strings.ToLower(prefix)
 
 	var completions []string
-	for _, p := range profiles {
-		if strings.HasPrefix(strings.ToLower(p), lowerPrefix) {
-			completions = append(completions, p)
+	for _, n := range names {
+		if strings.HasPrefix(strings.ToLower(n), lowerPrefix) {
+			completions = append(completions, n)
 		}
 	}
 

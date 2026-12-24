@@ -159,7 +159,7 @@ This priority system ensures that project-specific skills always override genera
 
 ## Using Skills
 
-Skills are activated via the `/skill` chat command in the interactive REPL.
+Skills are activated via the `/skill` chat command (alias: `/sk`) in the interactive REPL.
 
 ### List Available Skills
 
@@ -185,6 +185,18 @@ Loaded skill: writing
 ```
 
 The skill content is applied as system instructions to the model, and the conversation continues with the new context.
+
+### Tab Completion
+
+The `/skill` command supports tab completion for skill names:
+
+- Type `/skill` + `Tab` to see all enabled skills
+- Type `/skill <partial>` + `Tab` to complete matching skill names (e.g., `/skill cod` → `/skill coding`)
+- Works with the `/sk` alias as well (e.g., `/sk cod` + `Tab`)
+- Completion is case-insensitive (e.g., `/skill COD` matches "coding")
+- When multiple skills match, a picker is shown for navigation with `↑`/`↓` arrows
+- Completion works even when cursor is not at the end of the line (e.g., `/skill cod| text` completes the skill name)
+- After completing a skill name, subsequent Tab presses fall back to file path completion
 
 See [docs/chat_command.md](./chat_command.md) for complete command documentation.
 
