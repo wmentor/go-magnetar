@@ -121,7 +121,7 @@ func TestProfileTabCompletionScenarios(t *testing.T) {
 				}
 
 				// Verify completion works
-				completions := completeProfileName(targetWord, profiles)
+				completions := completeName(targetWord, profiles)
 				if len(completions) == 0 {
 					t.Errorf("expected completions but got none")
 				}
@@ -177,7 +177,7 @@ func TestProfileCompletionWithSingleMatch(t *testing.T) {
 				targetWord = ""
 			}
 
-			completions := completeProfileName(targetWord, profiles)
+			completions := completeName(targetWord, profiles)
 			if len(completions) != 1 {
 				t.Fatalf("expected 1 completion, got %d: %v", len(completions), completions)
 			}
@@ -258,7 +258,7 @@ func TestProfileCompletionWithMultipleMatches(t *testing.T) {
 				targetWord = ""
 			}
 
-			completions := completeProfileName(targetWord, profiles)
+			completions := completeName(targetWord, profiles)
 			if len(completions) != tt.expectedCount {
 				t.Errorf("expected %d completions, got %d: %v", tt.expectedCount, len(completions), completions)
 			}

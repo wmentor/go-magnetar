@@ -556,6 +556,51 @@ Switched to profile: production
 - Completion works even when cursor is not at the end of the line (e.g., `/profile def| text2` completes the profile name)
 - After completing a profile name, subsequent Tab presses fall back to file path completion
 
+## /skill Command
+
+List available skills or load/activate a skill:
+
+```
+> /skill
+Available skills:
+  * `coding` - Programming and code assistance
+  * `writing` - Writing and content creation
+```
+
+Load a skill:
+
+```
+> /skill coding
+Loaded skill: coding
+```
+
+Load a skill with context:
+
+```
+> /skill writing "Help me write a blog post"
+Loaded skill: writing
+```
+
+The `/sk` alias provides a shorter alternative:
+
+```
+> /sk coding
+Loaded skill: coding
+```
+
+**Tab Completion:** The `/skill` command supports tab completion for skill names:
+- Type `/skill` + `Tab` to see all enabled skills
+- Type `/skill <partial>` + `Tab` to complete matching skill names (e.g., `/skill cod` → `/skill coding`)
+- Works with the `/sk` alias as well (e.g., `/sk cod` + `Tab`)
+- Completion is case-insensitive (e.g., `/skill COD` matches "coding")
+- When multiple skills match, a picker is shown for navigation with `↑`/`↓` arrows
+- Completion works even when cursor is not at the end of the line (e.g., `/skill cod| text` completes the skill name)
+- After completing a skill name, subsequent Tab presses fall back to file path completion
+
+The skill content is applied as system instructions to the model, and the conversation continues with the new context.
+
+See [docs/skill.md](./skill.md) for complete skill documentation.
+
 ## /timing Command
 
 Display or toggle execution time measurement:

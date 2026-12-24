@@ -122,7 +122,7 @@ func TestExpandTilde(t *testing.T) {
 	}
 }
 
-func TestCompleteProfileName(t *testing.T) {
+func TestCompleteName(t *testing.T) {
 	t.Parallel()
 
 	profiles := []string{"default", "development", "production", "staging"}
@@ -186,15 +186,15 @@ func TestCompleteProfileName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Helper()
-			result := completeProfileName(tt.prefix, tt.profiles)
+			result := completeName(tt.prefix, tt.profiles)
 			if len(result) != len(tt.expected) {
-				t.Errorf("completeProfileName(%q, ...) = %v, want %v",
+				t.Errorf("completeName(%q, ...) = %v, want %v",
 					tt.prefix, result, tt.expected)
 				return
 			}
 			for i := range result {
 				if result[i] != tt.expected[i] {
-					t.Errorf("completeProfileName(%q, ...)[%d] = %q, want %q",
+					t.Errorf("completeName(%q, ...)[%d] = %q, want %q",
 						tt.prefix, i, result[i], tt.expected[i])
 				}
 			}

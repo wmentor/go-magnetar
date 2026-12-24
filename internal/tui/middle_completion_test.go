@@ -90,7 +90,7 @@ func TestMiddleOfMessageCompletion(t *testing.T) {
 				}
 
 				// Verify completion works
-				completions := completeProfileName(targetWord, profiles)
+				completions := completeName(targetWord, profiles)
 				if len(completions) == 0 {
 					t.Errorf("expected completions but got none\n%s", tt.description)
 				}
@@ -155,7 +155,7 @@ func TestMiddleCompletionIntegration(t *testing.T) {
 			isProfileCmd := strings.EqualFold(words[0], "/profile")
 
 			if isProfileCmd && wordIdx == 1 {
-				completions := completeProfileName(targetWord, profiles)
+				completions := completeName(targetWord, profiles)
 				if len(completions) != 1 {
 					t.Fatalf("expected 1 completion, got %d: %v\n%s", len(completions), completions, tt.description)
 				}

@@ -20,7 +20,7 @@ go-magnetar features a modern TUI interface providing a rich terminal experience
 - **Dynamic textarea** - Input area grows as needed (up to 8 lines)
 - **Shell command execution** - Run shell commands directly (e.g., `ls -la`, `git status`) without prefix
 - **Command history** - Navigate previous commands with ↑/↓ arrows, persisted across sessions
-- **Tab completion** - Complete file paths, commands, and profile names with intelligent suggestions
+- **Tab completion** - Complete file paths, commands, profile names, and skill names with intelligent suggestions
 
 ### Navigation
 - **Viewport scrolling**:
@@ -98,7 +98,7 @@ All existing features work seamlessly:
 - History persists across sessions
 
 ### Tab Completion
-- Press `Tab` to complete file paths, commands, and profile names in your input
+- Press `Tab` to complete file paths, commands, profile names, and skill names in your input
 - Works with absolute paths, relative paths, and `~` expansion
 - Automatically adds `/` suffix for directories
 - **Works in the middle of messages** - completion works regardless of cursor position (e.g., `/profile def| text2` completes the profile name even with text after it)
@@ -114,6 +114,13 @@ All existing features work seamlessly:
   - Case-insensitive matching (e.g., `/profile DE` matches "default" and "development")
   - Completion works even when cursor is not at the end of the line
   - After completing a profile name, subsequent Tab presses fall back to file path completion
+- Works for `/skill` command arguments (e.g., `/skill cod` → `/skill coding-assistant`)
+  - Type `/skill` + `Tab` to see all enabled skills
+  - Type `/skill <partial>` + `Tab` to complete matching skill names
+  - Works with the `/sk` alias as well
+  - Case-insensitive matching (e.g., `/skill COD` matches "coding-assistant")
+  - Completion works even when cursor is not at the end of the line
+  - After completing a skill name, subsequent Tab presses fall back to file path completion
 
 ## Mouse Support
 
