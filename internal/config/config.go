@@ -88,6 +88,7 @@ func defaultValues() map[string]any {
 		"beep.enable":                false,   // enable beep notification on long response times (default: false)
 		"beep.timeout":               "30s",   // duration threshold for beep trigger (default: 30s)
 		"guard.enable":               true,    // enable security guards (default: true)
+		"exec.timeout":               "15m",   // timeout for command execution (default: 15m)
 	}
 
 	if currentUser, err := user.Current(); err == nil {

@@ -3,6 +3,9 @@ version: "1.0"
 language: english  # language for agent responses (default: english)
 verbose: true       # enable verbose tool call output (default: true)
 
+exec:
+  timeout: 15m      # timeout for command execution (default: 15m)
+
 profile: default
 
 profiles:
