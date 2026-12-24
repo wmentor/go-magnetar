@@ -176,6 +176,17 @@ func loadError(err error) *rpcError {
 // chunks are replayed. All writes go through the outMu-serialized
 // writeMessage path.
 func (s *server) replayHistory(sessionID string, msgs []ReplayMessage) {
+	// Collect the tool call IDs that have a stored result. A cancelled turn
+	// can leave assistant tool_calls without responses in the persisted
+	// full log; such calls are replayed as failed ("cancelled") instead of
+	// completed so the client does not show a phantom successful call.
+	answered := make(map[string]bool)
+	for _, msg := range msgs {
+		if msg.Role == "tool" && msg.ToolCallID != "" {
+			answered[msg.ToolCallID] = true
+		}
+	}
+
 	for _, msg := range msgs {
 		switch msg.Role {
 		case "user":
@@ -183,7 +194,7 @@ func (s *server) replayHistory(sessionID string, msgs []ReplayMessage) {
 				s.sendUpdate(sessionID, NotifyEvent{Kind: "user_message_chunk", Text: msg.Content})
 			}
 		case "assistant":
-			s.replayAssistant(sessionID, msg)
+			s.replayAssistant(sessionID, msg, answered)
 		case "tool":
 			s.sendUpdate(sessionID, NotifyEvent{
 				Kind:       "tool_call_update",
@@ -198,27 +209,40 @@ func (s *server) replayHistory(sessionID string, msgs []ReplayMessage) {
 }
 
 // replayAssistant emits the assistant text chunk (if any) followed by a
-// completed tool_call/tool_call_update pair for every stored tool call.
-func (s *server) replayAssistant(sessionID string, msg ReplayMessage) {
+// tool_call/tool_call_update pair for every stored tool call. Calls with a
+// stored result replay as "completed"; calls without one (a cancelled turn)
+// replay as "failed" with a cancellation notice — the ACP tool call status
+// enum has no dedicated "cancelled" value.
+func (s *server) replayAssistant(sessionID string, msg ReplayMessage, answered map[string]bool) {
 	if msg.Content != "" {
 		s.sendUpdate(sessionID, NotifyEvent{Kind: "agent_message_chunk", Text: msg.Content})
 	}
 
 	for _, call := range msg.ToolCalls {
+		status := "completed"
+		if !answered[call.ID] {
+			status = "failed"
+		}
+
 		s.sendUpdate(sessionID, NotifyEvent{
 			Kind:       "tool_call",
 			ToolCallID: call.ID,
 			Title:      call.Name,
 			ToolKind:   replayToolKind(call.Name),
-			Status:     "completed",
+			Status:     status,
 			RawInput:   replayRawInput(call.Arguments),
 			Locations:  replayToolLocations(call.Arguments),
 		})
-		s.sendUpdate(sessionID, NotifyEvent{
+
+		update := NotifyEvent{
 			Kind:       "tool_call_update",
 			ToolCallID: call.ID,
-			Status:     "completed",
-		})
+			Status:     status,
+		}
+		if status == "failed" {
+			update.Content = "tool call cancelled: the prompt was interrupted before the result was recorded"
+		}
+		s.sendUpdate(sessionID, update)
 	}
 }
 
