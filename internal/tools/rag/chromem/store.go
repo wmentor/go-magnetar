@@ -67,7 +67,8 @@ func NewStore(cfg *config.Config) (*Store, error) {
 	}
 
 	// Build OpenAI embedding client (reusing rag.Embed client)
-	embedClient := rag.NewEmbeddingClient(cfg)
+	p := printer.GetDefault()
+	embedClient := rag.NewEmbeddingClient(cfg, p)
 
 	return &Store{
 		cfg:         cfg,

@@ -10,6 +10,7 @@ import (
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/http/requester"
+	"github.com/wmentor/go-magnetar/internal/printer"
 )
 
 // contentUUID derives a deterministic UUID v5 from the text content.
@@ -41,7 +42,7 @@ func Embed(ctx context.Context, embedClient *openai.Client, model string, text s
 }
 
 // NewEmbeddingClient creates a new OpenAI client configured for RAG embeddings.
-func NewEmbeddingClient(cfg *config.Config) *openai.Client {
+func NewEmbeddingClient(cfg *config.Config, p printer.Printer) *openai.Client {
 	var apiKey, baseURL string
 	if cfg != nil {
 		apiKey = cfg.String("rag.llm.api_key")
@@ -49,6 +50,6 @@ func NewEmbeddingClient(cfg *config.Config) *openai.Client {
 	}
 	embedCfg := openai.DefaultConfig(apiKey)
 	embedCfg.BaseURL = baseURL
-	embedCfg.HTTPClient = requester.NewFactory(cfg).Get()
+	embedCfg.HTTPClient = requester.NewFactory(cfg, p).GetRetrier()
 	return openai.NewClientWithConfig(embedCfg)
 }

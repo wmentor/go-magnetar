@@ -42,6 +42,8 @@ func (f *fakeFactory) Get() plugin.Client { return f.client }
 
 func (f *fakeFactory) Put(_ plugin.Client) {}
 
+func (f *fakeFactory) GetRetrier() plugin.Client { return f.Get() }
+
 // fakeAgentStore is a minimal plugin.AgentStore with one agent.
 type fakeAgentStore struct {
 	agents map[string]*plugin.Agent

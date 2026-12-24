@@ -30,7 +30,7 @@ func TestGitLabFileNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 
 	tool := New(cfg, p, clientFactory)
 	if tool == nil {
@@ -59,7 +59,7 @@ func TestGitLabFileParamsValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 
 	tool := New(cfg, p, clientFactory)
 
@@ -133,7 +133,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	// Test params
@@ -209,7 +209,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	// Test params
@@ -287,7 +287,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	// Test params without branch (should default to 'main')
@@ -338,7 +338,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	params := &GitLabFileParams{
@@ -394,7 +394,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	params := &GitLabFileParams{
@@ -450,7 +450,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	params := &GitLabFileParams{
@@ -494,7 +494,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	params := &GitLabFileParams{
@@ -537,7 +537,7 @@ gitlab:
 	}
 
 	p := printer.GetDefault()
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 	tool := New(cfg, p, clientFactory)
 
 	params := &GitLabFileParams{
@@ -611,6 +611,10 @@ func (m *mockClientFactory) Get() plugin.Client {
 
 func (m *mockClientFactory) Put(c plugin.Client) {
 	_ = c
+}
+
+func (m *mockClientFactory) GetRetrier() plugin.Client {
+	return m.Get()
 }
 
 // mockClient implements requester.Client for testing

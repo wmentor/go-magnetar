@@ -40,6 +40,10 @@ func (f *mockClientFactory) Get() plugin.Client {
 func (f *mockClientFactory) Put(_ plugin.Client) {
 }
 
+func (f *mockClientFactory) GetRetrier() plugin.Client {
+	return f.Get()
+}
+
 func TestSearchTool_Search(t *testing.T) {
 	t.Parallel()
 
@@ -221,7 +225,7 @@ confluence:
 	p := printer.GetDefault()
 
 	// Create client factory
-	clientFactory := requester.NewFactory(cfg)
+	clientFactory := requester.NewFactory(cfg, p)
 
 	// Create search tool
 	tool := NewSearchTool(cfg, p, clientFactory)
