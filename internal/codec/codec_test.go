@@ -177,8 +177,9 @@ func TestIsBinaryFormat(t *testing.T) {
 		{name: "HTML", mime: "text/html", want: false},
 		{name: "unknown binary", mime: "application/unknown", want: false},
 		{name: "empty string", mime: "", want: false},
-		{name: "uppercase PDF", mime: "APPLICATION/PDF", want: false},
-		{name: "mixed case PDF", mime: "Application/Pdf", want: false},
+		{name: "uppercase PDF", mime: "APPLICATION/PDF", want: true},
+		{name: "mixed case PDF", mime: "Application/Pdf", want: true},
+		{name: "mixed case RFC822", mime: "Message/RFC822", want: true},
 	}
 
 	for _, tt := range tests {
