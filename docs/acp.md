@@ -13,6 +13,8 @@ The `internal/acp` package implements a transport-agnostic [ACP (Agent Client Pr
 | `internal/acp/load.go` | Optional `SessionLoader` interface, plain `ReplayMessage`/`ReplayToolCall` types, `session/load` handler and history replay |
 | `internal/acp/list.go` | Optional `SessionLister`/`SessionDeleter`/`SessionTitler` interfaces, plain `SessionInfo` type, `session/list` handler (cwd filter, opaque-cursor pagination, updatedAt ordering), `session/delete` and `session/set_title` handlers |
 | `internal/acp/title_test.go` | `session/set_title` success/error/notification tests and `session_info_update` forwarding tests |
+| `internal/acp/auth.go` | Optional `AuthProvider` interface, `TerminalAuthDescriptor` type, terminal auth advertising (client capability gated), `AUTH_REQUIRED` (-32000) session gating and the `authenticate` handler |
+| `internal/acp/auth_test.go` | Auth method advertising, client-capability gating, `AUTH_REQUIRED` error shape and `authenticate` delegation tests |
 | `internal/acp/event.go` | `NotifyEvent` / `NotifyFunc` — structured streaming update contract shared with backends |
 | `internal/acp/types.go` | JSON-RPC 2.0 and ACP request/response structs (unexported) |
 | `internal/acp/errors.go` | `Err`-prefixed sentinel errors |
@@ -184,7 +186,46 @@ type SessionInfo struct {
 }
 ```
 
-`*session.Manager` satisfies `SessionLoader` via `LoadSession` (`internal/acp/session/load.go`) and the `SessionMessages` adapter (`internal/acp/session/replay.go`), `SessionLister` via `ListSessions` and `SessionDeleter` via `DeleteSession` (`internal/acp/session/list.go`), and `SessionTitler` via `SetTitle` (`internal/acp/session/title.go`); see [acp_session.md](./acp_session.md).
+`*session.Manager` satisfies `SessionLoader` via `LoadSession` (`internal/acp/session/load.go`) and the `SessionMessages` adapter (`internal/acp/session/replay.go`), `SessionLister` via `ListSessions` and `SessionDeleter` via `DeleteSession` (`internal/acp/session/list.go`), `SessionTitler` via `SetTitle` (`internal/acp/session/title.go`), and `AuthProvider` via `AuthMethods`/`AuthRequired`/`Authenticate` (`internal/acp/session/auth.go`); see [acp_session.md](./acp_session.md).
+
+### Authentication (`auth.go`)
+
+Terminal authentication per the [ACP auth RFD](https://agentclientprotocol.com/rfds/auth-methods) and the [ACP registry authentication requirements](https://github.com/agentclientprotocol/registry/blob/main/AUTHENTICATION.md):
+
+```go
+// AuthProvider is an OPTIONAL SessionBackend extension (auth.go), following
+// the SessionLoader/SessionLister pattern. When the backend implements it:
+//   - initialize advertises the backend's terminal auth methods in
+//     authMethods — but ONLY when the client declared
+//     clientCapabilities.auth.terminal: true (top level of
+//     clientCapabilities, NOT inside fs).
+//   - session/new and session/load fail with the ACP AUTH_REQUIRED error
+//     (-32000) while AuthRequired() reports true; the error data carries
+//     {authMethods: [...]} so the client can start the auth flow.
+//   - authenticate delegates to Authenticate(ctx, methodId).
+type AuthProvider interface {
+    AuthMethods() []TerminalAuthDescriptor
+    AuthRequired() bool
+    Authenticate(ctx context.Context, methodID string) error
+}
+
+// TerminalAuthDescriptor is the wire shape of a terminal auth method. The
+// client launches the SAME configured agent program with Args appended and
+// Env applied on top of the base launch environment; the descriptor never
+// carries a command.
+type TerminalAuthDescriptor struct {
+    ID          string            `json:"id"`
+    Name        string            `json:"name"`
+    Description string            `json:"description,omitempty"`
+    Type        string            `json:"type"` // always "terminal"
+    Args        []string          `json:"args,omitempty"`
+    Env         map[string]string `json:"env,omitempty"`
+}
+```
+
+`NewTerminalSetupDescriptor()` builds the standard descriptor: `{id: "terminal-setup", type: "terminal", args: ["--setup"]}` — pointing at the agent's interactive configuration wizard. Terminal auth is **out-of-band**: the client runs `go-magnetar --acp --setup` (base args + descriptor args) in an interactive terminal, the wizard configures the LLM API key and exits (status 0 = success), then the client reconnects and re-initializes. Conforming clients never pass a terminal method to `authenticate`; `*session.Manager` rejects any `methodId` with `ErrInvalidAuthMethod` (`-32602`).
+
+`*session.Manager.AuthRequired()` reports true while the active profile has no usable `llm.api_key` (empty or the `YOUR_API_KEY` placeholder; `$env:`/`$file:` references are resolved first). Backends without `AuthProvider` keep the historical behavior: `authMethods: []` and `authenticate` is a no-op success.
 
 ### Sentinel errors (`errors.go`)
 
@@ -197,6 +238,8 @@ type SessionInfo struct {
 | `ErrInvalidSessionID` | `session/load` receives a session ID that is not a canonical UUID (also blocks path traversal) |
 | `ErrSessionBusy` | `session/load` targets a registered session with an in-flight `session/prompt` on this connection (replaying a mutating history would race the live stream); an **idle** live session is re-replayed instead of rejected. Also returned by `session/delete` on a busy session and by backend load collisions (`ErrSessionExists` → `ErrSessionBusy`) |
 | `ErrPathOutsideCwd` | Filesystem request targets a path outside the session cwd |
+| `ErrAuthRequired` | `session/new` / `session/load` attempted while the backend requires authentication (ACP `AUTH_REQUIRED`, code `-32000`; error data carries the available auth methods) |
+| `ErrInvalidAuthMethod` | `authenticate` receives an unknown methodId or a terminal method (terminal auth is out-of-band; maps to `-32602`) |
 
 ### Termination semantics
 
@@ -209,10 +252,10 @@ type SessionInfo struct {
 
 | Method | Kind | Behavior |
 |---|---|---|
-| `initialize` | request | Returns `protocolVersion: 1`, `agentCapabilities: {loadSession: <bool>, sessionCapabilities: {list?: {}, delete?: {}, title?: {}}, promptCapabilities: {image: false, audio: false, embeddedContext: true}}`, `authMethods: []`, and `agentInfo: {name: "go-magnetar", version: <version>}`. `loadSession` is `true` only when the backend implements the optional `SessionLoader` interface; `sessionCapabilities.list` / `delete` / `title` are advertised (as empty objects, per the ACP v1 shape) only when the backend implements `SessionLister` / `SessionDeleter` / `SessionTitler` (plain backends keep all capabilities off). If the client requests a different protocol version, the server responds with its own version `1` (ACP version negotiation). |
-| `authenticate` | request | Returns success `{}` — no authentication required. |
-| `session/new` | request | Params `{cwd, mcpServers}`. Canonicalizes `cwd` (`filepath.Abs` + `EvalSymlinks`), creates a `security.FileGuard` bound to it with the cwd registered as the only `rw` directory rule (see [Filesystem sandbox](#filesystem-sandbox)), calls `backend.NewSession(ctx, cwd)`, returns `{sessionId}`. `mcpServers` is accepted but ignored. |
-| `session/load` | request | Params `{sessionId, cwd, mcpServers}`. Requires the backend to implement `SessionLoader` (otherwise `-32601`). Validates `sessionId` as a **canonical UUID** (`uuid.Parse` plus round-trip check — urn/braced/uppercase forms, path separators and empty IDs are rejected with `-32602` wrapping `ErrInvalidSessionID`; anti path-traversal, the backend uses it as a filename). For an already-registered session the method is **idempotent**: an idle live session is re-replayed via `SessionMessages` without calling `backend.LoadSession` and without replacing its guard (clients such as Zed re-load live sessions to re-render history); a session with an in-flight `session/prompt` on this connection is rejected with `-32602` wrapping `ErrSessionBusy` (replaying a mutating history would race the live stream; in shared-registry HTTP mode prompts on other connections are covered by the backend's own busy check). For a new session it canonicalizes `cwd` exactly like `session/new` (`filepath.Abs` + `EvalSymlinks`; empty/non-resolvable cwd → `-32602`), calls `backend.LoadSession`, then `SessionMessages`, registers the session guard (same `sessionState` as `session/new`, so subsequent `session/prompt` and `fs/*` work), **replays the full stored history as `session/update` notifications before writing the response**, and returns `{}`. On any failure the created guard is closed (no leak). Errors wrapping `ErrUnknownSession`/`ErrInvalidSessionID`/`ErrSessionBusy` map to `-32602`; other backend failures to `-32603`. `mcpServers` is accepted but ignored (go-magnetar manages its MCP connections itself). |
+| `initialize` | request | Returns `protocolVersion: 1`, `agentCapabilities: {loadSession: <bool>, sessionCapabilities: {list?: {}, delete?: {}, title?: {}}, promptCapabilities: {image: false, audio: false, embeddedContext: true}}`, `authMethods: [...]`, and `agentInfo: {name: "go-magnetar", version: <version>}`. `loadSession` is `true` only when the backend implements the optional `SessionLoader` interface; `sessionCapabilities.list` / `delete` / `title` are advertised (as empty objects, per the ACP v1 shape) only when the backend implements `SessionLister` / `SessionDeleter` / `SessionTitler` (plain backends keep all capabilities off). `authMethods` carries the backend's terminal auth descriptors (see [Authentication](#authentication-authgo)) only when the backend implements `AuthProvider` **and** the client declared `clientCapabilities.auth.terminal: true`; otherwise it is `[]`. If the client requests a different protocol version, the server responds with its own version `1` (ACP version negotiation). |
+| `authenticate` | request | Params `{methodId}`. Without an `AuthProvider` backend: no-op success `{}`. With `AuthProvider`: delegates to `backend.Authenticate`; `*session.Manager` rejects every methodId with `-32602` wrapping `ErrInvalidAuthMethod` — terminal auth is out-of-band (the client must launch the `--setup` wizard instead). |
+| `session/new` | request | Params `{cwd, mcpServers}`. While the backend requires authentication (`AuthProvider.AuthRequired()`), fails with `-32000` (`AUTH_REQUIRED`) whose `data.authMethods` lists the available auth methods. Otherwise canonicalizes `cwd` (`filepath.Abs` + `EvalSymlinks`), creates a `security.FileGuard` bound to it with the cwd registered as the only `rw` directory rule (see [Filesystem sandbox](#filesystem-sandbox)), calls `backend.NewSession(ctx, cwd)`, returns `{sessionId}`. `mcpServers` is accepted but ignored. |
+| `session/load` | request | Params `{sessionId, cwd, mcpServers}`. Requires the backend to implement `SessionLoader` (otherwise `-32601`). While the backend requires authentication, fails with `-32000` (`AUTH_REQUIRED`) like `session/new`. Validates `sessionId` as a **canonical UUID** (`uuid.Parse` plus round-trip check — urn/braced/uppercase forms, path separators and empty IDs are rejected with `-32602` wrapping `ErrInvalidSessionID`; anti path-traversal, the backend uses it as a filename). For an already-registered session the method is **idempotent**: an idle live session is re-replayed via `SessionMessages` without calling `backend.LoadSession` and without replacing its guard (clients such as Zed re-load live sessions to re-render history); a session with an in-flight `session/prompt` on this connection is rejected with `-32602` wrapping `ErrSessionBusy` (replaying a mutating history would race the live stream; in shared-registry HTTP mode prompts on other connections are covered by the backend's own busy check). For a new session it canonicalizes `cwd` exactly like `session/new` (`filepath.Abs` + `EvalSymlinks`; empty/non-resolvable cwd → `-32602`), calls `backend.LoadSession`, then `SessionMessages`, registers the session guard (same `sessionState` as `session/new`, so subsequent `session/prompt` and `fs/*` work), **replays the full stored history as `session/update` notifications before writing the response**, and returns `{}`. On any failure the created guard is closed (no leak). Errors wrapping `ErrUnknownSession`/`ErrInvalidSessionID`/`ErrSessionBusy` map to `-32602`; other backend failures to `-32603`. `mcpServers` is accepted but ignored (go-magnetar manages its MCP connections itself). |
 | `session/list` | request | Params `{cwd?, cursor?}` — all optional. Requires the backend to implement `SessionLister` (otherwise `-32601`). Returns `{sessions: [{sessionId, cwd, title?, updatedAt?, _meta?}], nextCursor?}` per the ACP v1 SessionInfo shape — live and persisted sessions ordered by `updatedAt`, most recent first (ties by session ID; entries without a timestamp sort last). `cwd` must be an absolute path and filters by canonical working directory (`filepath.Abs` + `EvalSymlinks`, like `session/new`; relative/non-resolvable cwd → `-32602`). Entries without a stored cwd (legacy bare-array files) are skipped: the spec requires `cwd` on every entry. `cursor` is an **opaque** base64 token from a previous `nextCursor` (invalid → `-32602`); the internal page size is 50. `_meta` carries the implementation-specific `live`, `busy` and `persisted` flags. Backend listing failures map to `-32603`. |
 | `session/delete` | request | Params `{sessionId}`. Requires the backend to implement `SessionDeleter` (otherwise `-32601`). Removes the session from history: the backend deletes the persisted file from disk and closes a live session; the protocol layer drops its guard registration (subsequent `fs/*` and prompts fail as unknown). Deleting an unknown or already-deleted session **succeeds silently** (`{}`), per the spec. A busy session (in-flight/queued prompt) is refused with `-32602` wrapping `ErrSessionBusy` — cancel it first; a non-canonical-UUID ID is refused with `-32602` wrapping `ErrInvalidSessionID`. Other backend failures map to `-32603`. |
 | `session/set_title` | request | Params `{sessionId, title}`. Requires the backend to implement `SessionTitler` (otherwise `-32601`). Sets a manual session title overriding the auto-generated one (whitespace-collapsed, truncated to 80 runes); an empty `title` clears the override. On success emits a `session_info_update` notification with the new title and returns `{}`. Unknown sessions / invalid IDs map to `-32602`; other backend failures to `-32603`. |

@@ -8,6 +8,10 @@ const (
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
 	codeInternalError  = -32603
+	// codeAuthRequired is the ACP AUTH_REQUIRED error code: the requested
+	// operation needs authentication. The error Data carries the available
+	// authentication methods so the client can start the auth flow.
+	codeAuthRequired = -32000
 )
 
 // protocolVersion is the only ACP protocol version supported by this server.
@@ -33,10 +37,12 @@ type rpcResponse struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-// rpcError is a JSON-RPC 2.0 error object.
+// rpcError is a JSON-RPC 2.0 error object. Data carries optional structured
+// error details (e.g. the available auth methods on AUTH_REQUIRED).
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
 }
 
 // rpcNotification is an outgoing JSON-RPC 2.0 notification.
@@ -66,7 +72,8 @@ type rpcInResponse struct {
 
 // initializeParams are the params of the "initialize" request.
 type initializeParams struct {
-	ProtocolVersion int `json:"protocolVersion"`
+	ProtocolVersion    int                `json:"protocolVersion"`
+	ClientCapabilities clientCapabilities `json:"clientCapabilities"`
 }
 
 // initializeResult is the result of the "initialize" request.
