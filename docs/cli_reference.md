@@ -18,9 +18,9 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `--backup [file]` | Save the configuration directory to a ZIP archive and exit. Without a file name, creates a timestamped archive in the current directory. See [Backup and Restore](#backup-and-restore). |
 | `--restore <file>` | Restore the configuration directory from a ZIP archive and exit. See [Backup and Restore](#backup-and-restore). |
 | `<prompt>` | Direct prompt argument(s). When provided, runs in non-interactive mode and executes the prompt(s) as input. Multiple arguments are joined with newlines. |
-| `-d, --daemon` | Run as a background daemon. Requires `--mcp` with `mcp.mode: http` or `--acp` with `acp.mode: http` configuration. Starts go-magnetar in detached mode, suitable for long-running server processes. |
+| `-d, --daemon` | Run as a background daemon. Requires `--mcp` with `mcp.mode: http` configuration. Starts go-magnetar in detached mode, suitable for long-running server processes. Not available with `--acp` (stdio-only transport). |
 | `--mcp` | Launch in MCP (Model Context Protocol) server mode. For detailed configuration options (stdio/HTTP modes) and usage examples, see [docs/mcp_mode.md](./mcp_mode.md). |
-| `--acp` | Launch in ACP (Agent Client Protocol) server mode. Sessions use the agent selected with `-a/--agent`. For transports (stdio/ndjson HTTP), configuration and caveats, see [docs/acp_mode.md](./acp_mode.md). |
+| `--acp` | Launch in ACP (Agent Client Protocol) server mode. Sessions use the agent selected with `-a/--agent`. Stdio transport only. For configuration and IDE connection examples, see [docs/acp_mode.md](./acp_mode.md). |
 | `--no-stream` | Disable streaming in TUI. By default, the TUI streams responses in real-time. When this flag is set, responses are displayed only after completion. |
 | `-h, --help` | Show help and exit. |
 | `-v, --version` | Show version information and exit. |
@@ -71,14 +71,11 @@ go-magnetar --daemon --mcp
 # Direct prompt in daemon mode (requires mcp.mode: http in config)
 go-magnetar --daemon --mcp "What is go-magnetar?"
 
-# Launch in ACP server mode (stdio by default)
+# Launch in ACP server mode (stdio)
 go-magnetar --acp
 
 # ACP mode with a specific agent
 go-magnetar -a gocoder --acp
-
-# Run ACP HTTP server as a background daemon (requires acp.mode: http in config)
-go-magnetar --daemon --acp
 
 # Combined flags
 go-magnetar -p production --read-only
@@ -376,4 +373,4 @@ When launching with the `--mcp` flag, go-magnetar starts a Model Context Protoco
 
 ## ACP Server Mode
 
-When launching with the `--acp` flag, go-magnetar starts an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Stdout carries only JSON-RPC protocol messages. Transports: stdio (default) and newline-delimited JSON-RPC over HTTP POST (`acp.mode: http`). The server supports ACP terminal authentication: while no LLM API key is configured, session creation returns `AUTH_REQUIRED` and capable clients run the `--setup` wizard in a terminal. For configuration (`acp.*` keys), daemon usage, authentication and the HTTP per-request session caveat, see [docs/acp_mode.md](./acp_mode.md).
+When launching with the `--acp` flag, go-magnetar starts an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Stdout carries only JSON-RPC protocol messages. The only transport is stdio (newline-delimited JSON-RPC 2.0 on stdin/stdout). The server supports ACP terminal authentication: while no LLM API key is configured, session creation returns `AUTH_REQUIRED` and capable clients run the `--setup` wizard in a terminal. For configuration (`acp.session.max_sessions`), authentication and IDE connection examples, see [docs/acp_mode.md](./acp_mode.md).

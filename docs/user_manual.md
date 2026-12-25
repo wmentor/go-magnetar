@@ -226,7 +226,7 @@ go-magnetar --daemon --mcp
 
 Run go-magnetar as a background daemon in detached mode. This is useful for long-running server processes.
 
-> **Note:** Daemon mode is only available for MCP or ACP servers running over HTTP/HTTPS. Use `--daemon --mcp` with `mcp.mode: http`, or `--daemon --acp` with `acp.mode: http`. See [mcp_mode.md](./mcp_mode.md) and [acp_mode.md](./acp_mode.md).
+> **Note:** Daemon mode is only available for MCP servers running over HTTP/HTTPS. Use `--daemon --mcp` with `mcp.mode: http`. ACP mode is stdio-only and cannot run as a daemon. See [mcp_mode.md](./mcp_mode.md) and [acp_mode.md](./acp_mode.md).
 
 ### `--acp` — launch in ACP server mode
 
@@ -235,7 +235,7 @@ go-magnetar --acp
 go-magnetar -a gocoder --acp
 ```
 
-Launches go-magnetar as an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Sessions use the agent selected with `-a/--agent`. Stdout carries only JSON-RPC protocol messages. Transports: stdio (default) and newline-delimited JSON-RPC over HTTP POST (`acp.mode: http`). See [acp_mode.md](./acp_mode.md) for configuration and caveats.
+Launches go-magnetar as an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Sessions use the agent selected with `-a/--agent`. Stdout carries only JSON-RPC protocol messages. The only transport is stdio (newline-delimited JSON-RPC 2.0 on stdin/stdout). See [acp_mode.md](./acp_mode.md) for configuration and IDE connection examples.
 
 ```
 ```

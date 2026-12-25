@@ -77,17 +77,14 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 // the duration of the call; otherwise the backend itself is used if it
 // implements PermissionBinder.
 func ServeWithBinder(ctx context.Context, in io.Reader, out io.Writer, backend SessionBackend, version string, binder PermissionBinder) error {
-	return serve(ctx, in, out, backend, version, binder, nil)
+	return serve(ctx, in, out, backend, version, binder)
 }
 
-// serve is the shared implementation of Serve, ServeWithBinder and
-// ServeWithRegistry. When reg is nil, session state lives in a private
-// per-connection registry whose guards are closed when the call returns
-// (stdio semantics). When reg is non-nil, session state is shared across
-// Serve calls and guards are owned by the registry owner, which closes them
-// on process shutdown — never at the end of an individual call.
+// serve is the shared implementation of Serve and ServeWithBinder. Session
+// state lives in a private per-connection registry whose guards are closed
+// when the call returns (stdio semantics).
 func serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBackend, version string,
-	binder PermissionBinder, reg *SessionRegistry,
+	binder PermissionBinder,
 ) error {
 	if backend == nil {
 		return ErrNilBackend
@@ -97,28 +94,17 @@ func serve(ctx context.Context, in io.Reader, out io.Writer, backend SessionBack
 		return ErrNilStream
 	}
 
-	shared := reg != nil
-	if reg == nil {
-		reg = NewSessionRegistry()
-	}
-
 	s := &server{
 		backend:  backend,
 		version:  version,
 		out:      out,
-		sessions: reg,
+		sessions: newSessionRegistry(),
 		tools:    make(map[string]map[string]*toolState),
 		pending:  make(map[uint64]chan *rpcInResponse),
 	}
 
-	if !shared {
-		// Private registry: close all session file guards when Serve returns.
-		// A shared registry outlives this call; its owner closes the guards.
-		defer s.closeSessions()
-	} else {
-		// Shared registry: only release per-connection tool call tracking.
-		defer s.clearTools()
-	}
+	// Close all session file guards when Serve returns.
+	defer s.closeSessions()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -226,10 +212,9 @@ type server struct {
 	outMu  sync.Mutex
 	outErr error // first write error; guarded by outMu
 
-	// sessions holds the sessionID -> session state registry. It is either
-	// private to this connection (stdio) or shared across Serve calls
-	// (HTTP mode); the registry itself is mutex-protected.
-	sessions *SessionRegistry
+	// sessions holds the per-connection sessionID -> session state registry;
+	// the registry itself is mutex-protected.
+	sessions *sessionRegistry
 
 	toolMu sync.Mutex
 	tools  map[string]map[string]*toolState // sessionID -> toolCallID -> tool call state
@@ -242,9 +227,7 @@ type server struct {
 
 	// promptMu guards prompts, the per-connection count of in-flight
 	// session/prompt handlers. session/load consults it to reject reloading
-	// a session whose history is being mutated by a running prompt. In
-	// shared-registry (HTTP) mode prompts on other connections are not
-	// visible here; the backend's own busy check covers that case.
+	// a session whose history is being mutated by a running prompt.
 	promptMu sync.Mutex
 	prompts  map[string]int // sessionID -> in-flight prompt count
 
@@ -548,9 +531,8 @@ func (s *server) handleSessionNew(ctx context.Context, raw json.RawMessage) (any
 	return &sessionNewResult{SessionID: sessionID}, nil
 }
 
-// closeSessions releases all session file guards of a private registry and
-// the per-session tool call tracking. Only called for per-connection
-// registries; shared registries are closed by their owner on shutdown.
+// closeSessions releases all session file guards and the per-session tool
+// call tracking when the connection ends.
 func (s *server) closeSessions() {
 	s.sessions.CloseAll()
 	s.clearTools()

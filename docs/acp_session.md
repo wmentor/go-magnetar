@@ -4,7 +4,7 @@ The `internal/acp/session` package bridges the existing chat agent (`internal/ag
 
 The package imports `internal/acp` only for the plain-typed `NotifyEvent`/`NotifyFunc` streaming contract (no dependency on the protocol server itself). The protocol core defines the backend interface; `*session.Manager` satisfies it method-for-method (verified by a compile-time assertion in `manager_test.go`).
 
-> **Status:** The session manager is implemented, unit-tested and wired into the CLI: `acpFlow` (`internal/cmd/acp.go`) constructs it via `session.NewManagerWithStore(state, agentName, configDir)` (persistence enabled), sets the unified retention limit (`acp.session.max_sessions`, default 30 — most recently active sessions kept in memory and on disk), passes it to the ACP protocol server (`acp.ServeWithBinder` / `acp.ServeWithRegistry`) when launched with `--acp`, and closes all sessions on shutdown via `defer backend.CloseAll()`. See [ACP server mode](./acp_mode.md).
+> **Status:** The session manager is implemented, unit-tested and wired into the CLI: `acpFlow` (`internal/cmd/acp.go`) constructs it via `session.NewManagerWithStore(state, agentName, configDir)` (persistence enabled), sets the unified retention limit (`acp.session.max_sessions`, default 30 — most recently active sessions kept in memory and on disk), passes it to the ACP protocol server (`acp.ServeWithBinder` over stdio) when launched with `--acp`, and closes all sessions on shutdown via `defer backend.CloseAll()`. See [ACP server mode](./acp_mode.md).
 
 ## Package layout
 
@@ -229,7 +229,7 @@ func run(state *plugin.State) error {
 }
 ```
 
-`*session.Manager` is passed directly as the `backend` argument by `acpFlow` (`internal/cmd/acp.go`) — to `acp.ServeWithBinder` in stdio mode and to `acp.ServeWithRegistry` (with a process-scoped `acp.SessionRegistry` shared across POSTs) in HTTP mode; a compile-time assertion `var _ acp.SessionBackend = (*session.Manager)(nil)` in that file enforces the contract.
+`*session.Manager` is passed directly as the `backend` argument by `acpFlow` (`internal/cmd/acp.go`) to `acp.ServeWithBinder` (stdio transport); a compile-time assertion `var _ acp.SessionBackend = (*session.Manager)(nil)` in that file enforces the contract.
 
 ## Testing
 
@@ -257,7 +257,7 @@ Run with `make test`.
 
 - **No `session/close` / `session/resume` RPC yet:** `CloseSession`/`CloseAll` are manager APIs (used by `acpFlow` shutdown and available to embedders). Clients can delete sessions via the standard `session/delete` (hard delete — the history file is removed); excess idle sessions are reclaimed by the retention limit.
 - **Titles are heuristic, not semantic:** the auto title is the first user message truncated to 80 runes (no LLM summarization); `session_info_update` carries only `title`, not `updatedAt`.
-- **Protocol-layer registry entries are not evicted:** retention eviction removes backend sessions (agent + agent-side guard). The protocol-layer `SessionRegistry` entry (cwd + `fs/*` guard) for an evicted ID stays until shutdown in HTTP mode; a subsequent prompt on that ID fails with `ErrUnknownSession` from the backend, and the session can be restored via `session/load`. `session/delete` drops the registry entry immediately.
+- **Protocol-layer registry entries are not evicted:** retention eviction removes backend sessions (agent + agent-side guard). The protocol-layer session registry entry (cwd + `fs/*` guard) for an evicted ID stays until the connection ends; a subsequent prompt on that ID fails with `ErrUnknownSession` from the backend, and the session can be restored via `session/load`. `session/delete` drops the registry entry immediately.
 - **Stranded backend session on history-read failure:** if `SessionMessages` fails after a successful `LoadSession`, the backend session stays registered while the protocol layer returns an error. A retry re-reads the history (idle live sessions are re-replayed); `session/delete` removes a permanently stranded session.
 - **Token counters not restored:** persisted files contain only the message history; token counters and summarizer/compaction state are rebuilt from scratch after `LoadSession`. The first prompt after a load may immediately compact the working context (estimate-based fallback), announced via a `compaction` notify event; the persisted full history stays intact.
 - **Cancel startup window:** a `Cancel` arriving between the `Prompt` session lookup and the cancel-handle store is a silent no-op (benign — the prompt has not started agent work yet).
