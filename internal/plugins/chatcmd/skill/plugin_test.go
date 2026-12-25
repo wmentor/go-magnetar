@@ -12,10 +12,15 @@ import (
 )
 
 type mockSkillStore struct {
-	skills []*plugin.Skill
+	skills  []*plugin.Skill
+	listCtx context.Context
 }
 
 func (m *mockSkillStore) List(ctx context.Context) ([]*plugin.Skill, error) {
+	m.listCtx = ctx
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return m.skills, nil
 }
 
@@ -93,10 +98,37 @@ func TestListSkills(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &mockSkillStore{skills: tc.skills}
-			answer := listSkills(store)
+			answer := listSkills(context.Background(), store)
 			assert.Equal(t, tc.expected, answer)
 		})
 	}
+}
+
+func TestListSkillsPropagatesContext(t *testing.T) {
+	t.Parallel()
+
+	type ctxKey struct{}
+	reqCtx := context.WithValue(context.Background(), ctxKey{}, "trace-123")
+
+	store := &mockSkillStore{}
+	state := &plugin.State{
+		SkillStore:    store,
+		ResponseStore: response.New(plugin.DefaultResponseStoreSize),
+	}
+	p := &Plugin{}
+	hub := &mockHub{}
+	assert.NoError(t, p.Init(state, hub))
+
+	cmd := hub.RegisteredCommands[0]
+	_, err := cmd.Execute(reqCtx, &plugin.ChatCommandInput{Args: ""})
+	assert.NoError(t, err)
+	assert.Equal(t, "trace-123", store.listCtx.Value(ctxKey{}))
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	resp, err := cmd.Execute(canceledCtx, &plugin.ChatCommandInput{Args: ""})
+	assert.NoError(t, err)
+	assert.Contains(t, resp.Stdout, context.Canceled.Error())
 }
 
 func TestMakeApplySkillMessage(t *testing.T) {

@@ -24,7 +24,7 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 			args := params.Args
 			if args == "" {
 				return &plugin.ChatCommandResponse{
-					Stdout: listSkills(state.SkillStore),
+					Stdout: listSkills(ctx, state.SkillStore),
 				}, nil
 			}
 
@@ -53,8 +53,8 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 	return nil
 }
 
-func listSkills(skillStore plugin.SkillStore) string {
-	skills, err := skillStore.List(context.Background())
+func listSkills(ctx context.Context, skillStore plugin.SkillStore) string {
+	skills, err := skillStore.List(ctx)
 	if err != nil {
 		return fmt.Sprintf("failed to list skills: %v\n", err)
 	}
