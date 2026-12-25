@@ -123,7 +123,7 @@ The binary will be placed at `bin/go-magnetar`.
 **Option A — Interactive wizard (recommended):**
 
 ```bash
-./bin/go-magnetar --configure
+./bin/go-magnetar --setup
 ```
 
 The wizard guides you through setting up your LLM API key, base URL, and model. It tests the API connection before saving.
@@ -260,10 +260,10 @@ export MAGNETAR_CONFIG_DIR=~/.custom-config
 go-magnetar
 ```
 
-### `--configure` — interactive configuration wizard
+### `--setup` — interactive configuration wizard
 
 ```
-go-magnetar --configure
+go-magnetar --setup
 ```
 
 Launches an interactive wizard that guides you through setting up your LLM configuration. The wizard:
