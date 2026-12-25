@@ -121,6 +121,6 @@ func GetCodecByMIME(mime string) (ReadCodec, error) {
 }
 
 func IsBinaryFormat(mimeType string) bool {
-	_, has := mimeBinary[mimeType]
+	_, has := mimeBinary[strings.ToLower(mimeType)]
 	return has
 }
