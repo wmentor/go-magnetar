@@ -95,6 +95,7 @@ Lists repository contents at the root or specified path:
 - Directory structure navigation
 - File and directory type identification
 - Branch-specific view
+- Complete listings: requests 100 entries per page and follows `X-Next-Page` pagination; if a listing cannot be completed (for example, it reaches the 50-page safety limit), the output ends with a truncation note
 
 **Parameters:**
 
