@@ -213,6 +213,7 @@ func (t *Tool) mimeCodecWork(myCodec codec.ReadCodec, content []byte) (string, e
 		return "", fmt.Errorf("create temp file error: %w", err)
 	}
 	defer os.Remove(tmpFile.Name())
+	defer tmpFile.Close()
 
 	// Write content to the temporary file
 	if _, err := tmpFile.Write(content); err != nil {
