@@ -247,6 +247,13 @@ type server struct {
 	// visible here; the backend's own busy check covers that case.
 	promptMu sync.Mutex
 	prompts  map[string]int // sessionID -> in-flight prompt count
+
+	// clientTerminalAuth records whether the client declared
+	// clientCapabilities.auth.terminal in initialize. Terminal auth methods
+	// are advertised only to clients that support launching the agent in
+	// an interactive terminal. Written and read by initialize, which is
+	// handled sequentially (only session/prompt runs concurrently).
+	clientTerminalAuth bool
 }
 
 // promptInFlight reports whether this connection has a running session/prompt
@@ -361,7 +368,7 @@ func (s *server) handle(ctx context.Context, req *rpcRequest) {
 	case "initialize":
 		result, rerr = s.handleInitialize(req.Params)
 	case "authenticate":
-		result = struct{}{}
+		result, rerr = s.handleAuthenticate(ctx, req.Params)
 	case "session/new":
 		result, rerr = s.handleSessionNew(ctx, req.Params)
 	case "session/load":
@@ -448,6 +455,10 @@ func (s *server) handleInitialize(raw json.RawMessage) (any, *rpcError) {
 		}
 	}
 
+	// Terminal auth methods may be advertised only when the client can
+	// launch the configured agent program in an interactive terminal.
+	s.clientTerminalAuth = params.ClientCapabilities.Auth.Terminal
+
 	// Advertise session/load only when the backend implements the optional
 	// SessionLoader extension; plain backends keep the capability off.
 	_, canLoad := s.backend.(SessionLoader)
@@ -480,13 +491,19 @@ func (s *server) handleInitialize(raw json.RawMessage) (any, *rpcError) {
 				EmbeddedContext: true,
 			},
 		},
-		AuthMethods: []any{},
+		AuthMethods: s.advertisedAuthMethods(),
 		AgentInfo:   implementation{Name: "go-magnetar", Version: s.version},
 	}, nil
 }
 
 // handleSessionNew creates a new backend session rooted at the requested cwd.
+// While the backend requires authentication, session creation fails with
+// AUTH_REQUIRED carrying the available auth methods.
 func (s *server) handleSessionNew(ctx context.Context, raw json.RawMessage) (any, *rpcError) {
+	if rerr := s.checkAuth(); rerr != nil {
+		return nil, rerr
+	}
+
 	var params sessionNewParams
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return nil, invalidParams(err)

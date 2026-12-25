@@ -335,8 +335,10 @@ go-magnetar --setup
 - **Existing configs**: Current values are shown in brackets; pressing Enter preserves them
 - **Preserves other settings**: All other configuration sections (RAG, SSH, GitLab, GitHub, IMAP, MCP, ACP, guard, etc.) are preserved unchanged during the load/modify/save cycle
 - **API test failure**: If the connectivity test fails, you're warned and can choose to save anyway or retry
+- **Exit status**: The wizard exits with status 0 only when the API connectivity test succeeded; if the configuration was saved but never verified, it exits non-zero (`ErrSetupNotVerified`). ACP terminal-auth clients rely on this: exit status zero signals a successful setup (see [ACP server mode](./acp_mode.md#protocol-capabilities-and-limitations))
 - **File permissions**: Config file is saved with `0600` permissions for security
 - **Cross-platform**: Uses `filepath.Join` for path construction, works on all supported platforms
+- **ACP terminal auth**: In ACP mode the wizard doubles as the terminal authentication flow — clients launch `go-magnetar --acp --setup` when the agent reports `AUTH_REQUIRED` (no LLM API key configured)
 
 ### Example Session
 
@@ -374,4 +376,4 @@ When launching with the `--mcp` flag, go-magnetar starts a Model Context Protoco
 
 ## ACP Server Mode
 
-When launching with the `--acp` flag, go-magnetar starts an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Stdout carries only JSON-RPC protocol messages. Transports: stdio (default) and newline-delimited JSON-RPC over HTTP POST (`acp.mode: http`). For configuration (`acp.*` keys), daemon usage and the HTTP per-request session caveat, see [docs/acp_mode.md](./acp_mode.md).
+When launching with the `--acp` flag, go-magnetar starts an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Stdout carries only JSON-RPC protocol messages. Transports: stdio (default) and newline-delimited JSON-RPC over HTTP POST (`acp.mode: http`). The server supports ACP terminal authentication: while no LLM API key is configured, session creation returns `AUTH_REQUIRED` and capable clients run the `--setup` wizard in a terminal. For configuration (`acp.*` keys), daemon usage, authentication and the HTTP per-request session caveat, see [docs/acp_mode.md](./acp_mode.md).

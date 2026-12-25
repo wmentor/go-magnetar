@@ -27,6 +27,10 @@ var (
 	ErrSaveConfig  = errors.New("failed to save config")
 	ErrTestAPI     = errors.New("API test failed")
 	ErrNoConfigDir = errors.New("config directory not specified")
+	// ErrSetupNotVerified is returned when the wizard finishes but the LLM
+	// API test never succeeded. The configuration is saved, but the
+	// non-zero exit tells ACP terminal-auth clients the setup failed.
+	ErrSetupNotVerified = errors.New("setup finished without a verified API connection")
 )
 
 // Load reads the configuration from the specified file path.
@@ -150,6 +154,12 @@ func Run(configDir string) error {
 
 	scanner := bufio.NewScanner(os.Stdin)
 
+	// apiVerified tracks whether the LLM API test succeeded. The wizard
+	// exits with a non-zero status when the credentials were never
+	// verified, so ACP terminal-auth clients treat the setup as failed
+	// (exit status zero signals success, per the ACP terminal auth flow).
+	apiVerified := false
+
 	// Retry loop for API test failures
 	for {
 		// Prompt for API key
@@ -271,6 +281,7 @@ func Run(configDir string) error {
 			// User doesn't want to retry, continue to save
 		} else {
 			fmt.Println("✓ API test successful")
+			apiVerified = true
 		}
 
 		// Break out of retry loop
@@ -402,6 +413,12 @@ func Run(configDir string) error {
 
 	fmt.Println()
 	fmt.Printf("✓ Configuration saved to %s\n", configPath)
+
+	if !apiVerified {
+		// Non-zero exit signals a failed setup to ACP terminal-auth
+		// clients: the configuration was saved but never verified.
+		return ErrSetupNotVerified
+	}
 
 	return nil
 }

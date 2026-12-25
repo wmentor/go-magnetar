@@ -24,3 +24,8 @@ var ErrInvalidSessionID = errors.New("acp: invalid session id")
 
 // ErrSessionBusy is returned when session/load targets a session that is already registered on this connection.
 var ErrSessionBusy = errors.New("acp: session already loaded")
+
+// ErrAuthRequired is reported (as the ACP AUTH_REQUIRED error, code -32000)
+// when session creation is attempted while the backend requires
+// authentication. The error data carries the available auth methods.
+var ErrAuthRequired = errors.New("acp: authentication required")

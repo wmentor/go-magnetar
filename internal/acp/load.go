@@ -77,6 +77,12 @@ func (s *server) handleSessionLoad(ctx context.Context, raw json.RawMessage) (an
 		return nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: session/load"}
 	}
 
+	// While the backend requires authentication, restoring a session fails
+	// with AUTH_REQUIRED carrying the available auth methods, like session/new.
+	if rerr := s.checkAuth(); rerr != nil {
+		return nil, rerr
+	}
+
 	var params sessionLoadParams
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return nil, invalidParams(err)
