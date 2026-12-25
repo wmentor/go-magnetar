@@ -116,9 +116,8 @@ func Execute() error {
 	}
 
 	if root.Daemon {
-		if !root.MCP && !root.Server && cfg.String("mcp.mode") != "http" &&
-			(!root.ACP || cfg.String("acp.mode") != "http") {
-			return errors.New("Daemon mode is only available for MCP or ACP servers running over HTTP/HTTPS.")
+		if !root.MCP && !root.Server && cfg.String("mcp.mode") != "http" {
+			return errors.New("Daemon mode is only available for MCP servers running over HTTP/HTTPS.")
 		}
 		fork.Fork()
 	}

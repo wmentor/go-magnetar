@@ -34,10 +34,9 @@ func (m *Manager) AuthMethods() []acp.TerminalAuthDescriptor {
 // files ($file:path) are resolved by the standard config resolution before
 // the check, so keys supplied via the environment count as configured.
 //
-// The config is loaded once at process startup. In stdio mode the client
-// re-launches the agent after the terminal setup flow, so the fresh
-// process picks up the wizard's changes; long-running HTTP deployments
-// need a restart after setup (documented limitation).
+// The config is loaded once at process startup. The client re-launches the
+// agent after the terminal setup flow, so the fresh process picks up the
+// wizard's changes.
 func (m *Manager) AuthRequired() bool {
 	if m.state == nil || m.state.Config == nil {
 		return true

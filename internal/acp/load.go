@@ -66,8 +66,7 @@ type SessionLoader interface {
 // replays the full stored conversation as session/update notifications
 // BEFORE the session/load response is written. handle() processes non-prompt
 // methods sequentially, so all replay notifications precede the response on
-// the stream. In HTTP mode the replay fits within the same POST stream
-// because Serve writes everything to the connection's out writer.
+// the stream.
 //
 // The mcpServers parameter is accepted and ignored: go-magnetar manages its
 // MCP connections itself.
@@ -102,8 +101,7 @@ func (s *server) handleSessionLoad(ctx context.Context, raw json.RawMessage) (an
 	// re-load a live session to re-render its history. Re-replay the stored
 	// history without touching the backend session or its guard. A session
 	// with an in-flight prompt is still rejected: replaying a mutating
-	// history would race the live stream. With a shared registry (HTTP
-	// mode) these checks span all connections.
+	// history would race the live stream.
 	if _, live := s.sessions.get(params.SessionID); live {
 		if s.promptInFlight(params.SessionID) {
 			return nil, invalidParams(fmt.Errorf("%w: %q", ErrSessionBusy, params.SessionID))

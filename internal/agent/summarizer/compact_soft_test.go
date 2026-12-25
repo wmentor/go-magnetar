@@ -61,15 +61,6 @@ func assertNoOrphanToolMessages(t *testing.T, messages []openai.ChatCompletionMe
 func TestCompactSoftBoundaryAlignment(t *testing.T) {
 	t.Parallel()
 
-	var calls atomic.Int64
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"condensed summary"}}]}`)
-	}))
-	t.Cleanup(srv.Close)
-
 	sys := softTestMsg(openai.ChatMessageRoleSystem, "sys")
 	summary := softTestMsg(openai.ChatMessageRoleAssistant, "condensed summary")
 
@@ -178,11 +169,22 @@ func TestCompactSoftBoundaryAlignment(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			// Each subtest gets its own server and call counter: a shared
+			// counter races with parallel subtests (a call from another
+			// subtest could land between the before/after snapshots).
+			var calls atomic.Int64
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"condensed summary"}}]}`)
+			}))
+			t.Cleanup(srv.Close)
+
 			yaml := fmt.Sprintf("profile: default\nprofiles:\n  default:\n    llm:\n      base_url: %q\n      api_key: test\n      model: gpt-test\ncompact:\n  mode: soft\n  save_tail: %d\n", srv.URL, tt.saveTail)
 			cfg := loadTestConfig(t, yaml)
 			s := New(cfg, nil, nil)
 
-			before := calls.Load()
 			got, err := s.Compact(context.Background(), tt.messages)
 			if err != nil {
 				t.Fatalf("Compact() error = %v", err)
@@ -193,7 +195,7 @@ func TestCompactSoftBoundaryAlignment(t *testing.T) {
 			}
 			assertNoOrphanToolMessages(t, got)
 
-			if called := calls.Load() > before; called != tt.wantCall {
+			if called := calls.Load() > 0; called != tt.wantCall {
 				t.Errorf("LLM call made = %v, want %v", called, tt.wantCall)
 			}
 		})
