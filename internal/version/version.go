@@ -8,13 +8,17 @@ import (
 var reStable = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 // GetVersion returns the application version from build info.
-// Returns "devel" if build info is not available.
+// Returns "devel" if build info is not available or contains no release version.
 func GetVersion() string {
-	version := "devel"
-	if info, ok := debug.ReadBuildInfo(); ok {
-		version = info.Main.Version
+	info, ok := debug.ReadBuildInfo()
+	return resolveVersion(info, ok)
+}
+
+func resolveVersion(info *debug.BuildInfo, ok bool) string {
+	if !ok || info == nil || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return "devel"
 	}
-	return version
+	return info.Main.Version
 }
 
 // IsStable checks if the version is a stable release.
