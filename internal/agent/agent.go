@@ -388,6 +388,9 @@ func (b *Agent) TrimMessages(reservedOutputTokens int) []openai.ChatCompletionMe
 	if b.cfg.ProfileParamInt("llm.context") <= 0 {
 		return b.messages
 	}
+	if len(b.messages) == 0 {
+		return b.messages
+	}
 
 	budget := b.cfg.ProfileParamInt("llm.context") - reservedOutputTokens
 	if budget <= 0 {
