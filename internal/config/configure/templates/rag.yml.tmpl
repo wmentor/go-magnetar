@@ -1,0 +1,23 @@
+rag:
+  enable: true  # enable/disable RAG (default: false)
+  store:
+    type: chromem  # qdrant | chromem (default: chromem, built-in)
+  chunk:
+    size: 2048  # maximum size of a chunk in runes (default: 2048)
+    overlap: 256  # number of runes that overlap between adjacent chunks (default: 256)
+  search:
+    limit: 10  # maximum number of results returned per query (default: 10)
+    threshold: 0.40  # minimum cosine-similarity score 0-1 (default: 0.40)
+    multi_query: 2  # number of additional query reformulations (default: 2)
+    dedup_threshold: 0.95  # cosine similarity for near-duplicate suppression (default: 0.95)
+  qdrant:
+    connstr: http://localhost:6334  # Qdrant address (REST port; gRPC 6334 is used automatically)
+    collection: documents  # collection name (created automatically if missing)
+  chromem:
+    data_dir: {{.DataDir}}  # persistency directory (default: chromem built-in store)
+    collection: documents  # collection name
+  llm:
+    base_url: {{.BaseURL}}
+    api_key: {{.APIKey}}
+    model: {{.Model}}
+    vector_size: {{.VectorSize}}  # vector dimensionality of the model (text-embedding-3-small: 1536)
