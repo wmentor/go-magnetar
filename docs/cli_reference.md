@@ -14,6 +14,7 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `--read-only` | Run in read-only mode. Disables file write operations and shell modifications. |
 | `--audit-log` | Enable audit logging to file. Creates a timestamped log file in `<config-dir>/logs/` with all agent output. |
 | `--config-dir <path>` | Set the configuration directory. Default: `~/.go-magnetar`. Can also be set via `MAGNETAR_CONFIG_DIR` environment variable. |
+| `--configure` | Launch interactive configuration wizard. Guides through setting up LLM API key, base URL, and model with API connectivity testing. See [Configuration Wizard](#configuration-wizard). |
 | `--backup [file]` | Save the configuration directory to a ZIP archive and exit. Without a file name, creates a timestamped archive in the current directory. See [Backup and Restore](#backup-and-restore). |
 | `--restore <file>` | Restore the configuration directory from a ZIP archive and exit. See [Backup and Restore](#backup-and-restore). |
 | `<prompt>` | Direct prompt argument(s). When provided, runs in non-interactive mode and executes the prompt(s) as input. Multiple arguments are joined with newlines. |
@@ -57,6 +58,9 @@ go-magnetar --audit-log
 
 # Combine audit logging with other flags
 go-magnetar -p production --audit-log
+
+# Launch interactive configuration wizard
+go-magnetar --configure
 
 # Launch in MCP server mode
 go-magnetar --mcp
@@ -306,6 +310,63 @@ go-magnetar -p production --skill dev-docs -f input.txt
 # Combine with custom config directory
 go-magnetar --config-dir /custom/path --skill dev-docs
 ```
+
+## Configuration Wizard
+
+The `--configure` flag launches an interactive wizard that guides you through setting up your LLM configuration:
+
+```bash
+go-magnetar --configure
+```
+
+### What the Wizard Does
+
+1. **Loads existing configuration** from `<config-dir>/config.yml` (creates defaults if the file doesn't exist)
+2. **Prompts for LLM settings** interactively:
+   - **API key** — current value is masked (e.g., `****abcd`); press Enter to keep the existing value
+   - **Base URL** — defaults to `https://api.openai.com/v1`; press Enter to keep the current value
+   - **Model** — defaults to `gpt-4o`; press Enter to keep the current value
+3. **Tests API connectivity** by making a minimal chat completion request to verify your credentials work
+4. **Saves the updated configuration** back to `config.yml`
+
+### Behavior
+
+- **Fresh installs**: If no config file exists, the wizard creates one with sensible defaults
+- **Existing configs**: Current values are shown in brackets; pressing Enter preserves them
+- **Preserves other settings**: All other configuration sections (RAG, SSH, GitLab, GitHub, IMAP, MCP, ACP, guard, etc.) are preserved unchanged during the load/modify/save cycle
+- **API test failure**: If the connectivity test fails, you're warned and can choose to save anyway or retry
+- **File permissions**: Config file is saved with `0600` permissions for security
+- **Cross-platform**: Uses `filepath.Join` for path construction, works on all supported platforms
+
+### Example Session
+
+```
+📝 Configuration wizard
+
+Current settings will be shown in brackets.
+Press Enter to keep the current value.
+
+API key [****abcd]
+Enter API key (or press Enter to keep current): sk-newkey123
+Base URL [https://api.openai.com/v1]
+Enter base URL (or press Enter to keep current):
+Model [gpt-4o]
+Enter model name (or press Enter to keep current):
+
+Testing API connection...
+✅ API test successful
+
+✅ Configuration saved to /home/user/.go-magnetar/config.yml
+```
+
+### Combining with Other Flags
+
+```bash
+# Configure a specific profile's config directory
+go-magnetar --configure --config-dir /custom/path
+```
+
+> **Note:** The wizard configures the `default` profile in `config.yml`. To configure additional profiles, edit the config file manually. See [docs/configuration.md](./docs/configuration.md) for the full configuration reference.
 
 ## MCP Server Mode
 

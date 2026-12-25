@@ -42,6 +42,7 @@ type Globals struct {
 	ConfigDir string   `help:"config directory" env:"MAGNETAR_CONFIG_DIR" type:"path" default:"~/.go-magnetar"`
 	Backup    fileFlag `placeholder:"[FILE]" xor:"backup" help:"Save the config directory to a ZIP archive and exit"`
 	Restore   string   `placeholder:"FILE" type:"path" xor:"backup" help:"Restore the config directory from a ZIP archive and exit"`
+	Configure bool     `help:"Run interactive configuration wizard"`
 	File      string   `short:"f" type:"path" help:"Input file"`
 	Profile   string   `short:"p" help:"Profile name to use"`
 	Agent     string   `long:"agent" short:"a" default:"generic" help:"Agent name"`
@@ -102,6 +103,11 @@ func Execute() error {
 	// Ensure config directory and sync templates
 	if err := template.EnsureConfigDir(root.ConfigDir, printer.GetDefault()); err != nil {
 		return fmt.Errorf("ensure config dir error: %w", err)
+	}
+
+	// Run configuration wizard if --configure flag is set
+	if root.Configure {
+		return configureFlow(&root.Globals)
 	}
 
 	cfg, err := config.Load(configPath)

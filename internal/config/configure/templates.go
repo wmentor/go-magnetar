@@ -1,0 +1,60 @@
+package configure
+
+import (
+	"bytes"
+	_ "embed"
+	"text/template"
+)
+
+//go:embed templates/config.yml.tmpl
+var configTemplate string
+
+//go:embed templates/rag.yml.tmpl
+var ragTemplate string
+
+// ConfigData holds the data for config.yml template rendering.
+type ConfigData struct {
+	BaseURL string
+	APIKey  string
+	Model   string
+	Context int
+}
+
+// RagData holds the data for rag.yml template rendering.
+type RagData struct {
+	BaseURL    string
+	APIKey     string
+	Model      string
+	VectorSize int
+	DataDir    string
+}
+
+// RenderConfig renders the config.yml template with the provided data.
+func RenderConfig(data ConfigData) (string, error) {
+	tmpl, err := template.New("config").Parse(configTemplate)
+	if err != nil {
+		return "", err
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		return "", err
+	}
+
+	return buf.String(), nil
+}
+
+// RenderRagConfig renders the rag.yml template with the provided data.
+func RenderRagConfig(data RagData) (string, error) {
+	tmpl, err := template.New("rag").Parse(ragTemplate)
+	if err != nil {
+		return "", err
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		return "", err
+	}
+
+	return buf.String(), nil
+}

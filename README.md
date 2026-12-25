@@ -74,6 +74,18 @@ make build          # binary → bin/go-magnetar
 
 ### 2. Configure
 
+**Option A — Interactive wizard (recommended for new users):**
+
+```bash
+go-magnetar --configure
+```
+
+The wizard will guide you through setting up your LLM API key, base URL, and model. It tests the API connection before saving, so you'll know immediately if your credentials work. All other configuration sections (RAG, SSH, integrations, etc.) are preserved unchanged.
+
+> **Note:** The wizard configures the `default` profile. To configure additional profiles, edit the config file manually. See [docs/configuration.md](./docs/configuration.md) for the full configuration reference.
+
+**Option B — Manual configuration:**
+
 On first run, go-magnetar creates `~/.go-magnetar/config.yml` automatically.
 
 Edit it to set your LLM API key and model:
@@ -500,6 +512,7 @@ See [docs/security.md](./docs/security.md) for complete security information.
 | `--session <file>` | Load a previously saved conversation session |
 | `--read-only` | Run in read-only mode (disable file writes and shell modifications) |
 | `--config-dir <path>` | Set the configuration directory (default: `~/.go-magnetar`) |
+| `--configure` | Launch interactive configuration wizard |
 | `--backup [file]` | Save the configuration directory to a ZIP archive and exit |
 | `--restore <file>` | Restore the configuration directory from a ZIP archive and exit |
 | `-d, --daemon` | Run as a background daemon (requires `--mcp` with `mcp.mode: http`) |
@@ -541,6 +554,9 @@ go-magnetar --read-only
 
 # Use custom config directory
 go-magnetar --config-dir ~/.custom-config
+
+# Launch interactive configuration wizard
+go-magnetar --configure
 
 # Back up the config directory and restore it
 go-magnetar --backup config-backup.zip

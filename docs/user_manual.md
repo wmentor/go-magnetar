@@ -120,6 +120,16 @@ The binary will be placed at `bin/go-magnetar`.
 
 ### 2. Configuration
 
+**Option A — Interactive wizard (recommended):**
+
+```bash
+./bin/go-magnetar --configure
+```
+
+The wizard guides you through setting up your LLM API key, base URL, and model. It tests the API connection before saving.
+
+**Option B — Manual configuration:**
+
 See [configuration.md](./configuration.md) for complete configuration options.
 
 ### 3. Index Documents
@@ -249,6 +259,42 @@ go-magnetar --config-dir ~/.custom-config
 export MAGNETAR_CONFIG_DIR=~/.custom-config
 go-magnetar
 ```
+
+### `--configure` — interactive configuration wizard
+
+```
+go-magnetar --configure
+```
+
+Launches an interactive wizard that guides you through setting up your LLM configuration. The wizard:
+
+- Loads existing configuration from `<config-dir>/config.yml` (creates defaults if the file doesn't exist)
+- Prompts for API key, base URL, and model (current values shown in brackets, press Enter to keep)
+- Tests API connectivity with a minimal request to verify credentials
+- Preserves all other configuration sections (RAG, SSH, GitLab, GitHub, IMAP, MCP, ACP, guard, etc.) unchanged
+- Saves the updated configuration with secure file permissions (0600)
+
+Example session:
+```
+📝 Configuration wizard
+
+Current settings will be shown in brackets.
+Press Enter to keep the current value.
+
+API key [****abcd]
+Enter API key (or press Enter to keep current): sk-newkey123
+Base URL [https://api.openai.com/v1]
+Enter base URL (or press Enter to keep current):
+Model [gpt-4o]
+Enter model name (or press Enter to keep current):
+
+Testing API connection...
+✅ API test successful
+
+✅ Configuration saved to /home/user/.go-magnetar/config.yml
+```
+
+> **Note:** The wizard configures the `default` profile. To configure additional profiles, edit the config file manually. See [configuration.md](./configuration.md) for the full configuration reference.
 
 ### `--backup` / `--restore` — back up and restore the configuration directory
 
