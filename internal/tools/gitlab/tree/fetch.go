@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,13 +18,28 @@ import (
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
-const gitlabDefaultTimeout = time.Minute
+const (
+	gitlabDefaultTimeout = time.Minute
+	// gitlabTreePerPage is GitLab's maximum page size for the repository tree endpoint.
+	gitlabTreePerPage = 100
+	// gitlabTreeMaxPages bounds the number of pages fetched for a single listing.
+	gitlabTreeMaxPages = 50
+)
 
 // GitLabTreeParams represents parameters for the gitlab_tree tool.
 type GitLabTreeParams struct {
 	ProjectPath string `json:"project_path" jsonschema_description:"GitLab project path (e.g., 'namespace/project' or 'group/subgroup/project')"`
 	Branch      string `json:"branch" jsonschema_description:"Branch name (default: 'main')"`
 	Path        string `json:"path" jsonschema_description:"Path to directory (default: '' for root)"`
+}
+
+// treeItem is one entry returned by the GitLab repository tree endpoint.
+type treeItem struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Type   string `json:"type"`
+	Mode   string `json:"mode"`
+	Target string `json:"target"`
 }
 
 // Tool provides gitlab_tree operation as LLM tool.
@@ -69,26 +85,68 @@ func (t *Tool) Exec(ctx context.Context, params *GitLabTreeParams) (any, error) 
 	ctx, cancel := context.WithTimeout(ctx, gitlabDefaultTimeout)
 	defer cancel()
 
-	// URL-encode the project path
-	encodedProjectPath := url.PathEscape(params.ProjectPath)
-
-	// Build API URL
-	apiURL := fmt.Sprintf("%s/api/v4/projects/%s/repository/tree?ref=%s",
-		t.cfg.String("gitlab.base_url"), encodedProjectPath, url.QueryEscape(branch))
-
-	// Add path parameter if specified
-	if params.Path != "" {
-		encodedPath := url.PathEscape(params.Path)
-		apiURL += fmt.Sprintf("&path=%s", encodedPath)
-	}
-
 	client := t.clientFactory.Get()
 	defer t.clientFactory.Put(client)
 
+	var items []treeItem
+	var truncated bool
+
+	// Follow GitLab pagination so directories larger than one page are not
+	// silently cut off.
+	for page := 1; ; {
+		pageItems, nextPage, err := t.fetchTreePage(ctx, client, params.ProjectPath, branch, params.Path, page)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, pageItems...)
+
+		nextPage = strings.TrimSpace(nextPage)
+		if nextPage == "" {
+			break
+		}
+
+		next, convErr := strconv.Atoi(nextPage)
+		if convErr != nil || next <= page {
+			truncated = true
+			break
+		}
+		if page >= gitlabTreeMaxPages {
+			truncated = true
+			break
+		}
+		page = next
+	}
+
+	return &tools.Response{
+		Status: tools.StatusOK,
+		Result: formatTreeMarkdown(items, params.Path, truncated),
+	}, nil
+}
+
+// fetchTreePage fetches one page of the repository tree and returns its items
+// and the raw X-Next-Page header value (empty on the last page).
+func (t *Tool) fetchTreePage(ctx context.Context, client plugin.Client, projectPath, branch, path string, page int) ([]treeItem, string, error) {
+	// URL-encode the project path
+	encodedProjectPath := url.PathEscape(projectPath)
+
+	// Build API URL
+	apiURL := fmt.Sprintf("%s/api/v4/projects/%s/repository/tree?ref=%s&per_page=%d",
+		t.cfg.String("gitlab.base_url"), encodedProjectPath, url.QueryEscape(branch), gitlabTreePerPage)
+
+	// Add path parameter if specified
+	if path != "" {
+		encodedPath := url.PathEscape(path)
+		apiURL += fmt.Sprintf("&path=%s", encodedPath)
+	}
+
+	if page > 1 {
+		apiURL += fmt.Sprintf("&page=%d", page)
+	}
+
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, http.NoBody)
 	if err != nil {
-		return nil, fmt.Errorf("gitlab: failed to create request for tree %q in project %q: %w",
-			params.Path, params.ProjectPath, err)
+		return nil, "", fmt.Errorf("gitlab: failed to create request for tree %q in project %q: %w",
+			path, projectPath, err)
 	}
 
 	request.Header.Set("Authorization", "Bearer "+t.cfg.String("gitlab.api_key"))
@@ -96,48 +154,31 @@ func (t *Tool) Exec(ctx context.Context, params *GitLabTreeParams) (any, error) 
 
 	resp, err := client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("gitlab: failed to fetch tree %q in project %q: %w",
-			params.Path, params.ProjectPath, err)
+		return nil, "", fmt.Errorf("gitlab: failed to fetch tree %q in project %q: %w",
+			path, projectPath, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("gitlab: tree %q in project %q returned status %d",
-			params.Path, params.ProjectPath, resp.StatusCode)
+		return nil, "", fmt.Errorf("gitlab: tree %q in project %q returned status %d",
+			path, projectPath, resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("gitlab: failed to read response body: %w", err)
+		return nil, "", fmt.Errorf("gitlab: failed to read response body: %w", err)
 	}
 
-	var treeItems []struct {
-		Name   string `json:"name"`
-		Path   string `json:"path"`
-		Type   string `json:"type"`
-		Mode   string `json:"mode"`
-		Target string `json:"target"`
-	}
-
+	var treeItems []treeItem
 	if err := json.Unmarshal(body, &treeItems); err != nil {
-		return nil, fmt.Errorf("gitlab: failed to parse response: %w", err)
+		return nil, "", fmt.Errorf("gitlab: failed to parse response: %w", err)
 	}
 
-	return &tools.Response{
-		Status: tools.StatusOK,
-		Result: formatTreeMarkdown(treeItems, params.Path),
-	}, nil
+	return treeItems, resp.Header.Get("X-Next-Page"), nil
 }
 
 // formatTreeMarkdown formats directory tree as Markdown.
-func formatTreeMarkdown(treeItems []struct {
-	Name   string `json:"name"`
-	Path   string `json:"path"`
-	Type   string `json:"type"`
-	Mode   string `json:"mode"`
-	Target string `json:"target"`
-}, path string,
-) string {
+func formatTreeMarkdown(treeItems []treeItem, path string, truncated bool) string {
 	var sb strings.Builder
 
 	if path == "" {
@@ -161,5 +202,8 @@ func formatTreeMarkdown(treeItems []struct {
 	}
 
 	sb.WriteString("\n")
+	if truncated {
+		sb.WriteString("> **Note:** This listing is incomplete; more entries exist in this directory.\n")
+	}
 	return sb.String()
 }
