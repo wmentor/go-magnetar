@@ -11,7 +11,7 @@ By default, go-magnetar looks for the configuration file at `~/.go-magnetar/conf
 The easiest way to configure go-magnetar is using the built-in configuration wizard:
 
 ```bash
-go-magnetar --configure
+go-magnetar --setup
 ```
 
 The wizard guides you through setting up your LLM API key, base URL, and model. It tests the API connection before saving, so you'll know immediately if your credentials work. Current values are shown in brackets — press Enter to keep them unchanged. All other configuration sections (RAG, SSH, integrations, etc.) are preserved unchanged. See [CLI Reference](./cli_reference.md#configuration-wizard) for a detailed walkthrough.

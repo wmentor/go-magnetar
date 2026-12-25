@@ -14,7 +14,7 @@ go-magnetar provides a unified CLI interface with the following flags:
 | `--read-only` | Run in read-only mode. Disables file write operations and shell modifications. |
 | `--audit-log` | Enable audit logging to file. Creates a timestamped log file in `<config-dir>/logs/` with all agent output. |
 | `--config-dir <path>` | Set the configuration directory. Default: `~/.go-magnetar`. Can also be set via `MAGNETAR_CONFIG_DIR` environment variable. |
-| `--configure` | Launch interactive configuration wizard. Guides through setting up LLM API key, base URL, and model with API connectivity testing. See [Configuration Wizard](#configuration-wizard). |
+| `--setup` | Launch interactive configuration wizard. Guides through setting up LLM API key, base URL, and model with API connectivity testing. See [Configuration Wizard](#configuration-wizard). |
 | `--backup [file]` | Save the configuration directory to a ZIP archive and exit. Without a file name, creates a timestamped archive in the current directory. See [Backup and Restore](#backup-and-restore). |
 | `--restore <file>` | Restore the configuration directory from a ZIP archive and exit. See [Backup and Restore](#backup-and-restore). |
 | `<prompt>` | Direct prompt argument(s). When provided, runs in non-interactive mode and executes the prompt(s) as input. Multiple arguments are joined with newlines. |
@@ -60,7 +60,7 @@ go-magnetar --audit-log
 go-magnetar -p production --audit-log
 
 # Launch interactive configuration wizard
-go-magnetar --configure
+go-magnetar --setup
 
 # Launch in MCP server mode
 go-magnetar --mcp
@@ -313,10 +313,10 @@ go-magnetar --config-dir /custom/path --skill dev-docs
 
 ## Configuration Wizard
 
-The `--configure` flag launches an interactive wizard that guides you through setting up your LLM configuration:
+The `--setup` flag launches an interactive wizard that guides you through setting up your LLM configuration:
 
 ```bash
-go-magnetar --configure
+go-magnetar --setup
 ```
 
 ### What the Wizard Does
@@ -363,7 +363,7 @@ Testing API connection...
 
 ```bash
 # Configure a specific profile's config directory
-go-magnetar --configure --config-dir /custom/path
+go-magnetar --setup --config-dir /custom/path
 ```
 
 > **Note:** The wizard configures the `default` profile in `config.yml`. To configure additional profiles, edit the config file manually. See [docs/configuration.md](./docs/configuration.md) for the full configuration reference.
