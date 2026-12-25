@@ -12,10 +12,11 @@ import (
 	"strings"
 )
 
+var slideRegex = regexp.MustCompile(`^ppt/slides/slide(\d+)\.xml$`)
+
 type Codec struct{}
 
 func getPageNumber(filename string) int {
-	slideRegex := regexp.MustCompile(`ppt/slides/slide(\d+)\.xml`)
 	matches := slideRegex.FindStringSubmatch(filename)
 
 	if len(matches) < 2 {
