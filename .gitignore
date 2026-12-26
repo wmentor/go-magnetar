@@ -1,6 +1,27 @@
 bin/
 dist/
 *.env
-.DS_Store
+.flow
 coverage.out
+
+# Logs and temp files
 *.log
+*.tmp
+*.bak
+*.swp
+*.pid
+*~
+tmp/
+
+# OS / editor files
+.DS_Store
+.idea/
+.vscode/
+*.sublime-workspace
+*.sublime-project
+
+# Go build/test artifacts
+*.test
+*.exe
+*.prof
+vendor/
