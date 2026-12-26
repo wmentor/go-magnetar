@@ -196,7 +196,7 @@ Configuration file is always loaded from `~/.go-magnetar/config.yml` or a custom
 go-magnetar -p <profile_name>
 ```
 
-The `-p` flag overrides the profile specified in the configuration file. This allows switching between different configurations (e.g., `default`, `production`, `development`) without modifying the config file.
+The `-p` flag overrides the profile specified in the configuration file. This allows switching between different configurations (e.g., `default`, `production`, `development`) without modifying the config file. If the config has no profile with that name, go-magnetar prints an error and exits.
 
 ### `-f/--file` — non-interactive mode
 

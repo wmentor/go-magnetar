@@ -110,7 +110,8 @@ func Execute() error {
 		return configureFlow(&root.Globals)
 	}
 
-	cfg, err := config.Load(configPath)
+	// Must run before fork.Fork: a daemon has no terminal to report a wrong --profile to.
+	cfg, err := loadConfig(configPath, root.Profile)
 	if err != nil {
 		return err
 	}
@@ -120,10 +121,6 @@ func Execute() error {
 			return errors.New("Daemon mode is only available for MCP servers running over HTTP/HTTPS.")
 		}
 		fork.Fork()
-	}
-
-	if root.Profile != "" {
-		_ = cfg.SetProfile(root.Profile)
 	}
 
 	if root.MCP || root.ACP || root.Server || isPipe || prompt.Len() > 0 {
@@ -358,6 +355,23 @@ func Execute() error {
 
 func versionString() string {
 	return "go-magnetar " + version.GetVersion()
+}
+
+// loadConfig reads the config file and applies the --profile flag. An empty profile
+// keeps the one from the config file.
+func loadConfig(path, profile string) (*config.Config, error) {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return nil, err
+	}
+
+	if profile != "" {
+		if err := cfg.SetProfile(profile); err != nil {
+			return nil, fmt.Errorf("set profile %q: %w", profile, err)
+		}
+	}
+
+	return cfg, nil
 }
 
 func readFileInput(filename string, stdin io.Reader) ([]byte, error) {
