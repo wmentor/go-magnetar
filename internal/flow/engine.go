@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
 )
 
@@ -26,6 +27,12 @@ type Engine struct {
 	// taskCounter is safe for single-goroutine use only.
 	// The engine assumes sequential execution.
 	taskCounter int
+
+	// askService routes human_check approvals. When set (ACP mode), the
+	// approval is requested via the service (outgoing session/request_permission)
+	// instead of the terminal printer, which must never read stdin in ACP mode.
+	// Nil keeps the legacy printer-based approval with free-text feedback.
+	askService plugin.AskService
 }
 
 // NewEngine creates a new flow engine.
@@ -42,6 +49,15 @@ func NewEngine(flow *Flow, agentStore AgentAdapter, p printer.Printer) *Engine {
 		printer:        p,
 		maxTransitions: maxTrans,
 	}
+}
+
+// SetAskService installs the human approval service used for human_check
+// transitions. It must be called before Run. When set, approvals are requested
+// via the service (e.g. the ACP client's permission dialog) instead of the
+// terminal printer; the service returns a boolean decision, so rejection
+// carries no free-text feedback.
+func (e *Engine) SetAskService(svc plugin.AskService) {
+	e.askService = svc
 }
 
 // Run executes the flow starting with an initial task.
@@ -112,7 +128,7 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 
 		// Check approval AFTER execution so human can review agent's work
 		if transition.HumanCheck {
-			if shouldContinue, err := e.handleApproval(activeTask, transition, originalState); err != nil {
+			if shouldContinue, err := e.handleApproval(ctx, activeTask, transition, originalState); err != nil {
 				// Approval rejected without reject_state
 				// Restore counter to not count rejected approvals
 				activeTask.TransitionCounts[key] = savedCount
@@ -381,11 +397,9 @@ func (e *Engine) addContextEntry(task *Task, source, data string) {
 	})
 }
 
-// waitForApproval prompts the user for approval after the agent completes execution.
-// The prompt includes task context (including the agent's response) for informed decision-making.
-// Returns (response, error): response contains user's raw input, error is ErrApprovalRejected if rejected.
-func (e *Engine) waitForApproval(task *Task, transition *Transition) (string, error) {
-	// Build approval prompt with task context
+// approvalPrompt builds the human approval message with task context
+// (including the agent's response) for informed decision-making.
+func approvalPrompt(task *Task, transition *Transition) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Human approval required for task %s\n", task.ID)
 	fmt.Fprintf(&sb, "Task type: %s\n", task.Type)
@@ -403,8 +417,32 @@ func (e *Engine) waitForApproval(task *Task, transition *Transition) (string, er
 
 	sb.WriteString("\nApprove this transition? (yes or specify adjustments): ")
 
-	// Prompt user for approval
-	response := e.printer.Ask(sb.String())
+	return sb.String()
+}
+
+// waitForApproval prompts the user for approval after the agent completes execution.
+// The prompt includes task context (including the agent's response) for informed decision-making.
+// Returns (response, error): response contains user's raw input, error is ErrApprovalRejected if rejected.
+//
+// When an AskService is installed (ACP mode), the approval is requested via the
+// service instead of the terminal printer: the printer reads stdin, which in
+// ACP mode carries the JSON-RPC protocol stream. The service returns a boolean
+// decision, so a rejection carries no free-text feedback (empty response).
+func (e *Engine) waitForApproval(ctx context.Context, task *Task, transition *Transition) (string, error) {
+	prompt := approvalPrompt(task, transition)
+
+	if e.askService != nil {
+		if e.askService.Ask(ctx, prompt) {
+			e.printer.Info("Approval granted", "task_id", task.ID)
+			return "", nil
+		}
+
+		e.printer.Warn("Approval rejected", "task_id", task.ID)
+		return "", fmt.Errorf("task %s: %w", task.ID, ErrApprovalRejected)
+	}
+
+	// Prompt user for approval via the terminal printer
+	response := e.printer.Ask(prompt)
 
 	// Normalize response for comparison
 	normalizedResponse := strings.ToLower(strings.TrimSpace(response))
@@ -427,8 +465,8 @@ func (e *Engine) waitForApproval(task *Task, transition *Transition) (string, er
 // handleApproval manages the approval workflow and handles rejection gracefully.
 // originalState is the task state before the agent executed, used to rollback on rejection.
 // Returns (shouldContinue, error): shouldContinue is true if approval granted, false if rejected with reject_state set.
-func (e *Engine) handleApproval(task *Task, transition *Transition, originalState string) (bool, error) {
-	userResponse, err := e.waitForApproval(task, transition)
+func (e *Engine) handleApproval(ctx context.Context, task *Task, transition *Transition, originalState string) (bool, error) {
+	userResponse, err := e.waitForApproval(ctx, task, transition)
 	if err != nil {
 		// Approval rejected
 		if errors.Is(err, ErrApprovalRejected) && transition.RejectState != "" {

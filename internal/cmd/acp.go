@@ -22,10 +22,18 @@ var _ acp.SessionBackend = (*session.Manager)(nil)
 // in Execute, so stdout carries only protocol JSON; all diagnostics go to
 // stderr.
 func acpFlow(state *plugin.State, agentName, configDir string) {
-	// Install the ACP approval service: guarded commands ask the client via
-	// outgoing session/request_permission requests instead of the terminal.
+	// Install the ACP approval service: guarded commands and flow human_check
+	// transitions ask the client via outgoing session/request_permission
+	// requests instead of the terminal (the printer must never read stdin —
+	// it carries the JSON-RPC protocol stream).
 	askSvc := acp.NewAskService()
 	state.AskService = askSvc
+
+	if state.FlowStore != nil {
+		if svcSetter, ok := state.FlowStore.(interface{ SetAskService(plugin.AskService) }); ok {
+			svcSetter.SetAskService(askSvc)
+		}
+	}
 
 	// Persistence is enabled under <config_dir>/acp-sessions/ so session/load
 	// works end-to-end: histories are auto-saved after every prompt and

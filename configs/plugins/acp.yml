@@ -1,0 +1,3 @@
+acp:
+  session:
+    max_sessions: 30 # keep the 30 most recently active sessions in memory and on disk (default: 30; 0 or negative disables retention)

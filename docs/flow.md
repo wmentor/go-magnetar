@@ -650,7 +650,9 @@ This behavior ensures that:
 ### Implementation Details
 
 - Approval is checked in `Run()` after the agent completes execution
-- The `printer.Ask()` method is used to get user input from the terminal
+- Approval routing depends on the installed `plugin.AskService` (`Engine.SetAskService` / `Store.SetAskService`):
+  - **Terminal modes (TUI/CLI)**: no service is installed into the flow store — the `printer.Ask()` method reads free-text user input from the terminal. The user can approve (`yes`/`y`/`ok`/`approve`) **or type adjustment feedback**, which is saved to task context with source `approval_rejected` and passed to the `reject_state` step
+  - **ACP mode**: `acpFlow` installs the ACP `AskService` into the flow store, so approvals are requested via an outgoing `session/request_permission` request — the human approves in the IDE. The terminal printer is never used (stdin carries the JSON-RPC protocol stream). The ACP permission response is a boolean option selection, so a rejection carries **no free-text feedback**: `reject_state` still works, but no `approval_rejected` context entry is created. To give textual feedback in ACP mode, reject the transition and send the adjustments as the next prompt (or use a flow whose `reject_state` step asks the agent to request clarification). Cancellation, client rejection and stream shutdown all deny (fail-closed)
 - Approval prompts include full task context for informed decision-making
 - When `reject_state` is set:
   - Task state changes to the specified value

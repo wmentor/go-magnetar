@@ -146,7 +146,7 @@ func TestEngine_waitForApproval(t *testing.T) {
 
 			transition := &f.Transitions[0]
 
-			userResponse, err := engine.waitForApproval(task, transition)
+			userResponse, err := engine.waitForApproval(context.Background(), task, transition)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -205,7 +205,7 @@ func TestEngine_waitForApproval_WithContext(t *testing.T) {
 
 	transition := &f.Transitions[0]
 
-	userResponse, err := engine.waitForApproval(task, transition)
+	userResponse, err := engine.waitForApproval(context.Background(), task, transition)
 	require.NoError(t, err)
 	assert.Empty(t, userResponse)
 
@@ -251,7 +251,7 @@ func TestEngine_waitForApproval_PromptText(t *testing.T) {
 
 	transition := &f.Transitions[0]
 
-	_, err := engine.waitForApproval(task, transition)
+	_, err := engine.waitForApproval(context.Background(), task, transition)
 	require.NoError(t, err)
 
 	// Verify prompt contains the updated text indicating users can provide adjustments
@@ -292,7 +292,7 @@ func TestEngine_waitForApproval_NoContext(t *testing.T) {
 
 	transition := &f.Transitions[0]
 
-	userResponse, err := engine.waitForApproval(task, transition)
+	userResponse, err := engine.waitForApproval(context.Background(), task, transition)
 	require.NoError(t, err)
 	assert.Empty(t, userResponse)
 
@@ -334,7 +334,7 @@ func TestEngine_waitForApproval_WithRejectState(t *testing.T) {
 
 	transition := &f.Transitions[0]
 
-	userResponse, err := engine.waitForApproval(task, transition)
+	userResponse, err := engine.waitForApproval(context.Background(), task, transition)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrApprovalRejected)
 	assert.Equal(t, "needs more work on error handling", userResponse)

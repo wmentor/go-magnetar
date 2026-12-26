@@ -222,8 +222,10 @@ func Execute() error {
 		WebProcStore:     processor.NewStore(),
 	}
 
-	// Human approval service for guarded commands: interactive modes ask via
-	// the terminal printer; ACP mode installs its own service in acpFlow.
+	// Human approval service for guarded commands and flow human_check
+	// transitions: interactive modes ask via the terminal printer; ACP mode
+	// installs its own service in acpFlow (the printer must never read stdin
+	// in ACP mode — it carries the JSON-RPC protocol stream).
 	if !root.ACP {
 		state.AskService = ask.NewPrinterService(currentPrinter)
 	}
@@ -254,6 +256,10 @@ func Execute() error {
 
 	// Initialize flow storage
 	flowStore := flow.NewStore(currentPrinter, newAgentStoreAdapter(agentStore, state))
+	// NOTE: no AskService is installed into the flow store here. Terminal
+	// modes keep the printer-based human_check approval, which accepts
+	// free-text adjustment feedback ("yes or specify adjustments"). Only
+	// ACP mode installs a (boolean) AskService — see acpFlow.
 	if err := flowStore.Load(
 		filepath.Join(root.ConfigDir, "flows"),
 		filepath.Join(workDir, ".go-magnetar", "flows"),
