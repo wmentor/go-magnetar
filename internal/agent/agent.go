@@ -1348,9 +1348,10 @@ func (b *Agent) HandleCommand(ctx context.Context, line string, knownCommands []
 		if matchCommand(name, cmd) {
 			handle := &agentHandle{a: b}
 			cmdInput := &plugin.ChatCommandInput{
-				AgentHandler: handle,
-				Args:         args,
-				Printer:      printer.GetDefault(),
+				AgentHandler:  handle,
+				Args:          args,
+				Printer:       printer.GetDefault(),
+				StreamHandler: state.StreamHandler,
 			}
 			resp, err := cmd.Execute(ctx, cmdInput)
 			if err != nil {

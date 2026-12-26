@@ -77,6 +77,18 @@ func (p *Plugin) execute(ctx context.Context, params *plugin.ChatCommandInput) (
 		return &plugin.ChatCommandResponse{Stdout: fmt.Sprintf("Content saved to %s", filename)}, nil
 	}
 
+	// Stream content if StreamHandler is available
+	if params.StreamHandler != nil {
+		if err := params.StreamHandler.OnContent(ctx, content); err != nil {
+			return messagef("Error streaming content: %v", err), nil
+		}
+		if err := params.StreamHandler.OnComplete(ctx); err != nil {
+			return messagef("Error completing stream: %v", err), nil
+		}
+		p.state.ResponseStore.Push(content)
+		return &plugin.ChatCommandResponse{Streamed: true}, nil
+	}
+
 	p.state.ResponseStore.Push(content)
 	return &plugin.ChatCommandResponse{Stdout: content}, nil
 }
