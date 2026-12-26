@@ -41,6 +41,8 @@ transitions:
   - task_type: "scan-group"
     state: "new"
     agent: flow-go-code-scan
+    save: true
+    save_if: "Bug:"
     prompt: |
       Scan this package for bugs: {{task.description}}
 
