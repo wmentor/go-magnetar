@@ -177,9 +177,10 @@ type Hub interface {
 // ChatCommandInput encapsulates all parameters for ChatCommand execution.
 // Using a pointer allows optional parameters in the future without breaking API changes.
 type ChatCommandInput struct {
-	AgentHandler AgentHandle
-	Args         string
-	Printer      printer.Printer
+	AgentHandler  AgentHandle
+	Args          string
+	Printer       printer.Printer
+	StreamHandler stream.Handler // Optional: commands can stream output via this handler
 	// future fields can be added here without breaking changes
 }
 

@@ -480,6 +480,31 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshViewport()
 		}
 
+	case shellOutputMsg:
+		// Handle streaming shell output - append as diff block to preserve ANSI colors
+		if msg.data != "" {
+			// Check if last block is a diff block, append to it
+			if len(m.blocks) > 0 {
+				if last, ok := m.blocks[len(m.blocks)-1].(diffBlock); ok {
+					last.text += msg.data
+					m.blocks[len(m.blocks)-1] = last
+					m.rendered[len(m.rendered)-1] = "" // Mark for re-render
+					m.refreshViewport()
+					return m, tea.Batch(cmds...)
+				}
+			}
+			// Otherwise create new diff block
+			m.appendBlock(diffBlock{text: msg.data})
+			m.refreshViewport()
+		}
+
+	case shellCompleteMsg:
+		// Shell command completed - finalize and reset busy state
+		m.refreshCwdAndBranch()
+		m.busy = false
+		m.currentActivity = ""
+		m.layout()
+
 	case streamOutputMsg:
 		// Handle streaming output - update existing block or create new one
 		if msg.data == "" {
@@ -1278,7 +1303,17 @@ func (m *model) isShellCommand(name string) bool {
 	return true
 }
 
-// handleShellCommand executes a shell command and returns the result.
+// shellOutputMsg is sent when shell command produces output.
+type shellOutputMsg struct {
+	data string
+}
+
+// shellCompleteMsg is sent when shell command completes.
+type shellCompleteMsg struct {
+	result string
+}
+
+// handleShellCommand executes a shell command and streams output in real-time.
 func (m *model) handleShellCommand(line string) tea.Cmd {
 	return func() tea.Msg {
 		if !shell.CheckCommand(line) {
@@ -1291,15 +1326,81 @@ func (m *model) handleShellCommand(line string) tea.Cmd {
 		m.cancelMu.Unlock()
 
 		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", line)
-		buffer := bytes.NewBuffer(nil)
 
-		// Capture both stdout and stderr in buffer only (no direct terminal output)
-		cmd.Stdout = buffer
-		cmd.Stderr = buffer
+		// Use pipes for streaming output
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			m.cancelMu.Lock()
+			m.cancelFunc = nil
+			m.cancelMu.Unlock()
+			cancel()
+			return sendResultMsg{err: fmt.Errorf("failed to create stdout pipe: %w", err)}
+		}
+
+		stderr, err := cmd.StderrPipe()
+		if err != nil {
+			m.cancelMu.Lock()
+			m.cancelFunc = nil
+			m.cancelMu.Unlock()
+			cancel()
+			return sendResultMsg{err: fmt.Errorf("failed to create stderr pipe: %w", err)}
+		}
 
 		SetProcOpts(cmd)
 
-		err := cmd.Run()
+		if err := cmd.Start(); err != nil {
+			m.cancelMu.Lock()
+			m.cancelFunc = nil
+			m.cancelMu.Unlock()
+			cancel()
+			return sendResultMsg{err: fmt.Errorf("failed to start command: %w", err)}
+		}
+
+		// Buffer to collect full output for history
+		buffer := bytes.NewBuffer(nil)
+
+		// Read stdout and stderr in separate goroutines
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			buf := make([]byte, 4096)
+			for {
+				n, err := stdout.Read(buf)
+				if n > 0 {
+					chunk := string(buf[:n])
+					buffer.WriteString(chunk)
+					if m.program != nil {
+						m.program.Send(shellOutputMsg{data: chunk})
+					}
+				}
+				if err != nil {
+					break
+				}
+			}
+		}()
+
+		go func() {
+			buf := make([]byte, 4096)
+			for {
+				n, err := stderr.Read(buf)
+				if n > 0 {
+					chunk := string(buf[:n])
+					buffer.WriteString(chunk)
+					if m.program != nil {
+						m.program.Send(shellOutputMsg{data: chunk})
+					}
+				}
+				if err != nil {
+					break
+				}
+			}
+		}()
+
+		// Wait for stdout to finish
+		<-done
+
+		// Wait for command to complete
+		err = cmd.Wait()
 
 		m.cancelMu.Lock()
 		m.cancelFunc = nil
@@ -1320,6 +1421,6 @@ func (m *model) handleShellCommand(line string) tea.Cmd {
 		result := buffer.String()
 		m.state.ResponseStore.Push(result)
 
-		return sendResultMsg{answer: result, isShellOutput: true}
+		return shellCompleteMsg{result: result}
 	}
 }
