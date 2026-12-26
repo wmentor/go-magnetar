@@ -58,6 +58,7 @@ transitions:
       - If you found bugs but return "No issues found" — this is a CRITICAL FAILURE.
       - Do NOT suppress findings. Every bug you identified MUST appear in your response.
       - Do NOT scan files outside {{task.description}} directory.
+      - NEVER scan or analyze test files (*_test.go) — they are completely excluded from the scope.
 
   # Stage 3: Aggregation
   - task_type: "scan-aggregate"

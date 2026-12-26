@@ -123,7 +123,8 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 
 		// Execute task (agent does work)
 		if err := e.executeTask(ctx, activeTask, transition); err != nil {
-			return fmt.Errorf("execute task %s: %w", activeTask.ID, err)
+			e.printer.Error("execute task error", "task_id", activeTask.ID, "type", activeTask.Type, "state", activeTask.State, "error", err)
+			continue
 		}
 
 		// Check approval AFTER execution so human can review agent's work
