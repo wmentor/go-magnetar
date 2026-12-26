@@ -6,7 +6,7 @@ go-magnetar provides a unified CLI interface with the following flags:
 
 | Flag | Description |
 |---|---|
-| `-p, --profile <name>` | Use a specific configuration profile. Overrides the profile specified in the config file. |
+| `-p, --profile <name>` | Use a specific configuration profile. Overrides the profile specified in the config file. Exits with an error if the config has no profile with that name. |
 | `--skill <name>` | Apply a skill at startup. Loads and activates the specified skill before processing input. |
 | `-f, --file <path>` | Non-interactive mode: read input from file (or stdin if `-`), send to agent, print answer, and exit. Chat commands are not available in this mode. |
 | `-a, --agent <agent>` | Start chat with a selected agent. |

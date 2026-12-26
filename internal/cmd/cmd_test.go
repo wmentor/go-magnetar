@@ -1,10 +1,97 @@
 package cmd
 
 import (
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/pkg/errors"
+
+	"github.com/wmentor/go-magnetar/internal/config"
 )
+
+func TestLoadConfig(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.yml")
+	data := `version: "1.0"
+profile: work
+
+profiles:
+  work:
+    llm:
+      model: work-model
+  home:
+    llm:
+      model: home-model
+`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name        string
+		path        string
+		profile     string
+		wantProfile string
+		wantModel   string
+		wantErr     error
+		wantErrText string
+	}{
+		{
+			name:        "keeps the profile of the config file without a flag",
+			path:        path,
+			wantProfile: "work",
+			wantModel:   "work-model",
+		},
+		{
+			name:        "applies a known profile",
+			path:        path,
+			profile:     "home",
+			wantProfile: "home",
+			wantModel:   "home-model",
+		},
+		{
+			name:        "rejects an unknown profile",
+			path:        path,
+			profile:     "nonexistent",
+			wantErr:     config.ErrProfileNotFound,
+			wantErrText: `set profile "nonexistent": profile not found`,
+		},
+		{
+			name:        "returns the error of a missing config file",
+			path:        filepath.Join(t.TempDir(), "missing.yml"),
+			profile:     "home",
+			wantErr:     fs.ErrNotExist,
+			wantErrText: "missing.yml",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := loadConfig(tt.path, tt.profile)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("loadConfig error = %v, want %v", err, tt.wantErr)
+			}
+			if err != nil {
+				if !strings.Contains(err.Error(), tt.wantErrText) {
+					t.Errorf("loadConfig error = %q, want it to contain %q", err, tt.wantErrText)
+				}
+				return
+			}
+			if got := cfg.Profile(); got != tt.wantProfile {
+				t.Errorf("Profile() = %q, want %q", got, tt.wantProfile)
+			}
+			if got := cfg.ProfileParamString("llm.model"); got != tt.wantModel {
+				t.Errorf("llm.model = %q, want %q", got, tt.wantModel)
+			}
+		})
+	}
+}
 
 func TestReadFileInput(t *testing.T) {
 	t.Parallel()
