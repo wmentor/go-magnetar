@@ -45,7 +45,7 @@ transitions:
       Scan this package for bugs: {{task.description}}
 
       Steps:
-      1. Use file_list to find all .go files in {{task.description}} (ignore *_test.go).
+      1. Use file_list to find all .go files DIRECTLY in {{task.description}} (not in subdirectories, ignore *_test.go).
       2. Use file_read to read each non-test .go file.
       3. Analyze for bugs (security, concurrency, resource leaks, logic errors).
       4. Return ALL findings as your text response in "### Bug:" format.
@@ -57,7 +57,7 @@ transitions:
       - YOUR TEXT RESPONSE is the ONLY data passed to the aggregation step.
       - If you found bugs but return "No issues found" — this is a CRITICAL FAILURE.
       - Do NOT suppress findings. Every bug you identified MUST appear in your response.
-      - Do NOT scan files outside {{task.description}} directory.
+      - Scan ONLY files directly in {{task.description}} directory — do NOT scan subdirectories or parent directories.
       - NEVER scan or analyze test files (*_test.go) — they are completely excluded from the scope.
 
   # Stage 3: Aggregation
