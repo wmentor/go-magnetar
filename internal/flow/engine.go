@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -27,6 +30,9 @@ type Engine struct {
 	// taskCounter is safe for single-goroutine use only.
 	// The engine assumes sequential execution.
 	taskCounter int
+
+	// flowStartTime records when the flow started, used for save directory naming
+	flowStartTime time.Time
 
 	// askService routes human_check approvals. When set (ACP mode), the
 	// approval is requested via the service (outgoing session/request_permission)
@@ -62,6 +68,9 @@ func (e *Engine) SetAskService(svc plugin.AskService) {
 
 // Run executes the flow starting with an initial task.
 func (e *Engine) Run(ctx context.Context, initialInput string) error {
+	// Record flow start time for save directory naming
+	e.flowStartTime = time.Now()
+
 	// Reset flow progress when flow completes (success or error)
 	defer e.printer.SetFlowProgress(0, 0)
 
@@ -342,6 +351,27 @@ func (e *Engine) executeTask(ctx context.Context, task *Task, transition *Transi
 	// Add agent response to task context
 	e.addContextEntry(task, transition.Agent, response)
 
+	// Save task context to disk if transition has save flag
+	if transition.Save {
+		// Build combined text from all context entries
+		var combinedText strings.Builder
+		for _, entry := range task.Context {
+			combinedText.WriteString(entry.Data)
+			combinedText.WriteString("\n")
+		}
+
+		shouldSave := true
+		if transition.SaveIf != "" {
+			shouldSave = strings.Contains(combinedText.String(), transition.SaveIf)
+		}
+
+		if shouldSave {
+			if err := e.saveTaskResult(task, transition, combinedText.String()); err != nil {
+				e.printer.Error("failed to save task result", "task_id", task.ID, "error", err)
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -396,6 +426,31 @@ func (e *Engine) addContextEntry(task *Task, source, data string) {
 		Source: source,
 		Data:   data,
 	})
+}
+
+// saveTaskResult writes the agent's response to .flow/<flow-name>-YYYY-MM-DD-HH-MM/<task-id>-<state>.txt
+// in the current working directory. The directory is created if it does not exist.
+func (e *Engine) saveTaskResult(task *Task, transition *Transition, response string) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("get working directory: %w", err)
+	}
+
+	dirName := fmt.Sprintf("%s-%s", e.flow.Name, e.flowStartTime.Format("2006-01-02-15-04"))
+	dir := filepath.Join(cwd, ".flow", dirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create flow directory: %w", err)
+	}
+
+	filename := fmt.Sprintf("%s-%s.txt", task.ID, transition.State)
+	filePath := filepath.Join(dir, filename)
+
+	if err := os.WriteFile(filePath, []byte(response), 0o644); err != nil {
+		return fmt.Errorf("write task result: %w", err)
+	}
+
+	e.printer.Info("task result saved", "task_id", task.ID, "file", filePath)
+	return nil
 }
 
 // approvalPrompt builds the human approval message with task context

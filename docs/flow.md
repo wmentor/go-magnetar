@@ -665,6 +665,67 @@ This behavior ensures that:
   - Transition counter for the original state is rolled back
 - The approval check does not count against transition limits
 
+## Saving Task Results
+
+Transitions support saving the full task context to disk for later inspection or external processing.
+
+### Configuration
+
+Add `save: true` to any transition to persist the task context after the agent completes:
+
+```yaml
+transitions:
+  - task_type: "scan-workflow"
+    state: "analyzed"
+    agent: analyzer
+    save: true
+    prompt: |
+      Analyze the scan results:
+      {{task.description}}
+
+      Use task_state to mark analysis complete.
+```
+
+When `save: true`, the engine writes the entire `task.Context` (all `ContextEntry` records concatenated) to `.flow/<flow-name>-YYYY-MM-DD-HH-MM/<task-id>-<state>.txt` in the current working directory. The `.flow/<flow-name>-YYYY-MM-DD-HH-MM/` directory is created automatically if it does not exist. The timestamp is captured when the flow starts executing.
+
+**File naming**: `<task-id>-<state>.txt`, where `<state>` is the transition's `state` field (the state that triggered the transition, not the state the agent may have set via `task_state`).
+
+**Directory naming**: `<flow-name>-YYYY-MM-DD-HH-MM`, where the timestamp is the flow start time. This ensures each flow execution has its own directory, preventing overwrites when running the same flow multiple times.
+
+**Content**: The file contains all context entries joined together — agent responses, `task_state` calls, approval feedback, etc. This ensures that markers or important data in intermediate context entries are not lost.
+
+### Conditional Saving with `save_if`
+
+Use `save_if` to save only when the combined context contains a specific substring:
+
+```yaml
+transitions:
+  - task_type: "scan-workflow"
+    state: "analyzed"
+    agent: analyzer
+    save: true
+    save_if: "VULNERABILITY_FOUND"
+    prompt: |
+      Analyze the scan results:
+      {{task.description}}
+
+      Use task_state to mark analysis complete.
+```
+
+**Behavior:**
+- `save_if` is checked against the combined text of **all** `task.Context` entries, not just the last agent response
+- If `save_if` is empty (default), the context is always saved when `save: true`
+- If `save_if` is set, the file is written only when at least one context entry contains the substring
+
+This is important when the agent may call `task_state` with a marker in one context entry, but the final text response may not contain it. Checking the full context prevents missed saves.
+
+### Use Cases
+
+- **Selective artifact collection**: Save only tasks that found vulnerabilities or issues
+- **Debugging**: Persist intermediate results for flow troubleshooting
+- **External processing**: Feed task outputs to other tools or pipelines
+- **Audit trail**: Keep a record of what each agent produced at each step
+
 ## Agent Tools
 
 ### `task_state` — change current task state

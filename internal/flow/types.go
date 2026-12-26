@@ -28,6 +28,8 @@ type Transition struct {
 	MaxTransitions int    `yaml:"max_transitions"`
 	HumanCheck     bool   `yaml:"human_check"`
 	RejectState    string `yaml:"reject_state"`
+	Save           bool   `yaml:"save"`
+	SaveIf         string `yaml:"save_if"`
 }
 
 // Task represents a running task within a flow execution.
