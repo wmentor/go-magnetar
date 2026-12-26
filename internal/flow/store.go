@@ -23,6 +23,11 @@ type Store struct {
 	printer    printer.Printer
 	flows      map[string]*Flow
 	agentStore AgentAdapter
+
+	// askService, when set, is installed into every engine created by Exec
+	// so human_check approvals go through the service (e.g. the ACP client's
+	// permission dialog) instead of the terminal printer.
+	askService plugin.AskService
 }
 
 // NewStore creates a new empty Store.
@@ -32,6 +37,13 @@ func NewStore(p printer.Printer, agentStore AgentAdapter) *Store {
 		flows:      make(map[string]*Flow),
 		agentStore: agentStore,
 	}
+}
+
+// SetAskService installs the human approval service used for human_check
+// transitions of flows executed via Exec. It must be called before any flow
+// execution starts. Nil keeps the legacy printer-based approval.
+func (s *Store) SetAskService(svc plugin.AskService) {
+	s.askService = svc
 }
 
 // Load scans the global and project directories for flow YAML files.
@@ -148,6 +160,7 @@ func (s *Store) Exec(ctx context.Context, flowName string, input string) error {
 	}
 
 	engine := NewEngine(f, s.agentStore, s.printer)
+	engine.SetAskService(s.askService)
 	return engine.Run(ctx, input)
 }
 
