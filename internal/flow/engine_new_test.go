@@ -33,7 +33,10 @@ func TestEngine_Run_AgentLookupFailure(t *testing.T) {
 
 	err := engine.Run(context.Background(), "test input")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "get agent nonexistent-agent")
+	// Agent lookup failure is now handled gracefully: the task stays in its
+	// current state, hits the transition limit, and is marked as stuck.
+	assert.Contains(t, err.Error(), "stuck task")
+	assert.Contains(t, err.Error(), "task-000001")
 }
 
 func TestEngine_Run_AgentExecutionError(t *testing.T) {
@@ -67,8 +70,10 @@ func TestEngine_Run_AgentExecutionError(t *testing.T) {
 
 	err := engine.Run(context.Background(), "test input")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute task task-000001")
-	assert.Contains(t, err.Error(), "agent ask")
+	// Agent execution errors are now handled gracefully: the task stays in its
+	// current state, hits the transition limit, and is marked as stuck.
+	assert.Contains(t, err.Error(), "stuck task")
+	assert.Contains(t, err.Error(), "task-000001")
 }
 
 func TestEngine_Run_ContextCancellation(t *testing.T) {
