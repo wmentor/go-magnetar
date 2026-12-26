@@ -40,7 +40,7 @@ func defaultValues() map[string]any {
 		"rag.search.threshold":       0.40,                    // minimum cosine-similarity score
 		"rag.search.multi_query":     2,                       // number of extra query reformulations
 		"rag.search.dedup_threshold": 0.95,                    // near-duplicate suppression threshold
-		"llm.temperature":            0.9,                     // LLM temperature for response generation
+		"llm.temperature":            0.3,                     // LLM temperature for response generation
 		"llm.top_p":                  0.95,                    // LLM top_p for response generation
 		"llm.reasoning_effort":       "high",                  // LLM reasoning effort: low, medium, or high
 		"language":                   "english",               // language for agent responses (default: english)

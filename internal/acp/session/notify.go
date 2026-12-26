@@ -59,6 +59,57 @@ func newNotifyHandler(notify acp.NotifyFunc) stream.Handler {
 	}
 }
 
+// subagentHandler adapts a parent notifyHandler for a nested agent (agent_*
+// tools, flow steps): tool lifecycle events are forwarded unchanged (each
+// call keeps its own ToolCallID, so the client attributes them correctly),
+// while text and reasoning deltas are demoted to thought chunks so the
+// client does not mix the nested agent's answer into the main agent's reply.
+type subagentHandler struct {
+	inner *notifyHandler
+}
+
+// compile-time checks: the wrapper keeps the tool lifecycle extension.
+var (
+	_ stream.Handler              = (*subagentHandler)(nil)
+	_ stream.ToolLifecycleHandler = (*subagentHandler)(nil)
+)
+
+// OnContent forwards a nested agent text delta as a thought chunk.
+func (h *subagentHandler) OnContent(ctx context.Context, content string) error {
+	return h.inner.OnReasoning(ctx, content)
+}
+
+// OnReasoning forwards a nested agent reasoning delta as a thought chunk.
+func (h *subagentHandler) OnReasoning(ctx context.Context, content string) error {
+	return h.inner.OnReasoning(ctx, content)
+}
+
+// OnToolCall forwards the nested agent tool call announcement unchanged.
+func (h *subagentHandler) OnToolCall(ctx context.Context, toolCall openai.ToolCall) error {
+	return h.inner.OnToolCall(ctx, toolCall)
+}
+
+// OnToolStart forwards the nested agent per-tool start event unchanged.
+func (h *subagentHandler) OnToolStart(ctx context.Context, toolCall openai.ToolCall, result stream.ToolStartResult) {
+	h.inner.OnToolStart(ctx, toolCall, result)
+}
+
+// OnToolFinish forwards the nested agent per-tool finish event unchanged.
+func (h *subagentHandler) OnToolFinish(ctx context.Context, toolCall openai.ToolCall, output string, err error) {
+	h.inner.OnToolFinish(ctx, toolCall, output, err)
+}
+
+// OnComplete flushes the nested agent's pending tool calls.
+func (h *subagentHandler) OnComplete(ctx context.Context) error {
+	return h.inner.OnComplete(ctx)
+}
+
+// OnError is a no-op, mirroring notifyHandler: failures are reported via the
+// Prompt return value, not streaming notifications.
+func (h *subagentHandler) OnError(ctx context.Context, err error) {
+	h.inner.OnError(ctx, err)
+}
+
 func (h *notifyHandler) emit(ev acp.NotifyEvent) {
 	if h.notify != nil {
 		h.notify(ev)

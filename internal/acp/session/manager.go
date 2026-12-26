@@ -14,6 +14,7 @@ import (
 	chat "github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/security"
+	"github.com/wmentor/go-magnetar/internal/stream"
 )
 
 // Stop reasons returned by Prompt. The strings are part of the public contract
@@ -309,8 +310,19 @@ func (m *Manager) Prompt(ctx context.Context, sessionID, text string, notify acp
 	})
 	defer s.agent.SetOnCompaction(nil)
 
+	handler := newNotifyHandler(notify)
+
+	// Install a demoted handler into the context so nested agents (agent_*
+	// tools, flow steps) stream into this session: their tool lifecycle
+	// events are forwarded unchanged, while their text/reasoning deltas are
+	// sent as thought chunks instead of mixing into the main agent's reply.
+	// The top-level agent keeps the full handler via AskLoopConfig.
+	if nh, ok := handler.(*notifyHandler); ok {
+		runCtx = stream.WithHandler(runCtx, &subagentHandler{inner: nh})
+	}
+
 	_, err := s.agent.AskLoop(runCtx, processed, &chat.AskLoopConfig{
-		StreamHandler: newNotifyHandler(notify),
+		StreamHandler: handler,
 	})
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

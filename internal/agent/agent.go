@@ -1305,8 +1305,12 @@ func (b *Agent) Ask(ctx context.Context, input string) (string, error) {
 		},
 	}
 
-	// Use StreamHandler from state if streaming is enabled
-	if b.state != nil && b.state.Stream && b.state.StreamHandler != nil {
+	// Resolve the stream handler: a per-request handler installed in the
+	// context (ACP prompts, so nested agents stream into the same session)
+	// takes precedence over the global state handler (TUI mode).
+	if h := stream.HandlerFromContext(ctx); h != nil {
+		loopCfg.StreamHandler = h
+	} else if b.state != nil && b.state.Stream && b.state.StreamHandler != nil {
 		loopCfg.StreamHandler = b.state.StreamHandler
 	}
 

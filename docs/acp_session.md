@@ -185,6 +185,15 @@ Notes:
 - Lifecycle callbacks may run **concurrently** from parallel tool execution goroutines; the handler's mutex guards the pending map and serializes notify invocations. The protocol layer additionally serializes writes to the client stream.
 - A **nil notify callback** is tolerated: events are tracked but not sent.
 
+### Nested agent streaming (sub-agents and flows)
+
+`Manager.Prompt` installs a **demoted handler** into the prompt context via `stream.WithHandler` (`internal/stream/context.go`). `Agent.Ask` resolves the stream handler from the context first (falling back to the global `state.StreamHandler` used by the TUI), so nested agents spawned by `agent_*` tools and flow steps stream into the **same ACP session** as the top-level prompt:
+
+- **Tool events are forwarded unchanged**: every nested tool call keeps its own LLM `ToolCallID`, so the client sees the sub-agent's `tool_call` / `tool_call_update` cards with correct attribution (the wrapper `subagentHandler` shares the parent handler's pending map and mutex). ACP v1 has no parent-child tool nesting — nested calls appear in the flat session stream between the parent `agent_*` call's `in_progress` and `completed` updates.
+- **Text and reasoning deltas are demoted to `agent_thought_chunk`**: the sub-agent's answer must not mix into the main agent's reply (`agent_message_chunk`). Clients render thought chunks as collapsed/secondary content. The sub-agent's final answer additionally arrives as the `Content` of the parent `agent_*` tool's `tool_call_update`.
+- Sub-agents run **sequentially** within one ask loop (`WaitCanRun`), so their thought chunks never interleave with each other. Different ACP sessions may prompt in parallel; each prompt installs its own context handler, so events never leak across sessions.
+- The TUI is unaffected: it keeps using the global `state.StreamHandler`, and no context handler is installed outside ACP prompts.
+
 ## Concurrency model
 
 - `Manager.mu` guards the session map — lookups are short and never held during agent work. **Lock order: `s.mu` is never acquired while holding `m.mu`.** `CloseSession`/`evictExcess` detect busy sessions via `cancelMu` (the cancel handle is stored right after the prompt acquires `s.mu` and cleared before it is released, so a non-nil handle implies the prompt lock is held) and refuse/skip instead of blocking. `CloseAll` waits for prompt locks only after releasing `m.mu`.
