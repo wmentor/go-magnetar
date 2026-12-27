@@ -2,7 +2,6 @@ package security
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,8 +10,7 @@ import (
 )
 
 // The shipped guard and the template copied on first run must stay the same.
-// od dumps bytes and does not write them, so it belongs with hexdump.
-func TestShippedGuardAllowsOdAsReadOnly(t *testing.T) {
+func TestShippedGuardAllowsReadOnlyCommands(t *testing.T) {
 	t.Parallel()
 
 	repo := filepath.Join("..", "..")
@@ -39,10 +37,6 @@ func TestShippedGuardAllowsOdAsReadOnly(t *testing.T) {
 	if err := yaml.Unmarshal(shipped, &doc); err != nil {
 		t.Fatalf("parse guard: %v", err)
 	}
-	if got := doc.Guard.Exec["od *"]; got != "ro" {
-		t.Fatalf(`exec["od *"] = %q, want "ro"`, got)
-	}
-
 	guard := NewExecGuard(&mockConfig{
 		mapValues: map[string]map[string]string{
 			"guard.exec": doc.Guard.Exec,
@@ -52,8 +46,24 @@ func TestShippedGuardAllowsOdAsReadOnly(t *testing.T) {
 		},
 	})
 	// No ask callback: a command that matches no rule is forbidden.
-	const command = "od -A x -t x1z file.bin"
-	if err := guard.Check(context.Background(), command, true); err != nil {
-		t.Fatalf("Check(%q) in read-only mode = %v, want nil", command, err)
+	tests := []struct {
+		pattern string
+		command string
+	}{
+		{"od *", "od -A x -t x1z file.bin"},
+		{"whois *", "whois example.com"},
+		{"nslookup *", "nslookup example.com"},
+		{"dig *", "dig example.com MX"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.pattern, func(t *testing.T) {
+			t.Parallel()
+			if got := doc.Guard.Exec[tt.pattern]; got != "ro" {
+				t.Fatalf("exec[%q] = %q, want ro", tt.pattern, got)
+			}
+			if err := guard.Check(t.Context(), tt.command, true); err != nil {
+				t.Fatalf("Check(%q) in read-only mode = %v, want nil", tt.command, err)
+			}
+		})
 	}
 }
