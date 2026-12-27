@@ -47,7 +47,7 @@ func (p *Plugin) Init(s *plugin.State, hub plugin.Hub) error {
 	p.tool = date.New(cfg, s.Printer, s)
 	s.ToolStore.Register(p.tool.Name(), p.tool.Description(), p.tool.Exec)
 
-	// Register system_uuid tool
+	// Register uuid tool
 	p.uuidTool = uuidTool.New(cfg, s.Printer, s)
 	s.ToolStore.Register(p.uuidTool.Name(), p.uuidTool.Description(), p.uuidTool.Exec, tools.OptionRateLimit(10))
 

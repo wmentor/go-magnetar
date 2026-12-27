@@ -46,10 +46,10 @@ func stateWithTools(t *testing.T) *tools.Store {
 func TestSystemUUIDToolIsRateLimited(t *testing.T) {
 	t.Parallel()
 
-	uuidTool, err := stateWithTools(t).GetTool("system_uuid")
+	uuidTool, err := stateWithTools(t).GetTool("uuid")
 	require.NoError(t, err)
 
-	assert.Equal(t, 10, uuidTool.RateLimit, "system_uuid should allow ten calls per user request")
+	assert.Equal(t, 10, uuidTool.RateLimit, "uuid should allow ten calls per user request")
 }
 
 // The date and grep tools answer from the machine too, but they were left

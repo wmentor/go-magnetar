@@ -1,6 +1,6 @@
-# system_uuid Tool
+# uuid tool
 
-The `system_uuid` tool generates a cryptographically secure UUID version 4 identifier.
+The `uuid` tool generates a cryptographically secure UUID version 4 identifier.
 
 ## Overview
 
@@ -31,11 +31,11 @@ The tool returns a 36-character UUID v4 string, for example:
 
 ## Example
 
-The agent calls `system_uuid` with no parameters:
+The agent calls `uuid` with no parameters:
 
 ```json
 {
-  "tool": "system_uuid"
+  "tool": "uuid"
 }
 ```
 

@@ -11,12 +11,12 @@ import (
 	"github.com/wmentor/go-magnetar/internal/tools"
 )
 
-// SystemUUIDParams represents parameters for the system_uuid tool.
+// SystemUUIDParams represents parameters for the uuid tool.
 type SystemUUIDParams struct {
 	// No parameters needed - generates a UUID v4.
 }
 
-// Tool provides system_uuid operation as an LLM tool.
+// Tool provides uuid operation as an LLM tool.
 type Tool struct {
 	cfg     *config.Config
 	printer printer.Printer
@@ -34,7 +34,7 @@ func New(cfg *config.Config, p printer.Printer, state *plugin.State) *Tool {
 
 // Name returns the tool name.
 func (t *Tool) Name() string {
-	return "system_uuid"
+	return "uuid"
 }
 
 // Description returns the tool description.
@@ -42,9 +42,9 @@ func (t *Tool) Description() string {
 	return "Generate a cryptographically secure UUID version 4 identifier."
 }
 
-// Exec executes the system_uuid tool and returns the result.
+// Exec executes the uuid tool and returns the result.
 func (t *Tool) Exec(ctx context.Context, params *SystemUUIDParams) (any, error) {
-	t.printer.ToolCall(printer.IconTool, "system_uuid")
+	t.printer.ToolCall(printer.IconTool, "uuid")
 
 	return &tools.Response{
 		Status: tools.StatusOK,
