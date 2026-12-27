@@ -28,7 +28,7 @@ check/tidy:
 
 check/dependencies:
 	@echo "check go dependencies"
-	@go run scripts/check_dependencies.go
+	@go run scripts/check_dependencies/main.go
 
 check/vuln:
 	@if [ -x "$$(command -v govulncheck)" ]; then echo "run govulncheck..." ; govulncheck -show verbose ./... ; else echo "govulncheck not found" ; fi
