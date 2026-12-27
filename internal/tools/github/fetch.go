@@ -755,12 +755,13 @@ func (g *GitHubTools) FetchIssue(ctx context.Context, repo string, issueNum stri
 
 	g.printer.ToolCall(printer.IconSearch, "github_issue", "repo", repo, "issue", issueNum)
 
-	ctx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
+	// Only for the first request: the later ones get ctx and set their own timeout.
+	reqCtx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
 	defer cancel()
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%s", owner, repoName, issueNum)
 
-	resp, err := g.fetchWithHeaders(ctx, http.MethodGet, apiURL)
+	resp, err := g.fetchWithHeaders(reqCtx, http.MethodGet, apiURL)
 	if err != nil {
 		return "", fmt.Errorf("github_issue: failed to fetch issue: %w", err)
 	}
@@ -811,7 +812,7 @@ func (g *GitHubTools) FetchIssue(ctx context.Context, repo string, issueNum stri
 
 	var comments []string
 	if issueData.CommentCount > 0 {
-		comments, err = g.fetchIssueComments(owner, repoName, issueNum)
+		comments, err = g.fetchIssueComments(ctx, owner, repoName, issueNum)
 		if err != nil {
 			g.printer.ToolCall(printer.IconError, "github_issue: failed to fetch comments", "repo", repo, "issue", issueNum, "err", err)
 		}
@@ -820,8 +821,8 @@ func (g *GitHubTools) FetchIssue(ctx context.Context, repo string, issueNum stri
 	return g.formatIssueMarkdown(&issueData, comments), nil
 }
 
-func (g *GitHubTools) fetchIssueComments(owner string, repoName string, issueNum string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), githubDefaultTimeout)
+func (g *GitHubTools) fetchIssueComments(ctx context.Context, owner string, repoName string, issueNum string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
 	defer cancel()
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%s/comments", owner, repoName, issueNum)
@@ -1248,13 +1249,14 @@ func (g *GitHubTools) FetchPullRequest(ctx context.Context, repo string, prNum s
 
 	g.printer.ToolCall(printer.IconSearch, "github_pull_request", "repo", repo, "pr", prNum)
 
-	ctx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
+	// Only for the first request: the later ones get ctx and set their own timeout.
+	reqCtx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
 	defer cancel()
 
 	// Fetch PR details
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%s", owner, repoName, prNum)
 
-	resp, err := g.fetchWithHeaders(ctx, http.MethodGet, apiURL)
+	resp, err := g.fetchWithHeaders(reqCtx, http.MethodGet, apiURL)
 	if err != nil {
 		return "", fmt.Errorf("github_pull_request: failed to fetch PR: %w", err)
 	}
@@ -1276,7 +1278,7 @@ func (g *GitHubTools) FetchPullRequest(ctx context.Context, repo string, prNum s
 	}
 
 	// Fetch files changed in the PR
-	files, err := g.fetchPullRequestFiles(owner, repoName, prNum)
+	files, err := g.fetchPullRequestFiles(ctx, owner, repoName, prNum)
 	if err != nil {
 		g.printer.ToolCall(printer.IconError, "github_pull_request: failed to fetch files", "repo", repo, "pr", prNum, "err", err)
 	} else {
@@ -1285,7 +1287,7 @@ func (g *GitHubTools) FetchPullRequest(ctx context.Context, repo string, prNum s
 	}
 
 	// Fetch review comments
-	comments, err := g.fetchPullRequestComments(owner, repoName, prNum)
+	comments, err := g.fetchPullRequestComments(ctx, owner, repoName, prNum)
 	if err != nil {
 		g.printer.ToolCall(printer.IconError, "github_pull_request: failed to fetch comments", "repo", repo, "pr", prNum, "err", err)
 	} else {
@@ -1293,7 +1295,7 @@ func (g *GitHubTools) FetchPullRequest(ctx context.Context, repo string, prNum s
 	}
 
 	// Fetch reviews
-	reviews, err := g.fetchPullRequestReviews(owner, repoName, prNum)
+	reviews, err := g.fetchPullRequestReviews(ctx, owner, repoName, prNum)
 	if err != nil {
 		g.printer.ToolCall(printer.IconError, "github_pull_request: failed to fetch reviews", "repo", repo, "pr", prNum, "err", err)
 	} else {
@@ -1306,8 +1308,8 @@ func (g *GitHubTools) FetchPullRequest(ctx context.Context, repo string, prNum s
 // fetchPullRequestFiles fetches files changed in a pull request.
 //
 //nolint:dupl // Similar structure to fetchPullRequestComments and fetchPullRequestReviews.
-func (g *GitHubTools) fetchPullRequestFiles(owner string, repoName string, prNum string) ([]PullRequestFile, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), githubDefaultTimeout)
+func (g *GitHubTools) fetchPullRequestFiles(ctx context.Context, owner string, repoName string, prNum string) ([]PullRequestFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
 	defer cancel()
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%s/files", owner, repoName, prNum)
@@ -1339,8 +1341,8 @@ func (g *GitHubTools) fetchPullRequestFiles(owner string, repoName string, prNum
 // fetchPullRequestComments fetches review comments on a pull request.
 //
 //nolint:dupl // Similar structure to fetchPullRequestFiles and fetchPullRequestReviews.
-func (g *GitHubTools) fetchPullRequestComments(owner string, repoName string, prNum string) ([]PullRequestComment, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), githubDefaultTimeout)
+func (g *GitHubTools) fetchPullRequestComments(ctx context.Context, owner string, repoName string, prNum string) ([]PullRequestComment, error) {
+	ctx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
 	defer cancel()
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%s/comments", owner, repoName, prNum)
@@ -1372,8 +1374,8 @@ func (g *GitHubTools) fetchPullRequestComments(owner string, repoName string, pr
 // fetchPullRequestReviews fetches reviews on a pull request.
 //
 //nolint:dupl // Similar structure to fetchPullRequestFiles and fetchPullRequestComments.
-func (g *GitHubTools) fetchPullRequestReviews(owner string, repoName string, prNum string) ([]PullRequestReview, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), githubDefaultTimeout)
+func (g *GitHubTools) fetchPullRequestReviews(ctx context.Context, owner string, repoName string, prNum string) ([]PullRequestReview, error) {
+	ctx, cancel := context.WithTimeout(ctx, githubDefaultTimeout)
 	defer cancel()
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%s/reviews", owner, repoName, prNum)

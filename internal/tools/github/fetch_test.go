@@ -21,7 +21,8 @@
 //   - A malformed JSON response
 //
 // Both send their requests to github.base_url, and the README request stops
-// when the caller's context is cancelled.
+// when the caller's context is cancelled. So do the requests that FetchIssue
+// and FetchPullRequest send after their first one, each with its own timeout.
 //
 // Tests follow table-driven patterns with t.Parallel() for concurrent execution.
 
@@ -34,8 +35,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -555,6 +558,113 @@ func TestFetchRepositoryReadmeFollowsCallerContext(t *testing.T) {
 	require.ErrorIs(t, readmeCtxErr, context.Canceled)
 	assert.Contains(t, got, "# example/example-lib\n\n")
 	assert.NotContains(t, got, "**README:**")
+}
+
+func TestFetchFollowUpRequests(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		fetch    func(g *GitHubTools, ctx context.Context, repo string, number string) (string, error)
+		tool     string
+		param    string
+		number   string
+		path     string
+		body     string
+		followUp []string
+		want     string
+	}{
+		{
+			name:     "issue",
+			fetch:    (*GitHubTools).FetchIssue,
+			tool:     "github_issue",
+			param:    "issue",
+			number:   fetchIssueNumber,
+			path:     fetchIssuePath,
+			body:     fetchIssueJSON,
+			followUp: []string{"comments"},
+			want:     "# Issue #42: Cache behavior\n\n",
+		},
+		{
+			name:     "pull request",
+			fetch:    (*GitHubTools).FetchPullRequest,
+			tool:     "github_pull_request",
+			param:    "pr",
+			number:   "7",
+			path:     testRepositoryPath + "/pulls/7",
+			body:     `{"number": 7, "title": "Add a cache", "state": "open"}`,
+			followUp: []string{"files", "comments", "reviews"},
+			want:     "# Pull Request #7: Add a cache\n\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name+" stops with the caller", func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+
+			ctxErrs := make(map[string]error)
+			client := testdata.NewClient(t)
+			client.EXPECT().Do(mock.Anything).RunAndReturn(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == tt.path {
+					// The caller gives up while the first request is answered.
+					cancel()
+					assert.ErrorIs(t, req.Context().Err(), context.Canceled, "context of the first request")
+					return response(http.StatusOK, tt.body), nil
+				}
+				err := req.Context().Err()
+				ctxErrs[strings.TrimPrefix(req.URL.Path, tt.path+"/")] = err
+				if err != nil {
+					return nil, err
+				}
+				return response(http.StatusOK, `[]`), nil
+			})
+			g, prt := newToolsAt(t, testGitHubBaseURL, client)
+			prt.EXPECT().ToolCall(printer.IconSearch, tt.tool, "repo", testRepository, tt.param, tt.number).Return()
+			for _, name := range tt.followUp {
+				prt.EXPECT().ToolCall(printer.IconError, tt.tool+": failed to fetch "+name, "repo", testRepository, tt.param, tt.number, "err", mock.Anything).Return()
+			}
+
+			got, err := tt.fetch(g, ctx, testRepository, tt.number)
+
+			require.NoError(t, err)
+			assert.Contains(t, got, tt.want)
+			assert.Len(t, ctxErrs, len(tt.followUp))
+			for _, name := range tt.followUp {
+				require.ErrorIs(t, ctxErrs[name], context.Canceled, "context of the %s request", name)
+			}
+		})
+
+		t.Run(tt.name+" has a timeout per request", func(t *testing.T) {
+			t.Parallel()
+
+			// synctest runs this on a clock of its own: the sleep takes no time and
+			// each timeout can be read exactly.
+			synctest.Test(t, func(t *testing.T) {
+				var timeouts []time.Duration
+				client := testdata.NewClient(t)
+				client.EXPECT().Do(mock.Anything).RunAndReturn(func(req *http.Request) (*http.Response, error) {
+					deadline, _ := req.Context().Deadline()
+					timeouts = append(timeouts, time.Until(deadline))
+					time.Sleep(time.Second)
+					if req.URL.Path == tt.path {
+						return response(http.StatusOK, tt.body), nil
+					}
+					return response(http.StatusOK, `[]`), nil
+				})
+				g, prt := newToolsAt(t, testGitHubBaseURL, client)
+				prt.EXPECT().ToolCall(printer.IconSearch, tt.tool, "repo", testRepository, tt.param, tt.number).Return()
+
+				got, err := tt.fetch(g, context.Background(), testRepository, tt.number)
+
+				require.NoError(t, err)
+				assert.Contains(t, got, tt.want)
+				assert.Equal(t, slices.Repeat([]time.Duration{githubDefaultTimeout}, 1+len(tt.followUp)), timeouts)
+			})
+		})
+	}
 }
 
 // #716: the github tool was the one Exec* that dereferenced its params
