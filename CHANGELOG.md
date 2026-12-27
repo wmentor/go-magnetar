@@ -1,5 +1,103 @@
 # CHANGELOG
 
+## [1.17.0] - 2026-12-27
+
+**Release highlights:**
+
+- **ACP support** — go-magnetar can now run as an ACP (Agent Client Protocol) server, so you can use the agent directly from your favorite IDE (Zed, Neovim, JetBrains) via `--acp`, with session management, tool approval delegated to the client, and terminal authentication.
+- **Backup/restore of settings** — added CLI logic to back up and restore your configuration.
+- **Improved TUI and flows** — real-time streaming of shell command output, tab completion for `/skill`, and flow engine enhancements: `go-dev-epic` workflow, human-in-the-loop approvals via AskService, task result saving with `save_if`, and resilient execution on task errors.
+
+### 🚀 Features
+
+- *(guard)* Allow mktemp * with rw access mode (#849)
+- *(flows)* Add go-dev-epic flow with inlined feature pipeline (#854)
+- *(acp)* Add ACP protocol core and session manager (#856)
+- *(cli)* Add --acp flag to launch ACP server mode (#857)
+- *(cli)* Backup/restore logic (#861)
+- *(acp)* Delegate command approval to the client (#862)
+- *(acp)* Add structured tool lifecycle streaming with per-call attribution (#863)
+- *(acp)* Sandbox agent file tools to per-session cwd (#865)
+- *(acp)* Add opt-in disk persistence for session store (#866)
+- *(acp)* Add session/load and shared session registry (#867)
+- *(acp)* Add session lifecycle management with list, delete and titles (#868)
+- *(agents)* Keep an uncompacted archival log for persistence and replay (#879)
+- *(tui)* Add tab completion for /skill command (#882)
+- *(exec)* Add configurable command execution timeout and SetupProcOpts to exec tool (#883)
+- *(config)* Add interactive configuration wizard (#887)
+- *(flows)* Route human_check approvals via AskService in ACP mode (#905)
+- *(acp)* Stream nested agent events into the parent ACP session (#906)
+- *(tui)* Stream shell command output in real-time (#909)
+- *(flows)* Add task result saving to disk with conditional save_if support (#910)
+- *(flows)* Add go-dev-epic workflow flow template to distribution (#917)
+
+### 🐛 Bug Fixes
+
+- *(plugins)* Validate message in agent plugin before printing raw input (#850)
+- *(config)* Default ssh.user to the username string (#853)
+- *(agents)* Resolve deadlock in ask loop when calling flow_* tools (#864)
+- *(webfetch)* Extract result from response pointer (#873)
+- *(webfetch)* Extract result from response pointer (#875)
+- *(chatcmd)* Return save command messages in chat response (#874)
+- *(webfetch)* Correct engine typo (#878)
+- *(acp)* Replay unanswered tool calls as failed instead of completed (#880)
+- *(http)* Add retry support to HTTP client factory (#881)
+- *(webfetch)* Close temp file on write error (#891)
+- *(agents)* Do not panic in TrimMessages on empty history (#896)
+- *(codec)* Normalize MIME type case in IsBinaryFormat (#902)
+- *(skill)* Propagate request context to SkillStore.List in listSkills (#900)
+- *(version)* Normalize empty and (devel) build info version to devel (#899)
+- *(cli)* Return an error for an unknown --profile (#893) (#904)
+- *(flows)* Continue execution on task error instead of aborting (#907)
+- *(tools)* Cancel GitHub follow-up requests with the caller (#912) (#913)
+
+### 🛡️ Security
+
+- *(guard)* Allow od as a read-only guard command (#877)
+- *(acp)* Add terminal authentication support (#889)
+
+### 📚 Documentation
+
+- *(acp)* Expand ACP mode documentation and add example config (#858)
+- *(acp)* Document ACP server mode and authentication (#914)
+- *(readme)* Add ACP badge and shorten coverage label (#919)
+
+### 🧹 Refactor
+
+- *(acp)* Use wg.Go and SplitSeq helpers (#859)
+- *(gitlab)* Write merge request fields with fmt.Fprintf (#851) (#860)
+- *(cli)* Rename --configure flag to --setup (#888)
+- *(acp)* Remove HTTP transport and make ACP stdio-only (#890)
+- *(pptx)* Precompile and anchor slide filename regex (#901)
+- *(prompts)* Improve go-scan-project prompts (#908)
+- *(scripts)* Rewrite add_release_to_changelog in Go (#915)
+- *(tools)* Rename system_uuid tool to uuid
+- *(agents)* Prioritize direct file/exec tools over search tools (#918)
+
+### 🎨 Styling
+
+- *(icon)* Project svg icon (#886)
+
+### 🧪 Testing
+
+- *(ssh)* Remove user.Current() failure path test (#855)
+
+### ⚙️ Miscellaneous Tasks
+
+- Remote test_output.txt (#885)
+- Add .flow in .gitignore (#911)
+- *(scripts)* Add outdated dependency check
+
+### 💼 Other
+
+- *(deps)* Bumps github.com/sashabaranov/go-openai to v1.44.0
+
+### 👥 Contributors
+
+<div align="left" style="padding-left: 20px;">
+<a href="https://github.com/wmentor" data-hovercard-type="user" data-hovercard-url="/users/wmentor/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/wmentor?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@wmentor" title="@wmentor" style="border-radius: 50% !important;"></a> <a href="https://github.com/MFTTT11" data-hovercard-type="user" data-hovercard-url="/users/MFTTT11/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/MFTTT11?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@MFTTT11" title="@MFTTT11" style="border-radius: 50% !important;"></a> <a href="https://github.com/shahlal07" data-hovercard-type="user" data-hovercard-url="/users/shahlal07/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/shahlal07?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@shahlal07" title="@shahlal07" style="border-radius: 50% !important;"></a> <a href="https://github.com/noahkhomer18" data-hovercard-type="user" data-hovercard-url="/users/noahkhomer18/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/noahkhomer18?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@noahkhomer18" title="@noahkhomer18" style="border-radius: 50% !important;"></a> <a href="https://github.com/sumitkhond111-del" data-hovercard-type="user" data-hovercard-url="/users/sumitkhond111-del/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/sumitkhond111-del?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@sumitkhond111-del" title="@sumitkhond111-del" style="border-radius: 50% !important;"></a> <a href="https://github.com/Abhishek8841" data-hovercard-type="user" data-hovercard-url="/users/Abhishek8841/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Abhishek8841?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Abhishek8841" title="@Abhishek8841" style="border-radius: 50% !important;"></a> <a href="https://github.com/Eloco" data-hovercard-type="user" data-hovercard-url="/users/Eloco/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/Eloco?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@Eloco" title="@Eloco" style="border-radius: 50% !important;"></a> <a href="https://github.com/MeHalogen" data-hovercard-type="user" data-hovercard-url="/users/MeHalogen/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/MeHalogen?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@MeHalogen" title="@MeHalogen" style="border-radius: 50% !important;"></a> <a href="https://github.com/namanraii" data-hovercard-type="user" data-hovercard-url="/users/namanraii/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/namanraii?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@namanraii" title="@namanraii" style="border-radius: 50% !important;"></a> <a href="https://github.com/tolgacodes-dev" data-hovercard-type="user" data-hovercard-url="/users/tolgacodes-dev/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/tolgacodes-dev?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@tolgacodes-dev" title="@tolgacodes-dev" style="border-radius: 50% !important;"></a> <a href="https://github.com/viftode4" data-hovercard-type="user" data-hovercard-url="/users/viftode4/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" aria-keyshortcuts="Alt+ArrowUp"><img src="https://avatars.githubusercontent.com/viftode4?v=4&s=64" width="32" height="32" data-view-component="true" class="avatar-user" alt="@viftode4" title="@viftode4" style="border-radius: 50% !important;"></a> 
+</div><br/><br/>
+
 ## [1.16.0] - 2026-12-21
 
 ### 🚀 Features
