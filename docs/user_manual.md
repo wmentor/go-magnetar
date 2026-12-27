@@ -15,6 +15,7 @@ go-magnetar is an AI-powered development environment with an integrated knowledg
 - **Integrations** — Confluence, JIRA, GitHub, GitLab (all optional, disabled by default); when enabled, simply provide a URL to a page or resource, and the system automatically detects the platform and fetches the content as markdown for AI agent
 - **Smart reading** - Transparent read a wide range of file formats (`.md`, `.txt`, `.csv`, `.tsv`, `.docx`, `.pdf`, `.pages`, `.odt`, `.pptx`, `.xlsx`, `.html`, `.eml`, `.epub`, `.numbers`, `.ipynb`, `.key`) and convert into markdown. For a complete list of supported formats and their available modes, see [file_codecs.md](file_codecs.md).
 - **MCP support** — go-magnetar works both as an MCP (Model Context Protocol) server and as an MCP client: expose your tools to other MCP-compatible applications, or connect to external MCP servers to extend the agent with third-party capabilities; see [docs/mcp_mode.md](./mcp_mode.md) (server) and [docs/mcp_client.md](./mcp_client.md) (client) for complete documentation
+- **ACP support** — run go-magnetar as an [ACP](https://agentclientprotocol.com) (Agent Client Protocol) server (`go-magnetar --acp`), letting ACP-compatible editors and clients (Zed, Neovim plugins, JetBrains plugins) drive the chat agent as an external agent process over stdio; see [acp_mode.md](./acp_mode.md) for launch examples and configuration
 - **Notifications** — send informational messages via SMTP, Telegram, and Slack
 
 ## Skills
@@ -235,9 +236,12 @@ go-magnetar --acp
 go-magnetar -a gocoder --acp
 ```
 
-Launches go-magnetar as an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Sessions use the agent selected with `-a/--agent`. Stdout carries only JSON-RPC protocol messages. The only transport is stdio (newline-delimited JSON-RPC 2.0 on stdin/stdout). See [acp_mode.md](./acp_mode.md) for configuration and IDE connection examples.
+Launches go-magnetar as an Agent Client Protocol (ACP) server for ACP-compatible editors and clients. Sessions use the agent selected with `-a/--agent`. Stdout carries only JSON-RPC protocol messages. The only transport is stdio (newline-delimited JSON-RPC 2.0 on stdin/stdout). Daemon mode (`-d`) is not available with `--acp`. See [acp_mode.md](./acp_mode.md) for configuration and IDE connection examples.
+
+### `--timing` — print execution time
 
 ```
+go-magnetar --timing
 ```
 
 Prints the execution time after every answer (`— Execution time: 1.234s`). The flag only sets the starting value: the `/timing on|off` chat command still turns the display on and off during the session.

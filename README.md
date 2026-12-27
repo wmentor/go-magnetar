@@ -36,6 +36,7 @@ Most terminal AI agents are either thin API wrappers or require Python, Node.js,
 - **Integrations** — Confluence, JIRA, GitHub, GitLab (all optional, disabled by default); when enabled, simply provide a URL to a page or resource, and the system automatically detects the platform and fetches the content as markdown for AI agent
 - **Smart reading** - Transparent read a wide range of file formats (`.md`, `.txt`, `.csv`, `.tsv`, `.docx`, `.pdf`, `.pages`, `.odt`, `.pptx`, `.xlsx`, `.html`, `.eml`, `.epub`, `.numbers`, `.ipynb`, `.key`) and convert into markdown. For a complete list of supported formats and their available modes, see [docs/file_codecs.md](./docs/file_codecs.md).
 - **MCP support** — go-magnetar works both as an MCP (Model Context Protocol) server and as an MCP client: expose your tools to other MCP-compatible applications, or connect to external MCP servers to extend the agent with third-party capabilities; see [docs/mcp_mode.md](./docs/mcp_mode.md) (server) and [docs/mcp_client.md](./docs/mcp_client.md) (client) for complete documentation
+- **ACP support** — run go-magnetar as an [ACP](https://agentclientprotocol.com) (Agent Client Protocol) server (`go-magnetar --acp`), letting ACP-compatible editors and clients (Zed, Neovim plugins, JetBrains plugins) drive the chat agent as an external agent process over stdio; see [docs/acp_mode.md](./docs/acp_mode.md) for launch examples and configuration
 - **Notifications** — send informational messages via SMTP, Telegram, and Slack
 
 ## Requirements
@@ -517,6 +518,7 @@ See [docs/security.md](./docs/security.md) for complete security information.
 | `--restore <file>` | Restore the configuration directory from a ZIP archive and exit |
 | `-d, --daemon` | Run as a background daemon (requires `--mcp` with `mcp.mode: http`) |
 | `--mcp` | Launch in MCP server mode |
+| `--acp` | Launch as an ACP (Agent Client Protocol) server over stdio for ACP-compatible editors and clients |
 | `-h, --help` | Show help and exit |
 | `-v, --version` | Show version information and exit |
 
@@ -567,11 +569,19 @@ go-magnetar --mcp
 
 # Run as background daemon (requires mcp.mode: http)
 go-magnetar --daemon --mcp
+
+# Launch as an ACP server (for ACP-compatible editors and clients)
+go-magnetar --acp
+
+# Launch ACP server with a specific agent and profile
+go-magnetar --acp -a gocoder -p production
 ```
 
 > **Note:** In `-f` mode, chat commands (`/index`, `/fetch`, etc.) are not available. Text preprocessor placeholders like `{{date}}`, `{{uuid}}`, `{{file:path}}` are expanded.
 
 > **Note:** In `--mcp` mode, the agent runs as a console-based MCP server exposing all available tools to compatible MCP clients. Chat REPL functionality is disabled. For detailed information about MCP modes (stdio/HTTP), configuration, and client integration, see [docs/mcp_mode.md](./docs/mcp_mode.md).
+
+> **Note:** In `--acp` mode, go-magnetar runs as an [ACP](https://agentclientprotocol.com) (Agent Client Protocol) server over stdio, letting ACP-compatible editors and clients (Zed, Neovim plugins, JetBrains plugins) drive the chat agent as an external agent process. Daemon mode (`-d`) is not available with `--acp`. For launch examples, configuration, and IDE connection details, see [docs/acp_mode.md](./docs/acp_mode.md).
 
 ## Contributing
 
