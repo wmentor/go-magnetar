@@ -10,6 +10,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -53,7 +54,7 @@ func main() {
 	found := 0
 	for _, req := range reqs {
 		modPath, version := req.Mod.Path, req.Mod.Version
-		latest, err := latestVersion(client, proxy, modPath, version)
+		latest, err := latestVersion(context.Background(), client, proxy, modPath, version)
 		if err != nil {
 			// Report the error and continue with the next package.
 			fmt.Fprintf(os.Stderr, "error: %s: %v\n", modPath, err)
@@ -98,7 +99,7 @@ func proxyBase() string {
 	if proxy == "" {
 		return defaultGoproxy
 	}
-	for _, p := range strings.Split(proxy, ",") {
+	for p := range strings.SplitSeq(proxy, ",") {
 		p = strings.TrimSpace(p)
 		if p != "" && p != "off" && p != "direct" {
 			return strings.TrimSuffix(p, "/")
@@ -109,9 +110,13 @@ func proxyBase() string {
 
 // latestVersion queries the proxy @latest endpoint and returns the newest
 // valid semver version reported for the module.
-func latestVersion(client *http.Client, proxy, modPath, curVersion string) (string, error) {
+func latestVersion(ctx context.Context, client *http.Client, proxy, modPath, _ string) (string, error) {
 	url := fmt.Sprintf("%s/%s/@latest", proxy, escapePath(modPath))
-	resp, err := client.Get(url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return "", fmt.Errorf("create proxy request: %w", err)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("proxy request failed: %w", err)
 	}

@@ -20,8 +20,12 @@ tmp/
 *.sublime-workspace
 *.sublime-project
 
+scripts/check_dependencies/check_dependencies
+scripts/add_release_to_changelog/add_release_to_changelog
+
 # Go build/test artifacts
 *.test
 *.exe
 *.prof
 vendor/
+
