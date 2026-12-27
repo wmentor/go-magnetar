@@ -1,4 +1,4 @@
-.PHONY: all clean run/fix run/tidy fmt/sources fmt/imports generate test check/vet check/lint build install setup/tools
+.PHONY: all clean run/fix run/tidy fmt/sources fmt/imports generate test check/vet check/lint build install setup/tools check/dependencies
 
 ifeq ($(shell command -v gotestsum 2> /dev/null),)
     TEST_RUNNER := go test
@@ -25,6 +25,10 @@ check/lint:
 check/tidy:
 	@echo "check go mod tidy"
 	@go mod tidy && git diff --exit-code -- go.mod go.sum
+
+check/dependencies:
+	@echo "check go dependencies"
+	@go run scripts/check_dependencies.go
 
 check/vuln:
 	@if [ -x "$$(command -v govulncheck)" ]; then echo "run govulncheck..." ; govulncheck -show verbose ./... ; else echo "govulncheck not found" ; fi
