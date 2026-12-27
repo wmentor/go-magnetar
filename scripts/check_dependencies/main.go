@@ -1,5 +1,3 @@
-//go:build ignore
-
 // check_dependencies reads go.mod and prints direct dependencies that have
 // newer versions available, in the format: package cur_ver -> new_ver
 //
