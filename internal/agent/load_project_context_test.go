@@ -47,12 +47,31 @@ func TestLoadProjectContextCases(t *testing.T) {
 			wantOK:      true,
 		},
 		{
+			name: "GEMINI.md fallback",
+			files: map[string][]byte{
+				"GEMINI.md": []byte("Gemini instructions\n"),
+			},
+			wantName:    "GEMINI.md",
+			wantContent: []byte("Gemini instructions\n"),
+			wantOK:      true,
+		},
+		{
 			name: "AGENTS.md takes priority when both files exist",
 			files: map[string][]byte{
 				"AGENTS.md": []byte("Preferred instructions"),
 				"CLAUDE.md": []byte("Fallback instructions"),
 			},
 			wantName:    "AGENTS.md",
+			wantContent: []byte("Preferred instructions"),
+			wantOK:      true,
+		},
+		{
+			name: "CLAUDE.md takes priority over GEMINI.md",
+			files: map[string][]byte{
+				"CLAUDE.md": []byte("Preferred instructions"),
+				"GEMINI.md": []byte("Fallback instructions"),
+			},
+			wantName:    "CLAUDE.md",
 			wantContent: []byte("Preferred instructions"),
 			wantOK:      true,
 		},

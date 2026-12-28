@@ -28,7 +28,7 @@ go-magnetar/
 
 - **Main REPL agent**
 - Manages conversations, processes instructions, calls tools
-- Uses system prompt with project context templates (`AGENTS.md`, `CLAUDE.md`)
+- Uses system prompt with project context templates (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`)
 - Supports: web search, RAG search, file operations, exec commands, history compression
 
 ### 2. Agent Tools (`internal/tools/agent/`)

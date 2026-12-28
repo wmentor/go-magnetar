@@ -709,7 +709,7 @@ Initializing project: analyzing structure and generating AGENTS.md...
 ```
 
 The command:
-- Checks if `AGENTS.md` or `CLAUDE.md` already exists in the current directory; if found, reports that the project is already initialized.
+- Checks if `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` already exists in the current directory; if found, reports that the project is already initialized.
 - Scans top-level files and directories to detect key build configurations, dependencies, and project conventions (e.g., `go.mod`, `package.json`, `Cargo.toml`, `Makefile`, `Dockerfile`).
 - Invokes the language model to analyze the codebase and write a comprehensive `AGENTS.md` file in the project root.
 

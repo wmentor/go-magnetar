@@ -124,9 +124,9 @@ func NewManagerWithStore(state *plugin.State, agentName, dir string) *Manager {
 //
 // A per-session security.FileGuard rooted at cwd is created and bound to the
 // session state (for read-only enforcement). Project context (AGENTS.md /
-// CLAUDE.md) is loaded from cwd, and every prompt runs with the guard
-// installed via plugin.WithFileGuard, so agent file tools are sandboxed to
-// the session cwd rather than the startup working directory.
+// CLAUDE.md / GEMINI.md) is loaded from cwd, and every prompt runs with the
+// guard installed via plugin.WithFileGuard, so agent file tools are sandboxed
+// to the session cwd rather than the startup working directory.
 func (m *Manager) NewSession(_ context.Context, cwd string) (string, error) {
 	if m.state == nil {
 		return "", ErrNilState

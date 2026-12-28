@@ -27,6 +27,7 @@ func TestNewSessionRootsAgentAtCwd(t *testing.T) {
 	}{
 		{name: "AGENTS.md loaded from cwd", contextFile: "AGENTS.md", content: "project-alpha rules", wantLoaded: true},
 		{name: "CLAUDE.md fallback", contextFile: "CLAUDE.md", content: "project-beta rules", wantLoaded: true},
+		{name: "GEMINI.md fallback", contextFile: "GEMINI.md", content: "project-gamma rules", wantLoaded: true},
 		{name: "no context file", wantLoaded: false},
 	}
 

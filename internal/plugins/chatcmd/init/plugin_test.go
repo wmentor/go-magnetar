@@ -85,6 +85,42 @@ func TestExecuteWhenClaudeMdExists(t *testing.T) {
 	assert.False(t, resp.Exit)
 }
 
+func TestExecuteWhenGeminiMdExists(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{name: "only GEMINI.md", files: []string{"GEMINI.md"}, want: "GEMINI.md"},
+		{name: "CLAUDE.md before GEMINI.md", files: []string{"CLAUDE.md", "GEMINI.md"}, want: "CLAUDE.md"},
+		{name: "AGENTS.md before both", files: []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md"}, want: "AGENTS.md"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmpDir := t.TempDir()
+			for _, file := range tt.files {
+				require.NoError(t, os.WriteFile(filepath.Join(tmpDir, file), []byte("# Context"), 0o644))
+			}
+
+			hub := &mockHub{}
+			require.NoError(t, (&Plugin{}).Init(nil, hub))
+
+			resp, err := hub.RegisteredCommands[0].Execute(t.Context(), &plugin.ChatCommandInput{Args: tmpDir})
+			require.NoError(t, err)
+			require.NotNil(t, resp)
+
+			assert.Contains(t, resp.Stdout, "Project is already initialized: "+tt.want+" already exists.")
+			assert.Empty(t, resp.Content)
+			assert.False(t, resp.Exit)
+		})
+	}
+}
+
 func TestExecuteGeneratesInitContent(t *testing.T) {
 	tmpDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte("module example\n"), 0o644))
