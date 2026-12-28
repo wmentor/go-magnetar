@@ -1,8 +1,10 @@
 package configure
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -375,5 +377,243 @@ func TestResolveEnvVars(t *testing.T) {
 				t.Errorf("resolveEnvVars(%q) = %q, want %q", tt.value, got, tt.expected)
 			}
 		})
+	}
+}
+
+func TestRenderGitHubConfig(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		data    GitHubData
+		want    []string
+		notWant []string
+		wantErr bool
+	}{
+		{
+			name: "enabled with env token reference",
+			data: GitHubData{
+				Enable:    true,
+				BaseURL:   "https://api.github.com",
+				AccessKey: "$env:GITHUB_TOKEN",
+			},
+			want: []string{
+				"github:",
+				"enable: true",
+				"base_url: https://api.github.com",
+				`access_key: "$env:GITHUB_TOKEN"`,
+			},
+		},
+		{
+			name: "disabled with custom values",
+			data: GitHubData{
+				Enable:    false,
+				BaseURL:   "https://github.example.com/api/v3",
+				AccessKey: "my-token",
+			},
+			want: []string{
+				"github:",
+				"enable: false",
+				"base_url: https://github.example.com/api/v3",
+				`access_key: "my-token"`,
+			},
+			notWant: []string{"enable: true"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := RenderGitHubConfig(tt.data)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("RenderGitHubConfig() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
+			}
+
+			for _, want := range tt.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("RenderGitHubConfig() output missing %q, got:\n%s", want, got)
+				}
+			}
+			for _, notWant := range tt.notWant {
+				if strings.Contains(got, notWant) {
+					t.Errorf("RenderGitHubConfig() output unexpectedly contains %q, got:\n%s", notWant, got)
+				}
+			}
+		})
+	}
+}
+
+func TestSaveGitHubConfig(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		data       GitHubData
+		makeSubdir bool
+		wantErr    bool
+	}{
+		{
+			name: "save valid github config",
+			data: GitHubData{
+				Enable:    true,
+				BaseURL:   "https://api.github.com",
+				AccessKey: "$env:GITHUB_TOKEN",
+			},
+			makeSubdir: true,
+			wantErr:    false,
+		},
+		{
+			name: "missing directory returns error",
+			data: GitHubData{
+				Enable:    true,
+				BaseURL:   "https://api.github.com",
+				AccessKey: "$env:GITHUB_TOKEN",
+			},
+			makeSubdir: false,
+			wantErr:    true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			path := filepath.Join(dir, "github.yml")
+			if !tt.makeSubdir {
+				path = filepath.Join(dir, "missing", "github.yml")
+			}
+
+			err := saveGitHubConfig(path, tt.data)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("saveGitHubConfig() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
+			}
+
+			content, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("failed to read saved github config: %v", err)
+			}
+
+			for _, want := range []string{
+				"github:",
+				"enable: true",
+				"base_url: https://api.github.com",
+				`access_key: "$env:GITHUB_TOKEN"`,
+			} {
+				if !strings.Contains(string(content), want) {
+					t.Errorf("saved github config missing %q, got:\n%s", want, content)
+				}
+			}
+		})
+	}
+}
+
+// TestRunGitHubPlugin exercises the GitHub step of the setup wizard.
+// It cannot use t.Parallel() because it sets GITHUB_TOKEN via t.Setenv
+// and replaces os.Stdin.
+func TestRunGitHubPlugin(t *testing.T) {
+	tests := []struct {
+		name         string
+		token        string
+		githubAnswer string
+		wantFile     bool
+	}{
+		{
+			name:         "token set and confirmed",
+			token:        "test-token-123",
+			githubAnswer: "y\n",
+			wantFile:     true,
+		},
+		{
+			name:         "token set and declined",
+			token:        "test-token-123",
+			githubAnswer: "n\n",
+			wantFile:     false,
+		},
+		{
+			name:         "token not set",
+			token:        "",
+			githubAnswer: "",
+			wantFile:     false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Helper()
+			t.Setenv("GITHUB_TOKEN", tt.token)
+
+			dir := t.TempDir()
+
+			// Wizard answers with an empty API key: API key, base URL,
+			// model, API-test retry (n), RAG prompt (n), GitHub prompt.
+			input := "\n\n\nn\nn\n" + tt.githubAnswer
+			runWithStdin(t, input, dir)
+
+			githubPath := filepath.Join(dir, "plugins", "github.yml")
+			if !tt.wantFile {
+				if _, err := os.Stat(githubPath); !os.IsNotExist(err) {
+					t.Errorf("expected no github config at %s, stat err = %v", githubPath, err)
+				}
+				return
+			}
+
+			content, err := os.ReadFile(githubPath)
+			if err != nil {
+				t.Fatalf("expected github config at %s: %v", githubPath, err)
+			}
+			for _, want := range []string{
+				"github:",
+				"enable: true",
+				"base_url: https://api.github.com",
+				`access_key: "$env:GITHUB_TOKEN"`,
+			} {
+				if !strings.Contains(string(content), want) {
+					t.Errorf("github config missing %q, got:\n%s", want, content)
+				}
+			}
+			if strings.Contains(string(content), tt.token) {
+				t.Errorf("github config must not contain the raw GITHUB_TOKEN value, got:\n%s", content)
+			}
+		})
+	}
+}
+
+// runWithStdin feeds input to Run via a replaced os.Stdin. The empty API
+// key makes model fetching and the API test fail immediately (no network),
+// so Run ends with ErrSetupNotVerified after saving the config.
+func runWithStdin(t *testing.T, input string, configDir string) {
+	t.Helper()
+
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("failed to create stdin pipe: %v", err)
+	}
+	if _, err := writer.WriteString(input); err != nil {
+		t.Fatalf("failed to write wizard input: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("failed to close stdin pipe writer: %v", err)
+	}
+
+	oldStdin := os.Stdin
+	os.Stdin = reader
+	defer func() {
+		os.Stdin = oldStdin
+		if err := reader.Close(); err != nil {
+			t.Errorf("failed to close stdin pipe reader: %v", err)
+		}
+	}()
+
+	err = Run(configDir)
+	if !errors.Is(err, ErrSetupNotVerified) {
+		t.Errorf("Run() error = %v, want ErrSetupNotVerified", err)
 	}
 }

@@ -401,6 +401,32 @@ func Run(configDir string) error {
 		}
 	}
 
+	// GitHub plugin configuration (offered only when GITHUB_TOKEN is set
+	// in the environment; the generated config references the variable
+	// via $env:GITHUB_TOKEN so the token itself is never written to disk).
+	if os.Getenv("GITHUB_TOKEN") != "" {
+		fmt.Println()
+		fmt.Print("GITHUB_TOKEN detected. Configure GitHub plugin? (y/n) [n]: ")
+		configureGitHub := false
+		if scanner.Scan() {
+			answer := strings.TrimSpace(scanner.Text())
+			configureGitHub = strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
+		}
+
+		if configureGitHub {
+			pluginsDir := filepath.Join(configDir, "plugins")
+			githubConfigPath := filepath.Join(pluginsDir, "github.yml")
+
+			if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+				fmt.Printf("Warning: failed to create plugins directory: %v\n", err)
+			} else if err := saveGitHubConfig(githubConfigPath, defaultGitHubData()); err != nil {
+				fmt.Printf("Warning: failed to save GitHub config: %v\n", err)
+			} else {
+				fmt.Printf("✓ GitHub configuration saved to %s\n", githubConfigPath)
+			}
+		}
+	}
+
 	// Ensure config directory exists (handles fresh installs)
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
@@ -515,6 +541,31 @@ func saveRagConfig(path string, cfg *RagConfig, configDir string) error {
 
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("failed to write RAG config: %w", err)
+	}
+
+	return nil
+}
+
+// defaultGitHubData returns the default GitHub plugin configuration data.
+// The access key references the GITHUB_TOKEN environment variable so the
+// token itself is never written to the config file.
+func defaultGitHubData() GitHubData {
+	return GitHubData{
+		Enable:    true,
+		BaseURL:   "https://api.github.com",
+		AccessKey: "$env:GITHUB_TOKEN",
+	}
+}
+
+// saveGitHubConfig saves the GitHub plugin configuration to a YAML file using template.
+func saveGitHubConfig(path string, data GitHubData) error {
+	content, err := RenderGitHubConfig(data)
+	if err != nil {
+		return fmt.Errorf("failed to render GitHub config: %w", err)
+	}
+
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return fmt.Errorf("failed to write GitHub config: %w", err)
 	}
 
 	return nil
