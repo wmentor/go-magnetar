@@ -46,7 +46,7 @@ func skipBOM(r io.Reader) (io.Reader, error) {
 	br := bufio.NewReader(r)
 	r1, _, err := br.ReadRune()
 	if err != nil {
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return br, nil
 		}
 		return nil, err
@@ -99,7 +99,7 @@ func parse(r io.Reader) (string, error) {
 
 	for {
 		line, err := reader.ReadString('\n')
-		if err != nil && err != io.EOF {
+		if err != nil && !errors.Is(err, io.EOF) {
 			return "", err
 		}
 		if line != "" {
@@ -124,7 +124,7 @@ func parse(r io.Reader) (string, error) {
 			}
 		}
 
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 	}
