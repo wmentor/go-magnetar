@@ -12,7 +12,7 @@ Set `gitlab.enable: true` in your configuration file (see [configuration.md](./c
 gitlab:
   enable: false  # enable/disable GitLab integration (default: false)
   base_url: https://gitlab.com  # GitLab base URL
-  api_key: ""  # GitLab API access token
+  api_key: $env:GITLAB_TOKEN  # GitLab API access token
 ```
 
 ### Parameters
@@ -121,7 +121,7 @@ Store the token securely in your configuration:
 gitlab:
   enable: true
   base_url: https://gitlab.com
-  api_key: $env:GITLAB_API_KEY  # or $file:secrets/gitlab_token.txt
+  api_key: $env:GITLAB_TOKEN  # or $file:secrets/gitlab_token.txt
 ```
 
 ### Using Environment Variables
@@ -129,14 +129,14 @@ gitlab:
 For security, it's recommended to use environment variables:
 
 ```bash
-export GITLAB_API_KEY="glpat-xxxxx"
+export GITLAB_TOKEN="glpat-xxxxx"
 ```
 
 ```yaml
 gitlab:
   enable: true
   base_url: https://gitlab.com
-  api_key: $env:GITLAB_API_KEY
+  api_key: $env:GITLAB_TOKEN
 ```
 
 ### Using File-based Secrets
@@ -195,7 +195,7 @@ The plugin supports self-hosted GitLab instances. Simply configure the `base_url
 gitlab:
   enable: true
   base_url: https://gitlab.company.com
-  api_key: $env:GITLAB_API_KEY
+  api_key: $env:GITLAB_TOKEN
 ```
 
 ## API Rate Limits
