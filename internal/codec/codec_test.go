@@ -24,6 +24,8 @@ func TestGetCodec(t *testing.T) {
 		{name: "epub extension without dot", ext: "epub", wantErr: false},
 		{name: "pdf extension with dot", ext: ".pdf", wantErr: false},
 		{name: "pdf extension without dot", ext: "pdf", wantErr: false},
+		{name: "srt extension with dot", ext: ".srt", wantErr: false},
+		{name: "srt extension without dot", ext: "srt", wantErr: false},
 		{name: "odt extension with dot", ext: ".odt", wantErr: false},
 		{name: "odt extension without dot", ext: "odt", wantErr: false},
 		{name: "pptx extension with dot", ext: ".pptx", wantErr: false},
