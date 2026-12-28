@@ -17,6 +17,7 @@ import (
 	"github.com/wmentor/go-magnetar/internal/codec/pages"
 	"github.com/wmentor/go-magnetar/internal/codec/pdf"
 	"github.com/wmentor/go-magnetar/internal/codec/pptx"
+	"github.com/wmentor/go-magnetar/internal/codec/srt"
 	"github.com/wmentor/go-magnetar/internal/codec/tsv"
 )
 
@@ -37,6 +38,7 @@ var (
 		".pages":   &pages.Codec{},
 		".pdf":     &pdf.Codec{},
 		".pptx":    &pptx.Codec{},
+		".srt":     &srt.Codec{},
 		".tsv":     &tsv.Codec{},
 		".xlsx":    &excel.Codec{},
 		"csv":      &csv.Codec{},
@@ -52,6 +54,7 @@ var (
 		"pages":    &pages.Codec{},
 		"pdf":      &pdf.Codec{},
 		"pptx":     &pptx.Codec{},
+		"srt":      &srt.Codec{},
 		"tsv":      &tsv.Codec{},
 		"xlsx":     &excel.Codec{},
 	}
