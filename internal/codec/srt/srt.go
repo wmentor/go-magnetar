@@ -11,7 +11,7 @@ import (
 
 type Codec struct{}
 
-var timecodeLine = regexp.MustCompile("^\\d{2}:\\d{2}:\\d{2},\\d{3}\\s+-->\\s+\\d{2}:\\d{2}:\\d{2},\\d{3}(?:\\s+.*)?$")
+var timecodeLine = regexp.MustCompile(`^\d{2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2}:\d{2}:\d{2},\d{3}(\s+.*)?$`)
 
 func (c *Codec) ReadFile(filename string) (string, error) {
 	data, err := os.ReadFile(filename)
