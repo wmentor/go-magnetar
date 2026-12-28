@@ -26,6 +26,13 @@ func TestReadFile(t *testing.T) {
 			want: "Hello, world.",
 		},
 		{
+			name: "arrow in subtitle text",
+			input: "1\n" +
+				"00:00:01,000 --> 00:00:04,000\n" +
+				"Go --> there\n",
+			want: "Go --> there",
+		},
+		{
 			name: "multiple cues omit indices and timecodes",
 			input: "1\n" +
 				"00:00:01,000 --> 00:00:04,120\n" +
@@ -36,12 +43,27 @@ func TestReadFile(t *testing.T) {
 			want: "First cue.\n\nSecond cue.",
 		},
 		{
+			name: "blank lines within subtitle text",
+			input: "1\n" +
+				"00:00:01,000 --> 00:00:04,000\n" +
+				"Hello\n\nWorld\n\n" +
+				"2\n" +
+				"00:00:05,000 --> 00:00:07,000\n" +
+				"Second cue.\n",
+			want: "Hello\n\nWorld\n\nSecond cue.",
+		},
+		{
 			name: "multiline cue",
 			input: "1\n" +
 				"00:00:01,000 --> 00:00:04,120\n" +
 				"Hello, world.\n" +
 				"This is a second line.\n",
 			want: "Hello, world.\nThis is a second line.",
+		},
+		{
+			name:  "numeric subtitle text",
+			input: "1\n00:00:01,000 --> 00:00:04,120\n2\n",
+			want:  "2",
 		},
 		{
 			name: "UTF-8 BOM",
@@ -62,6 +84,16 @@ func TestReadFile(t *testing.T) {
 				"00:00:01,000 --> 00:00:04,120\n" +
 				"Subtitle with a malformed index.\n",
 			want: "Subtitle with a malformed index.",
+		},
+		{
+			name: "malformed index between cues",
+			input: "1\n" +
+				"00:00:01,000 --> 00:00:04,120\n" +
+				"First cue.\n\n" +
+				"cue-two\n" +
+				"00:00:05,000 --> 00:00:07,000\n" +
+				"Second cue.\n",
+			want: "First cue.\n\nSecond cue.",
 		},
 		{
 			name: "CRLF line endings",
@@ -102,10 +134,61 @@ func TestReadFile(t *testing.T) {
 				t.Errorf("ReadFile() = %q, want %q", got, tt.want)
 			}
 
-			if strings.Contains(got, "-->") || strings.Contains(got, "00:00:") {
+			if strings.Contains(got, "00:00:") {
 				t.Errorf("ReadFile() included timing metadata: %q", got)
 			}
 		})
+	}
+}
+
+func TestReadFilePreservesNumericSubtitleTextBeforeNextCue(t *testing.T) {
+	t.Parallel()
+
+	input := "1\n" +
+		"00:00:01,000 --> 00:00:04,000\n" +
+		"The answer is:\n" +
+		"42\n\n" +
+		"2\n" +
+		"00:00:05,000 --> 00:00:07,000\n" +
+		"Next subtitle.\n"
+	want := "The answer is:\n42\n\nNext subtitle."
+
+	filename := filepath.Join(t.TempDir(), "numeric-subtitle.srt")
+	if err := os.WriteFile(filename, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := (&srt.Codec{}).ReadFile(filename)
+	if err != nil {
+		t.Fatalf("ReadFile() error: %v", err)
+	}
+	if got != want {
+		t.Errorf("ReadFile() = %q, want %q", got, want)
+	}
+}
+
+func TestReadFilePreservesNumericSubtitleTextImmediatelyBeforeNextTimecode(t *testing.T) {
+	t.Parallel()
+
+	input := "1\n" +
+		"00:00:01,000 --> 00:00:04,000\n" +
+		"The answer is:\n" +
+		"42\n" +
+		"00:00:05,000 --> 00:00:07,000\n" +
+		"Next subtitle.\n"
+	want := "The answer is:\n42\n\nNext subtitle."
+
+	filename := filepath.Join(t.TempDir(), "numeric-subtitle-before-timecode.srt")
+	if err := os.WriteFile(filename, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := (&srt.Codec{}).ReadFile(filename)
+	if err != nil {
+		t.Fatalf("ReadFile() error: %v", err)
+	}
+	if got != want {
+		t.Errorf("ReadFile() = %q, want %q", got, want)
 	}
 }
 
@@ -149,6 +232,9 @@ func TestReadFileMalformedInput(t *testing.T) {
 			if !strings.HasPrefix(err.Error(), "unable to parse file "+filename+":") {
 				t.Errorf("ReadFile() error = %q, want wrapped parse error for %q", err, filename)
 			}
+			if errors.Unwrap(err) == nil {
+				t.Errorf("ReadFile() error = %q, want wrapped parse error", err)
+			}
 		})
 	}
 }
@@ -164,7 +250,26 @@ func TestReadFileUnreadable(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("ReadFile() error = %v, want an error wrapping os.ErrNotExist", err)
 	}
-	if !strings.HasPrefix(err.Error(), "unable to parse file "+filename+":") {
+	if !strings.HasPrefix(err.Error(), "unable to read file "+filename+":") {
 		t.Errorf("ReadFile() error = %q, want wrapped error for %q", err, filename)
+	}
+}
+
+func TestReadFileLargeLine(t *testing.T) {
+	t.Parallel()
+
+	largeText := strings.Repeat("subtitle text ", 10_000)
+	input := "1\n00:00:01,000 --> 00:00:04,120\n" + largeText + "\n"
+	filename := filepath.Join(t.TempDir(), "large.srt")
+	if err := os.WriteFile(filename, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := (&srt.Codec{}).ReadFile(filename)
+	if err != nil {
+		t.Fatalf("ReadFile() error: %v", err)
+	}
+	if got != largeText {
+		t.Errorf("ReadFile() returned text with length %d, want %d", len(got), len(largeText))
 	}
 }

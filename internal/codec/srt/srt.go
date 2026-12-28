@@ -1,9 +1,10 @@
 package srt
 
 import (
-	"bytes"
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -11,67 +12,138 @@ import (
 
 type Codec struct{}
 
-var timecodeLine = regexp.MustCompile(`^\d{2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2}:\d{2}:\d{2},\d{3}(\s+.*)?$`)
+var (
+	errInvalidSRT = errors.New("invalid SRT cue")
+	badTimecode   = regexp.MustCompile(`^\s*\d+:\d+.*-->`)
+	timecodeLine  = regexp.MustCompile(`^\d{2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2}:\d{2}:\d{2},\d{3}(\s+.*)?$`)
+)
 
 func (c *Codec) ReadFile(filename string) (string, error) {
-	data, err := os.ReadFile(filename)
+	file, err := os.Open(filename)
 	if err != nil {
-		return "", fmt.Errorf("unable to parse file %s: %w", filename, err)
+		return "", fmt.Errorf("unable to read file %s: %w", filename, err)
+	}
+	defer file.Close()
+
+	reader, err := skipBOM(file)
+	if err != nil {
+		return "", fmt.Errorf("unable to read file %s: %w", filename, err)
 	}
 
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	content, err := parse(string(data))
+	content, err := parse(reader)
 	if err != nil {
-		return "", fmt.Errorf("unable to parse file %s: %w", filename, err)
+		if errors.Is(err, errInvalidSRT) {
+			return "", fmt.Errorf("unable to parse file %s: %w", filename, err)
+		}
+		return "", fmt.Errorf("unable to read file %s: %w", filename, err)
 	}
 
 	return content, nil
 }
 
-func parse(content string) (string, error) {
-	content = strings.ReplaceAll(content, "\r\n", "\n")
-	lines := strings.Split(content, "\n")
-	cues := make([]string, 0)
-
-	for i := 0; i < len(lines); {
-		for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
-			i++
+// skipBOM wraps r in a buffered reader and consumes a leading UTF-8 BOM.
+func skipBOM(r io.Reader) (io.Reader, error) {
+	br := bufio.NewReader(r)
+	r1, _, err := br.ReadRune()
+	if err != nil {
+		if err == io.EOF {
+			return br, nil
 		}
-		if i == len(lines) {
-			break
-		}
-
-		start := i
-		for i < len(lines) && strings.TrimSpace(lines[i]) != "" {
-			i++
-		}
-		cue := lines[start:i]
-
-		timecodeIndex := -1
-		if isTimecode(cue[0]) {
-			timecodeIndex = 0
-		} else if len(cue) > 1 && isTimecode(cue[1]) {
-			// The index is optional, and some files contain nonnumeric cue indices.
-			timecodeIndex = 1
-		}
-		if timecodeIndex < 0 {
-			return "", errors.New("invalid SRT cue: missing or malformed timecode")
-		}
-
-		textLines := cue[timecodeIndex+1:]
-		if len(textLines) == 0 {
-			return "", errors.New("invalid SRT cue: missing subtitle text")
-		}
-		cueText := strings.Join(textLines, "\n")
-		if strings.TrimSpace(cueText) == "" {
-			return "", errors.New("invalid SRT cue: missing subtitle text")
-		}
-		cues = append(cues, cueText)
+		return nil, err
 	}
 
-	return strings.Join(cues, "\n\n"), nil
+	if r1 != '\uFEFF' {
+		if err := br.UnreadRune(); err != nil {
+			return nil, err
+		}
+	}
+
+	return br, nil
+}
+
+func parse(r io.Reader) (string, error) {
+	reader := bufio.NewReader(r)
+	var output strings.Builder
+	var cue []string
+	inCue := false
+	sawInput := false
+
+	finishCue := func(hasNextCue bool) error {
+		end := len(cue)
+		trailingBlankLines := 0
+		for end > 0 && isBlank(cue[end-1]) {
+			end--
+			trailingBlankLines++
+		}
+
+		// A cue index is immediately before its timestamp and follows the blank
+		// separator. Requiring that separator preserves numeric subtitle text
+		// when a cue without an index follows it directly.
+		if hasNextCue && trailingBlankLines == 0 && end > 1 && isBlank(cue[end-2]) {
+			end--
+		}
+		for end > 0 && isBlank(cue[end-1]) {
+			end--
+		}
+
+		text := strings.Join(cue[:end], "\n")
+		if strings.TrimSpace(text) == "" {
+			return fmt.Errorf("%w: missing subtitle text", errInvalidSRT)
+		}
+		if output.Len() > 0 {
+			output.WriteString("\n\n")
+		}
+		output.WriteString(text)
+		return nil
+	}
+
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return "", err
+		}
+		if line != "" {
+			line = strings.TrimSuffix(line, "\n")
+			line = strings.TrimSuffix(line, "\r")
+			if strings.TrimSpace(line) != "" {
+				sawInput = true
+			}
+
+			if isTimecode(line) {
+				if inCue {
+					if err := finishCue(true); err != nil {
+						return "", err
+					}
+				}
+				cue = cue[:0]
+				inCue = true
+			} else if badTimecode.MatchString(line) {
+				return "", fmt.Errorf("%w: malformed timecode %q", errInvalidSRT, line)
+			} else if inCue {
+				cue = append(cue, line)
+			}
+		}
+
+		if err == io.EOF {
+			break
+		}
+	}
+
+	if inCue {
+		if err := finishCue(false); err != nil {
+			return "", err
+		}
+	} else if sawInput {
+		return "", fmt.Errorf("%w: missing or malformed timecode", errInvalidSRT)
+	}
+
+	return output.String(), nil
 }
 
 func isTimecode(line string) bool {
 	return timecodeLine.MatchString(strings.TrimSpace(line))
+}
+
+func isBlank(line string) bool {
+	return strings.TrimSpace(line) == ""
 }
