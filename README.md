@@ -510,7 +510,7 @@ See [docs/data_residency.md](./docs/data_residency.md) for complete details.
 
 ## Security
 
-See [docs/security.md](./docs/security.md) for complete security information.
+See [docs/security.md](./docs/security.md) for complete security information. To report a vulnerability, see [SECURITY.md](./SECURITY.md).
 
 - **Safety guard** — dangerous commands (`rm -rf /`, `sudo`, `git push`, package managers, etc.) are blocked automatically. Configure with `guard.exec` pattern rules in config.
 - **Read-only mode** — toggle with `/readonly` to block all file writes and shell modifications for the session.
