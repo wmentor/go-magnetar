@@ -1,4 +1,4 @@
 github:
   enable: false  # enable/disable GitHub integration (default: false)
   base_url: https://api.github.com  # GitHub API URL
-  access_key: ""  # GitHub access key (PAT)
+  access_key: "$env:GITHUB_TOKEN"  # GitHub access key (PAT)
