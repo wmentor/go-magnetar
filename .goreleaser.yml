@@ -45,3 +45,21 @@ checksum:
 
 changelog:
   disable: true
+
+homebrew_casks:
+  - name: go-magnetar
+    repository:
+      owner: wmentor
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: "https://github.com/wmentor/go-magnetar"
+    description: "Single-binary AI smart shell with built-in RAG and MCP/ACP support"
+    license: "MIT" # Укажите актуальную лицензию репозитория
+    binaries:
+      - go-magnetar
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/go-magnetar"]
+          end
