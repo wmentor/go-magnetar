@@ -53,19 +53,35 @@ Most terminal AI agents are either thin API wrappers or require Python, Node.js,
 
 ### 1. Install
 
-**Option A — pre-built binary (recommended):**
+**Option A — install script (recommended):**
 
-Download a single standalone binary from [GitHub Releases](https://github.com/wmentor/go-magnetar/releases/) and place it in your `$PATH`.
+```bash
+curl -fsSL https://raw.githubusercontent.com/wmentor/go-magnetar/master/install.sh | bash
+```
+
+This one-liner downloads the latest release, verifies the checksum, and installs the binary to `~/.local/bin`. You can also specify a version or custom installation directory:
+
+```bash
+# Install a specific version
+curl -fsSL https://raw.githubusercontent.com/wmentor/go-magnetar/master/install.sh | bash -s -- --version v1.0.0
+
+# Install to a custom directory
+curl -fsSL https://raw.githubusercontent.com/wmentor/go-magnetar/master/install.sh | bash -s -- --bin-dir /usr/local/bin
+```
 
 **Why a single binary?** go-magnetar is distributed as a **single self-contained binary** with all dependencies compiled in. No need to install Go, manage dependencies, or worry about version conflicts. Just download, make executable, and run — everything you need is already there.
 
-**Option B — `go install`:**
+**Option B — manual download:**
+
+Download a pre-built binary from [GitHub Releases](https://github.com/wmentor/go-magnetar/releases/) and place it in your `$PATH`.
+
+**Option C — `go install`:**
 
 ```bash
 go install github.com/wmentor/go-magnetar/cmd/go-magnetar@latest
 ```
 
-**Option C — build from source:**
+**Option D — build from source:**
 
 ```bash
 git clone https://github.com/wmentor/go-magnetar.git

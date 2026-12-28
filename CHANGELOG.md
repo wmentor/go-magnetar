@@ -2,7 +2,7 @@
 
 ## [1.17.0] - 2026-12-27
 
-**Release highlights:**
+### Release highlights
 
 - **ACP support** — go-magnetar can now run as an ACP (Agent Client Protocol) server, so you can use the agent directly from your favorite IDE (Zed, Neovim, JetBrains) via `--acp`, with session management, tool approval delegated to the client, and terminal authentication.
 - **Backup/restore of settings** — added CLI logic to back up and restore your configuration.
