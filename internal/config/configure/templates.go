@@ -12,6 +12,9 @@ var configTemplate string
 //go:embed templates/rag.yml.tmpl
 var ragTemplate string
 
+//go:embed templates/github.yml.tmpl
+var githubTemplate string
+
 // ConfigData holds the data for config.yml template rendering.
 type ConfigData struct {
 	BaseURL string
@@ -27,6 +30,13 @@ type RagData struct {
 	Model      string
 	VectorSize int
 	DataDir    string
+}
+
+// GitHubData holds the data for github.yml template rendering.
+type GitHubData struct {
+	Enable    bool
+	BaseURL   string
+	AccessKey string
 }
 
 // RenderConfig renders the config.yml template with the provided data.
@@ -47,6 +57,21 @@ func RenderConfig(data ConfigData) (string, error) {
 // RenderRagConfig renders the rag.yml template with the provided data.
 func RenderRagConfig(data RagData) (string, error) {
 	tmpl, err := template.New("rag").Parse(ragTemplate)
+	if err != nil {
+		return "", err
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		return "", err
+	}
+
+	return buf.String(), nil
+}
+
+// RenderGitHubConfig renders the github.yml template with the provided data.
+func RenderGitHubConfig(data GitHubData) (string, error) {
+	tmpl, err := template.New("github").Parse(githubTemplate)
 	if err != nil {
 		return "", err
 	}
