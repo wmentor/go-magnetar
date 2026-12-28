@@ -26,6 +26,13 @@ func TestReadFile(t *testing.T) {
 			want: "Hello, world.",
 		},
 		{
+			name: "three-digit hours",
+			input: "1\n" +
+				"100:00:00,000 --> 100:00:04,000\n" +
+				"Long film.\n",
+			want: "Long film.",
+		},
+		{
 			name: "arrow in subtitle text",
 			input: "1\n" +
 				"00:00:01,000 --> 00:00:04,000\n" +

@@ -15,7 +15,7 @@ type Codec struct{}
 var (
 	errInvalidSRT = errors.New("invalid SRT cue")
 	badTimecode   = regexp.MustCompile(`^\s*\d+:\d+.*-->`)
-	timecodeLine  = regexp.MustCompile(`^\d{2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2}:\d{2}:\d{2},\d{3}(\s+.*)?$`)
+	timecodeLine  = regexp.MustCompile(`^\d{2,3}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2,3}:\d{2}:\d{2},\d{3}(\s+.*)?$`)
 )
 
 func (c *Codec) ReadFile(filename string) (string, error) {
@@ -42,7 +42,7 @@ func (c *Codec) ReadFile(filename string) (string, error) {
 }
 
 // skipBOM wraps r in a buffered reader and consumes a leading UTF-8 BOM.
-func skipBOM(r io.Reader) (io.Reader, error) {
+func skipBOM(r io.Reader) (*bufio.Reader, error) {
 	br := bufio.NewReader(r)
 	r1, _, err := br.ReadRune()
 	if err != nil {
@@ -61,8 +61,7 @@ func skipBOM(r io.Reader) (io.Reader, error) {
 	return br, nil
 }
 
-func parse(r io.Reader) (string, error) {
-	reader := bufio.NewReader(r)
+func parse(reader *bufio.Reader) (string, error) {
 	var output strings.Builder
 	var cue []string
 	inCue := false
