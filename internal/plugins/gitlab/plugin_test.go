@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/mask"
@@ -1323,6 +1324,37 @@ func TestFetchGitLabRepository(t *testing.T) {
 			for _, unwanted := range tt.wantNotContain {
 				require.NotContains(t, got, unwanted)
 			}
+		})
+	}
+}
+
+func TestShippedConfigReadsAPIKeyFromEnv(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join("..", "..", "..")
+
+	tests := []struct {
+		name string
+		path string
+	}{
+		{"shipped config", filepath.Join(repo, "configs", "plugins", "gitlab.yml")},
+		{"embedded template", filepath.Join(repo, "internal", "template", "templates", "plugins", "gitlab.yml")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := os.ReadFile(tt.path)
+			require.NoError(t, err)
+
+			var doc struct {
+				GitLab struct {
+					APIKey string `yaml:"api_key"`
+				} `yaml:"gitlab"`
+			}
+			require.NoError(t, yaml.Unmarshal(data, &doc))
+			assert.Equal(t, "$env:GITLAB_TOKEN", doc.GitLab.APIKey)
 		})
 	}
 }
