@@ -32,8 +32,8 @@ func (p *Plugin) Init(_ *plugin.State, hub plugin.Hub) error {
 				dir = strings.TrimSpace(params.Args)
 			}
 
-			// 1. Check if AGENTS.md or CLAUDE.md already exists
-			for _, file := range []string{"AGENTS.md", "CLAUDE.md"} {
+			// 1. Check if AGENTS.md, CLAUDE.md or GEMINI.md already exists
+			for _, file := range []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md"} {
 				target := filepath.Join(dir, file)
 				if _, err := os.Stat(target); err == nil {
 					return &plugin.ChatCommandResponse{

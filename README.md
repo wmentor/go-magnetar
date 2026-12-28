@@ -189,11 +189,11 @@ go-magnetar "Analyze this sensitive document without sending data externally"
 
 For more examples, see [docs/user_manual.md](./docs/user_manual.md).
 
-## Project Context (AGENTS.md / CLAUDE.md)
+## Project Context (AGENTS.md / CLAUDE.md / GEMINI.md)
 
-If a file named `AGENTS.md` or `CLAUDE.md` exists in the current directory, its content is automatically loaded into the agent's system prompt. This allows you to define project-specific instructions, conventions, and context.
+If a file named `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` exists in the current directory, its content is automatically loaded into the agent's system prompt. This allows you to define project-specific instructions, conventions, and context.
 
-- **Priority**: `AGENTS.md` takes precedence over `CLAUDE.md`. If both files exist, only `AGENTS.md` is loaded.
+- **Priority**: `AGENTS.md` takes precedence over `CLAUDE.md`, and `CLAUDE.md` over `GEMINI.md`. If several of them exist, only the first one is loaded.
 - **Use cases**: Custom instructions, coding standards, project-specific guidelines, API documentation, etc.
 
 Example `AGENTS.md`:

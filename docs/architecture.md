@@ -98,7 +98,6 @@ internal/
     agent.go                     — main agent, REPL, tool-use loop
     agent_handler.go             — agent handler for chat command integration
     context.go                   — agent context management
-    context_text.go              — agent context text templates
     summarizer/summarizer.go     — history compression agent
     tools.go                     — tool registration and tool store interface
     store.go                     — agent and response store interfaces
