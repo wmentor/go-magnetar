@@ -35,7 +35,7 @@ require (
 	github.com/philippgille/chromem-go v0.7.0
 	github.com/pkg/errors v0.9.1
 	github.com/qdrant/go-client v1.19.2
-	github.com/razvandimescu/gopdf v0.10.2
+	github.com/razvandimescu/gopdf v0.15.0
 	github.com/sashabaranov/go-openai v1.44.0
 	github.com/sevlyar/go-daemon v0.1.7
 	github.com/stretchr/testify v1.12.1
