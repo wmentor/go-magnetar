@@ -53,6 +53,11 @@ func TestWriteFile(t *testing.T) {
 			want:    []string{"fmt"},
 		},
 		{
+			name:    "special characters",
+			content: "a < b && c > d \"quoted\" it's\n\n`x < y & z`\n\n```\nif a < b && c > d {}\n```\n",
+			want:    []string{"a < b && c > d", "x < y & z", "if a < b && c > d"},
+		},
+		{
 			name:    "empty",
 			content: "",
 		},
@@ -72,6 +77,12 @@ func TestWriteFile(t *testing.T) {
 			got, err := c.ReadFile(filename)
 			if err != nil {
 				t.Fatalf("read back error: %v", err)
+			}
+
+			for _, bad := range []string{"&lt;", "&gt;", "&amp;", "&quot;"} {
+				if strings.Contains(got, bad) {
+					t.Errorf("unexpected entity %q in %q", bad, got)
+				}
 			}
 
 			for _, w := range tt.want {
