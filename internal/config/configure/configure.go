@@ -427,6 +427,41 @@ func Run(configDir string) error {
 		}
 	}
 
+	// GitLab plugin configuration (offered only when GITLAB_TOKEN is set
+	// in the environment; the generated config references the variable
+	// via $env:GITLAB_TOKEN so the token itself is never written to disk).
+	if os.Getenv("GITLAB_TOKEN") != "" {
+		fmt.Println()
+		fmt.Print("GITLAB_TOKEN detected. Configure GitLab plugin? (y/n) [n]: ")
+		configureGitLab := false
+		if scanner.Scan() {
+			answer := strings.TrimSpace(scanner.Text())
+			configureGitLab = strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
+		}
+
+		if configureGitLab {
+			fmt.Print("Enter GitLab base URL (e.g. https://gitlab.com): ")
+			baseURL := ""
+			if scanner.Scan() {
+				baseURL = strings.TrimSpace(scanner.Text())
+			}
+
+			pluginsDir := filepath.Join(configDir, "plugins")
+			gitlabConfigPath := filepath.Join(pluginsDir, "gitlab.yml")
+
+			// The plugin stays off without a base URL, so an empty one is reported, not saved.
+			if baseURL == "" {
+				fmt.Println("Warning: GitLab base URL is empty, GitLab config not saved")
+			} else if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+				fmt.Printf("Warning: failed to create plugins directory: %v\n", err)
+			} else if err := saveGitLabConfig(gitlabConfigPath, defaultGitLabData(baseURL)); err != nil {
+				fmt.Printf("Warning: failed to save GitLab config: %v\n", err)
+			} else {
+				fmt.Printf("✓ GitLab configuration saved to %s\n", gitlabConfigPath)
+			}
+		}
+	}
+
 	// Ensure config directory exists (handles fresh installs)
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
@@ -566,6 +601,31 @@ func saveGitHubConfig(path string, data GitHubData) error {
 
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("failed to write GitHub config: %w", err)
+	}
+
+	return nil
+}
+
+// defaultGitLabData returns the GitLab plugin configuration data for the
+// given base URL. The API key references the GITLAB_TOKEN environment
+// variable so the token itself is never written to the config file.
+func defaultGitLabData(baseURL string) GitLabData {
+	return GitLabData{ //nolint:gosec // a reference to the variable, not a credential.
+		Enable:  true,
+		BaseURL: baseURL,
+		APIKey:  "$env:GITLAB_TOKEN",
+	}
+}
+
+// saveGitLabConfig saves the GitLab plugin configuration to a YAML file using template.
+func saveGitLabConfig(path string, data GitLabData) error {
+	content, err := RenderGitLabConfig(data)
+	if err != nil {
+		return fmt.Errorf("failed to render GitLab config: %w", err)
+	}
+
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return fmt.Errorf("failed to write GitLab config: %w", err)
 	}
 
 	return nil
