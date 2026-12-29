@@ -641,13 +641,19 @@ func TestSaveGitLabConfig(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name    string
-		path    string
-		wantErr bool
+		name     string
+		path     string
+		existing bool
+		wantErr  bool
 	}{
 		{
 			name: "save valid gitlab config",
 			path: "gitlab.yml",
+		},
+		{
+			name:     "replace an existing file with mode 0644",
+			path:     "gitlab.yml",
+			existing: true,
 		},
 		{
 			name:    "missing directory returns error",
@@ -661,6 +667,11 @@ func TestSaveGitLabConfig(t *testing.T) {
 			t.Parallel()
 
 			path := filepath.Join(t.TempDir(), tt.path)
+			if tt.existing {
+				if err := os.WriteFile(path, []byte("gitlab:\n  enable: false\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			err := saveGitLabConfig(path, defaultGitLabData("https://gitlab.com"))
 			if (err != nil) != tt.wantErr {
@@ -676,6 +687,14 @@ func TestSaveGitLabConfig(t *testing.T) {
 			}
 			if want := enabledGitLabConfig(t, "https://gitlab.com"); string(got) != want {
 				t.Errorf("saved gitlab config = %q, want %q", got, want)
+			}
+
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode := info.Mode(); mode != 0o600 {
+				t.Errorf("saved gitlab config mode = %v, want %v", mode, os.FileMode(0o600))
 			}
 		})
 	}

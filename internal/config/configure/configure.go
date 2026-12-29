@@ -624,8 +624,13 @@ func saveGitLabConfig(path string, data GitLabData) error {
 		return fmt.Errorf("failed to render GitLab config: %w", err)
 	}
 
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("failed to write GitLab config: %w", err)
+	}
+
+	// WriteFile doesn't change the mode of a file that already exists.
+	if err := os.Chmod(path, 0o600); err != nil {
+		return fmt.Errorf("failed to set GitLab config mode: %w", err)
 	}
 
 	return nil
