@@ -18,6 +18,7 @@ mask:
     ip: false           # skip IP address masking (default: false)
     bearer: false       # skip masking of `Bearer <token>` values (default: false)
     credentials: false  # skip masking of `user:password@` in http(s) URLs (default: false)
+    privatekey: false   # skip masking of PEM private key blocks (default: false)
 ```
 
 You can also specify exclusion rules for `mask.skip.ip`:
@@ -42,6 +43,7 @@ mask:
 | `mask.skip.ip` | boolean or array of strings | Skip IP address masking or specify exclusion rules (default: `false`) |
 | `mask.skip.bearer` | boolean | Skip masking of `Bearer <token>` values (default: `false`) |
 | `mask.skip.credentials` | boolean | Skip masking of `user:password@` in `http://` and `https://` URLs (default: `false`) |
+| `mask.skip.privatekey` | boolean | Skip masking of PEM private key blocks (default: `false`) |
 
 ## How It Works
 
@@ -68,6 +70,7 @@ The mask service automatically detects and replaces the following patterns:
 | Russian SNILS | `[MASKED_SNILS]` |
 | US Social Security Numbers (SSN) | `[MASK_SSN]` |
 | `user:password@` in `http://` and `https://` URLs | `[MASKED_CREDENTIALS]@` |
+| PEM private key blocks (`-----BEGIN ... PRIVATE KEY-----`) | `[MASKED_PRIVATE_KEY]` |
 
 ## Important Notes
 

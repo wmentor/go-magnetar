@@ -59,7 +59,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 14 records (including google_api_key and slack_token)
-	if len(srv.records) != 16 {
+	if len(srv.records) != 17 {
 		t.Errorf("expected 15 records when mask is enabled, got %d", len(srv.records))
 	}
 }
@@ -80,7 +80,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no email)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 14 records when email is skipped, got %d", len(srv.records))
 	}
 }
@@ -101,7 +101,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no phone)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 14 records when phone is skipped, got %d", len(srv.records))
 	}
 }
@@ -122,7 +122,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no iban)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 14 records when iban is skipped, got %d", len(srv.records))
 	}
 }
@@ -143,7 +143,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no jwt)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 14 records when jwt is skipped, got %d", len(srv.records))
 	}
 }
@@ -164,7 +164,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 13 records (no ip)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 14 records when ip is skipped, got %d", len(srv.records))
 	}
 }
@@ -186,7 +186,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 12 records (no email, no phone)
-	if len(srv.records) != 14 {
+	if len(srv.records) != 15 {
 		t.Errorf("expected 13 records when email and phone are skipped, got %d", len(srv.records))
 	}
 }
@@ -2171,7 +2171,7 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 15 records (no url_credentials)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 15 records when credentials are skipped, got %d", len(srv.records))
 	}
 }
@@ -2190,7 +2190,36 @@ mask:
 	srv := NewService(cfg)
 
 	// Service should have 14 records (no bearer)
-	if len(srv.records) != 15 {
+	if len(srv.records) != 16 {
 		t.Errorf("expected 14 records when bearer is skipped, got %d", len(srv.records))
+	}
+}
+
+func TestProcessMasksPEMPrivateKeys(t *testing.T) {
+	t.Parallel()
+	cfg := loadTestConfig(t, "version: \"1.0\"\nprofile: test\n\nmask:\n  enable: true\n")
+	srv := NewService(cfg)
+	for _, kind := range []string{"", "RSA ", "EC ", "DSA ", "OPENSSH ", "ENCRYPTED "} {
+		input := "before\n-----BEGIN " + kind + "PRIVATE KEY-----\nMIIBVAIBADANBg==\nsecond+line/=\n-----END " + kind + "PRIVATE KEY-----\nafter"
+		got := srv.Process(context.Background(), input)
+		want := "before\n[MASKED_PRIVATE_KEY]\nafter"
+		if got != want {
+			t.Errorf("kind %q: got %q, want %q", kind, got, want)
+		}
+	}
+	// A public key / certificate block is not a private key.
+	cert := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+	if got := srv.Process(context.Background(), cert); got != cert {
+		t.Errorf("certificate should be unchanged, got %q", got)
+	}
+}
+
+func TestProcessSkipPEMPrivateKey(t *testing.T) {
+	t.Parallel()
+	cfg := loadTestConfig(t, "version: \"1.0\"\nprofile: test\n\nmask:\n  enable: true\n  skip:\n    privatekey: true\n")
+	srv := NewService(cfg)
+	input := "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----"
+	if got := srv.Process(context.Background(), input); got != input {
+		t.Errorf("expected unchanged with mask.skip.privatekey, got %q", got)
 	}
 }
