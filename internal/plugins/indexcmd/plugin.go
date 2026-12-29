@@ -259,7 +259,9 @@ func (p *Plugin) executeTab(ctx context.Context, params *plugin.ChatCommandInput
 		return nil, fmt.Errorf("scan error: %w", err)
 	}
 
-	return plugin.NopChatCommandResponse, nil
+	return &plugin.ChatCommandResponse{
+		Stdout: fmt.Sprintf("Indexed %d items", count),
+	}, nil
 }
 
 func (p *Plugin) idxTabMCP(_ context.Context, params *IdxTabParams) (any, error) {
@@ -321,5 +323,5 @@ func (p *Plugin) idxTabMCP(_ context.Context, params *IdxTabParams) (any, error)
 		return nil, fmt.Errorf("scan error: %w", err)
 	}
 
-	return &tools.Response{Status: "success", Result: "DONE"}, nil
+	return &tools.Response{Status: "success", Result: fmt.Sprintf("DONE (%d items indexed)", count)}, nil
 }
