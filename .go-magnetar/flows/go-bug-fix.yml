@@ -1,0 +1,119 @@
+name: go-bug-fix
+description: "Bug fix workflow: explore → fix → review (with rework loop if issues found)"
+disable: false
+
+hide:
+   tool: true
+
+transitions:
+  # ============================================================
+  # Stage 1: Explore the bug
+  # ============================================================
+  - task_type: "go-bug-fix"
+    state: "new"
+    agent: explorer
+    prompt: |
+      Explore the bug and understand the issue.
+
+      Task: {{task.description}}
+
+      Steps:
+      1. Analyze the bug description and understand what needs to be fixed.
+      2. Find relevant code files, tests, and context.
+      3. Identify the root cause and potential fix approach.
+      4. Return ALL findings in your text response:
+         - What is the bug?
+         - Where is it located (files, functions, lines)?
+         - What is the root cause?
+         - Suggested fix approach.
+      5. Call task_state with state="explored".
+
+      CRITICAL RULES:
+      - Your text response is automatically saved and will be used by the next steps.
+      - Include ALL relevant findings in your response.
+      - You MUST end with task_state(state="explored").
+
+  # ============================================================
+  # Stage 2: Fix the bug
+  # ============================================================
+  - task_type: "go-bug-fix"
+    state: "explored"
+    agent: gocoder
+    prompt: |
+      Fix the bug based on the exploration findings.
+
+      Task: {{task.description}}
+      Context: {{task.context}}
+
+      Steps:
+      1. Read the exploration findings from the context.
+      2. Implement the fix in the code.
+      3. Run tests to verify the fix works (if applicable).
+      4. Return a summary of changes in your text response:
+         - What files were modified?
+         - What was changed?
+         - How was the fix tested?
+      5. Call task_state with state="fixed".
+
+      CRITICAL RULES:
+      - Your text response is automatically saved and will be reviewed.
+      - Include ALL changes made in your response.
+      - You MUST end with task_state(state="fixed").
+
+  # ============================================================
+  # Stage 3: Review the fix
+  # ============================================================
+  - task_type: "go-bug-fix"
+    state: "fixed"
+    agent: review
+    max_transitions: 5
+    prompt: |
+      Review the bug fix for correctness and quality.
+
+      Task: {{task.description}}
+      Context: {{task.context}}
+
+      Steps:
+      1. Review the exploration findings and the implemented fix.
+      2. Check if the fix addresses the root cause correctly.
+      3. Verify code quality, edge cases, and potential side effects.
+      4. Return your review findings in your text response:
+         - Does the fix solve the bug correctly?
+         - Are there any issues or improvements needed?
+         - Specific feedback if changes are required.
+      5. Call task_state with one of these states:
+         - state="completed" — if the fix is correct and complete.
+         - state="needs_work" — if issues are found and rework is needed.
+
+      CRITICAL RULES:
+      - Your text response is automatically saved.
+      - Include ALL review findings in your response.
+      - You MUST end with task_state(state="completed" or state="needs_work").
+
+  # ============================================================
+  # Stage 4: Rework loop (if review found issues)
+  # ============================================================
+  - task_type: "go-bug-fix"
+    state: "needs_work"
+    agent: gocoder
+    max_transitions: 5
+    prompt: |
+      Address the review feedback and improve the fix.
+
+      Task: {{task.description}}
+      Context: {{task.context}}
+
+      Steps:
+      1. Read the review feedback from the context.
+      2. Address all issues mentioned in the review.
+      3. Make necessary code changes.
+      4. Run tests again to verify improvements.
+      5. Return a summary of changes in your text response:
+         - What was changed based on review feedback?
+         - How were the issues addressed?
+      6. Call task_state with state="fixed" to trigger another review.
+
+      CRITICAL RULES:
+      - Your text response is automatically saved.
+      - Include ALL changes made in your response.
+      - You MUST end with task_state(state="fixed").
