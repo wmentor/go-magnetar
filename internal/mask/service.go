@@ -34,6 +34,14 @@ func NewService(cfg *config.Config) *Service {
 		return srv
 	}
 
+	if !cfg.Bool("mask.skip.privatekey") {
+		// PEM private keys are multi-line blocks; mask the whole block before
+		// any other rule can match fragments of the base64 body.
+		privateKeyPattern := `(?s)-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----` +
+			`.*?-----END (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----`
+		srv.register("private_key", privateKeyPattern, "[MASKED_PRIVATE_KEY]")
+	}
+
 	if !cfg.Bool("mask.skip.credentials") {
 		// Credentials in a URL, `scheme://user:password@host`: the user and the password go, the scheme and the host
 		// stay, so that a log still says which host was reached. Registered before the email rule, which would otherwise
