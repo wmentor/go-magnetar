@@ -324,13 +324,14 @@ go-magnetar --setup
    - **Base URL** — defaults to `https://api.openai.com/v1`; press Enter to keep the current value
    - **Model** — defaults to `gpt-4o`; press Enter to keep the current value
 3. **Tests API connectivity** by making a minimal chat completion request to verify your credentials work
-4. **Saves the updated configuration** back to `config.yml`
+4. **Offers to set up the GitHub and GitLab plugins** when `GITHUB_TOKEN` or `GITLAB_TOKEN` is set. `y` writes an enabled `plugins/github.yml` or `plugins/gitlab.yml` that refers to the variable, not the token itself. For GitLab, the wizard also asks for the base URL; an empty one changes nothing
+5. **Saves the updated configuration** back to `config.yml`
 
 ### Behavior
 
 - **Fresh installs**: If no config file exists, the wizard creates one with sensible defaults
 - **Existing configs**: Current values are shown in brackets; pressing Enter preserves them
-- **Preserves other settings**: All other configuration sections (RAG, SSH, GitLab, GitHub, IMAP, MCP, ACP, guard, etc.) are preserved unchanged during the load/modify/save cycle
+- **Preserves other settings**: All other configuration sections (RAG, SSH, GitLab, GitHub, IMAP, MCP, ACP, guard, etc.) are preserved unchanged during the load/modify/save cycle, unless you answer `y` in step 4
 - **API test failure**: If the connectivity test fails, you're warned and can choose to save anyway or retry
 - **Exit status**: The wizard exits with status 0 only when the API connectivity test succeeded; if the configuration was saved but never verified, it exits non-zero (`ErrSetupNotVerified`). ACP terminal-auth clients rely on this: exit status zero signals a successful setup (see [ACP server mode](./acp_mode.md#protocol-capabilities-and-limitations))
 - **File permissions**: Config file is saved with `0600` permissions for security

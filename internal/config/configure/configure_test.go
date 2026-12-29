@@ -586,6 +586,354 @@ func TestRunGitHubPlugin(t *testing.T) {
 	}
 }
 
+func TestRenderGitLabConfig(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		data GitLabData
+		want string
+	}{
+		{
+			name: "enabled with env token reference",
+			data: GitLabData{
+				Enable:  true,
+				BaseURL: "https://gitlab.com",
+				APIKey:  "$env:GITLAB_TOKEN",
+			},
+			want: `gitlab:
+  enable: true  # enable/disable GitLab integration (default: false)
+  base_url: https://gitlab.com  # GitLab base URL
+  api_key: $env:GITLAB_TOKEN  # GitLab API key
+`,
+		},
+		{
+			name: "disabled with custom values",
+			data: GitLabData{
+				Enable:  false,
+				BaseURL: "https://gitlab.example.com:8443",
+				APIKey:  "my-token",
+			},
+			want: `gitlab:
+  enable: false  # enable/disable GitLab integration (default: false)
+  base_url: https://gitlab.example.com:8443  # GitLab base URL
+  api_key: my-token  # GitLab API key
+`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := RenderGitLabConfig(tt.data)
+			if err != nil {
+				t.Fatalf("RenderGitLabConfig() error = %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("RenderGitLabConfig() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSaveGitLabConfig(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		path     string
+		existing bool
+		wantErr  bool
+	}{
+		{
+			name: "save valid gitlab config",
+			path: "gitlab.yml",
+		},
+		{
+			name:     "replace an existing file with mode 0644",
+			path:     "gitlab.yml",
+			existing: true,
+		},
+		{
+			name:    "missing directory returns error",
+			path:    filepath.Join("missing", "gitlab.yml"),
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), tt.path)
+			if tt.existing {
+				if err := os.WriteFile(path, []byte("gitlab:\n  enable: false\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			err := saveGitLabConfig(path, defaultGitLabData("https://gitlab.com"))
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("saveGitLabConfig() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
+			}
+
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("failed to read saved gitlab config: %v", err)
+			}
+			if want := enabledGitLabConfig(t, "https://gitlab.com"); string(got) != want {
+				t.Errorf("saved gitlab config = %q, want %q", got, want)
+			}
+
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode := info.Mode(); mode != 0o600 {
+				t.Errorf("saved gitlab config mode = %v, want %v", mode, os.FileMode(0o600))
+			}
+		})
+	}
+}
+
+// TestRunGitLabPlugin exercises the GitLab step of the setup wizard.
+// It cannot use t.Parallel() because it sets GITLAB_TOKEN and GITHUB_TOKEN
+// via t.Setenv and replaces os.Stdin and os.Stdout.
+func TestRunGitLabPlugin(t *testing.T) {
+	const (
+		token           = "test-token-123"
+		question        = "GITLAB_TOKEN detected. Configure GitLab plugin? (y/n) [n]: "
+		urlQuestion     = "Enter GitLab base URL (e.g. https://gitlab.com): "
+		emptyURLWarning = "Warning: GitLab base URL is empty, GitLab config not saved\n"
+	)
+
+	// A real config directory has a disabled gitlab.yml before the wizard starts.
+	disabledConfig := func(t *testing.T, pluginsDir string) {
+		t.Helper()
+		if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		content := "gitlab:\n  enable: false\n  base_url: https://gitlab.example.com\n  api_key: $env:GITLAB_TOKEN\n"
+		if err := os.WriteFile(filepath.Join(pluginsDir, "gitlab.yml"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tests := []struct {
+		name        string
+		gitlabToken string
+		githubToken string
+		setup       func(t *testing.T, pluginsDir string)
+		answers     string // typed after the RAG question
+		wantURL     string // base URL in the new gitlab.yml, empty if the file must not change
+		wantGitHub  bool
+		wantOutput  string
+		notOutput   string
+	}{
+		{
+			name:        "token set and confirmed",
+			gitlabToken: token,
+			setup:       disabledConfig,
+			answers:     "y\nhttps://gitlab.com\n",
+			wantURL:     "https://gitlab.com",
+			wantOutput:  question + urlQuestion,
+		},
+		{
+			name:        "confirmed without a plugins directory",
+			gitlabToken: token,
+			answers:     " YES \n  https://gitlab.example.com:8443  \n",
+			wantURL:     "https://gitlab.example.com:8443",
+		},
+		{
+			name:        "token set and declined",
+			gitlabToken: token,
+			setup:       disabledConfig,
+			answers:     "n\nhttps://gitlab.com\n",
+			wantOutput:  question,
+			notOutput:   urlQuestion,
+		},
+		{
+			name:        "default answer is no",
+			gitlabToken: token,
+			setup:       disabledConfig,
+			answers:     "\nhttps://gitlab.com\n",
+			wantOutput:  question,
+			notOutput:   urlQuestion,
+		},
+		{
+			name:        "input ends at the question",
+			gitlabToken: token,
+			setup:       disabledConfig,
+			answers:     "",
+			wantOutput:  question,
+			notOutput:   urlQuestion,
+		},
+		{
+			name:      "token not set",
+			setup:     disabledConfig,
+			answers:   "y\nhttps://gitlab.com\n",
+			notOutput: question,
+		},
+		{
+			name:        "empty base URL",
+			gitlabToken: token,
+			setup:       disabledConfig,
+			answers:     "y\n\n",
+			wantOutput:  emptyURLWarning,
+		},
+		{
+			name:        "blank base URL",
+			gitlabToken: token,
+			setup:       disabledConfig,
+			answers:     "y\n \t \n",
+			wantOutput:  emptyURLWarning,
+		},
+		{
+			name:        "input ends at the base URL",
+			gitlabToken: token,
+			setup:       disabledConfig,
+			answers:     "y\n",
+			wantOutput:  emptyURLWarning,
+		},
+		{
+			name:        "both tokens set, only GitLab confirmed",
+			gitlabToken: token,
+			githubToken: token,
+			setup:       disabledConfig,
+			answers:     "n\ny\nhttps://gitlab.com\n",
+			wantURL:     "https://gitlab.com",
+		},
+		{
+			name:        "both tokens set and confirmed",
+			gitlabToken: token,
+			githubToken: token,
+			setup:       disabledConfig,
+			answers:     "y\ny\nhttps://gitlab.com\n",
+			wantURL:     "https://gitlab.com",
+			wantGitHub:  true,
+		},
+		{
+			name:        "plugins directory cannot be created",
+			gitlabToken: token,
+			setup: func(t *testing.T, pluginsDir string) {
+				t.Helper()
+				if err := os.WriteFile(pluginsDir, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			answers:    "y\nhttps://gitlab.com\n",
+			wantOutput: "Warning: failed to create plugins directory: ",
+		},
+		{
+			name:        "gitlab.yml cannot be written",
+			gitlabToken: token,
+			setup: func(t *testing.T, pluginsDir string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Join(pluginsDir, "gitlab.yml"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			answers:    "y\nhttps://gitlab.com\n",
+			wantOutput: "Warning: failed to save GitLab config: ",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GITLAB_TOKEN", tt.gitlabToken)
+			t.Setenv("GITHUB_TOKEN", tt.githubToken)
+
+			dir := t.TempDir()
+			pluginsDir := filepath.Join(dir, "plugins")
+			if tt.setup != nil {
+				tt.setup(t, pluginsDir)
+			}
+
+			gitlabPath := filepath.Join(pluginsDir, "gitlab.yml")
+			before, _ := os.ReadFile(gitlabPath)
+			want := string(before)
+			if tt.wantURL != "" {
+				want = enabledGitLabConfig(t, tt.wantURL)
+			}
+
+			// The same answers as in TestRunGitHubPlugin up to the RAG question.
+			output := captureStdout(t, func() {
+				runWithStdin(t, "\n\n\nn\nn\n"+tt.answers, dir)
+			})
+
+			after, _ := os.ReadFile(gitlabPath)
+			if got := string(after); got != want {
+				t.Errorf("gitlab config = %q, want %q", got, want)
+			}
+			if strings.Contains(string(after)+output, token) {
+				t.Errorf("the raw GITLAB_TOKEN value must not be saved or printed, got:\n%s\n%s", after, output)
+			}
+
+			saved := strings.Contains(output, "✓ GitLab configuration saved to "+gitlabPath+"\n")
+			if wantSaved := tt.wantURL != ""; saved != wantSaved {
+				t.Errorf("confirmation printed = %v, want %v, output:\n%s", saved, wantSaved, output)
+			}
+			if !strings.Contains(output, tt.wantOutput) {
+				t.Errorf("wizard output missing %q, got:\n%s", tt.wantOutput, output)
+			}
+			if tt.notOutput != "" && strings.Contains(output, tt.notOutput) {
+				t.Errorf("wizard output unexpectedly contains %q, got:\n%s", tt.notOutput, output)
+			}
+
+			_, err := os.Stat(filepath.Join(pluginsDir, "github.yml"))
+			if gotGitHub := err == nil; gotGitHub != tt.wantGitHub {
+				t.Errorf("github config saved = %v, want %v", gotGitHub, tt.wantGitHub)
+			}
+			// The wizard carries on after every one of these answers.
+			if _, err := os.Stat(filepath.Join(dir, "config.yml")); err != nil {
+				t.Errorf("config.yml was not saved: %v", err)
+			}
+		})
+	}
+}
+
+// enabledGitLabConfig returns the gitlab.yml the wizard is expected to write.
+func enabledGitLabConfig(t *testing.T, baseURL string) string {
+	t.Helper()
+
+	content, err := RenderGitLabConfig(GitLabData{
+		Enable:  true,
+		BaseURL: baseURL,
+		APIKey:  "$env:GITLAB_TOKEN",
+	})
+	if err != nil {
+		t.Fatalf("RenderGitLabConfig() error = %v", err)
+	}
+	return content
+}
+
+// captureStdout returns what run prints to os.Stdout.
+func captureStdout(t *testing.T, run func()) string {
+	t.Helper()
+
+	file, err := os.Create(filepath.Join(t.TempDir(), "stdout.txt"))
+	if err != nil {
+		t.Fatalf("failed to create stdout file: %v", err)
+	}
+	defer file.Close()
+
+	oldStdout := os.Stdout
+	os.Stdout = file
+	defer func() { os.Stdout = oldStdout }()
+
+	run()
+
+	content, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatalf("failed to read stdout file: %v", err)
+	}
+	return string(content)
+}
+
 // runWithStdin feeds input to Run via a replaced os.Stdin. The empty API
 // key makes model fetching and the API test fail immediately (no network),
 // so Run ends with ErrSetupNotVerified after saving the config.
