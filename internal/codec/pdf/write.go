@@ -63,6 +63,8 @@ func render(content string) ([]byte, error) {
 			gmpdf.WithBodyFont(customFont(set.body)),
 			gmpdf.WithHeadingFont(customFont(set.body)),
 			gmpdf.WithCodeFont(customFont(set.code)),
+			// PDF is not HTML: characters like <, > and & must stay as is.
+			gmpdf.WithEscapeHTML(false),
 		)),
 	)
 
