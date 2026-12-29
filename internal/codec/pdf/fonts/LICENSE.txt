@@ -1,0 +1,17 @@
+Embedded fonts and their licenses
+=================================
+
+DejaVu Sans, DejaVu Sans Mono
+  Copyright (c) 2003 Bitstream, Inc. All Rights Reserved.
+  Copyright (c) 2006 Tavmjong Bah. All Rights Reserved.
+  DejaVu changes are in the public domain.
+  License: Bitstream Vera Fonts license, which permits use, copying,
+  embedding and redistribution (including in software) provided that the
+  copyright notice and license text accompany the fonts.
+  https://dejavu-fonts.github.io/License.html
+
+Noto Sans SC, Noto Sans JP, Noto Sans KR (Regular only)
+  Licensed under the SIL Open Font License, Version 1.1.
+  The full license text is in OFL.txt in this directory.
+  The per-font copyright line is embedded in each font file's name table.
+  Noto is a trademark of Google LLC.

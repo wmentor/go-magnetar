@@ -10,7 +10,7 @@ go-magnetar supports reading multiple file formats through a unified codec inter
 | `.tsv` | `tsv.Codec` | TSV files (tab-separated values) | ✅ | ✅ |
 | `.docx` | `docx.Codec` | Microsoft Word documents | ✅ | ✅ |
 | `.html` | `html.Codec` | HTML files (cleaned and converted to Markdown) | ✅ | ✅ |
-| `.pdf` | `pdf.Codec` | PDF documents | ✅ | ❌ |
+| `.pdf` | `pdf.Codec` | PDF documents (write: Markdown rendered with embedded fonts) | ✅ | ✅ |
 | `.odt` | `odt.Codec` | OpenOffice Writer documents | ✅ | ❌ |
 | `.pptx` | `pptx.Codec` | PowerPoint presentations | ✅ | ❌ |
 | `.xlsx` | `excel.Codec` | Excel files | ✅ | ❌ |
@@ -22,6 +22,16 @@ go-magnetar supports reading multiple file formats through a unified codec inter
 | `.key` | `key.Codec` | Apple Keynote presentations (iWork '13 and newer) | ✅ | ❌ |
 
 Additionally, all text-based formats are supported with read and write capabilities: `.txt`, `.md`, `.pl`, `.py`, `.go`, `.java`, `.c`, `.cpp`, `.h`, `.hpp`, `.js`, `.ts`, `.rs`, `.rb`, `.php`, `.swift`, `.kt`, `.scala`, `.r`, `.m`, `.cs`, `.vb`, `.sh`, `.bash`, `.zsh`, `.fish`, `.yaml`, `.yml`, `.json`, `.xml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.sql`, `.graphql`, `.proto`, `.tf`, `.hcl`, `.rst`, `.asciidoc`, `.org`, `.lua`, `.tex`, `.ltx`, `.bib`, `.log`, `.env`, `.gitignore`, `.dockerignore`, `.gitattributes`, `.editorconfig`, `.license`, `.notice`, `.readme`, `.changelog`, `.contributing`, `.code-of-conduct`, `.security`, `.authors`, `.maintainers`, `.contributors`.
+
+### PDF writing
+
+`file_write` converts Markdown to PDF using `goldmark` + `goldmark-pdf`. Fonts are embedded in the binary via `go:embed` (`internal/codec/pdf/fonts`), so no external components, network access or CGO are needed.
+
+- **DejaVu Sans / Sans Mono** — Latin (English, German, Spanish, French, Italian), Cyrillic, Greek.
+- **Noto Sans SC / JP / KR** — Chinese, Japanese, Korean. One family is chosen per document: Hangul selects Korean, kana selects Japanese, other Han characters select Simplified Chinese.
+- To keep the binary small, only some variants are embedded: Noto CJK has Regular only (bold and italic render upright) and DejaVu Sans Mono has Regular and Bold (italic renders upright).
+- Arabic and Devanagari (Hindi) are not supported: they require text shaping.
+- Fonts are licensed under SIL OFL 1.1 (Noto) and the Bitstream Vera license (DejaVu); see `fonts/LICENSE.txt`.
 
 ## Codec Interface
 
