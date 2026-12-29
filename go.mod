@@ -38,6 +38,7 @@ require (
 	github.com/razvandimescu/gopdf v0.15.0
 	github.com/sashabaranov/go-openai v1.44.0
 	github.com/sevlyar/go-daemon v0.1.7
+	github.com/stephenafamo/goldmark-pdf v0.4.2
 	github.com/stretchr/testify v1.12.1
 	github.com/wmentor/html v1.0.5
 	github.com/wmentor/iwaread v1.3.0
@@ -74,12 +75,14 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/fumiama/imgsz v0.0.4 // indirect
 	github.com/go-shiori/dom v0.0.0-20230515143342-73569d674e1c // indirect
+	github.com/go-swiss/fonts v0.0.0-20230807175105-90067c2f5042 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/gogs/chardet v0.0.0-20211120154057-b7413eaefb8f // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
 	github.com/itlightning/dateparse v0.2.1 // indirect
+	github.com/jellydator/ttlcache/v3 v3.4.0 // indirect
 	github.com/kardianos/osext v0.0.0-20190222173326-2bc1f35cddc0 // indirect
 	github.com/klauspost/compress v1.19.0 // indirect
 	github.com/knadh/koanf/maps v0.1.3 // indirect
@@ -96,6 +99,7 @@ require (
 	github.com/muesli/reflow v0.3.0 // indirect
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
+	github.com/phpdave11/gofpdf v1.4.3 // indirect
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
 	github.com/pkg/sftp v1.13.11 // indirect
 	github.com/richardlehane/mscfb v1.0.9 // indirect

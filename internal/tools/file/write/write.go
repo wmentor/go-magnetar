@@ -21,8 +21,8 @@ var writeStat atomic.Int64
 
 // FileWriteParams represents parameters for the file_write tool.
 type FileWriteParams struct {
-	Filename string `json:"filename" jsonschema_description:"File path. For .docx, markdown is auto-converted to Word."`
-	Content  string `json:"content" jsonschema_description:"Content to write. For .docx, use markdown - auto-converted to Word format."`
+	Filename string `json:"filename" jsonschema_description:"File path. For .docx and .pdf, markdown is auto-converted to Word or PDF."`
+	Content  string `json:"content" jsonschema_description:"Content to write. For .docx and .pdf, use markdown - auto-converted to the target format."`
 }
 
 // Tool provides file_write operation as LLM tool.
@@ -54,7 +54,9 @@ func (t *Tool) Name() string {
 func (t *Tool) Description() string {
 	return "Write content to a file. Supports creating directories recursively if they don't exist. " +
 		"For .docx files, you can provide markdown content (headings, lists, tables, code blocks, inline code) " +
-		"and it will be automatically converted to a proper Word document format."
+		"and it will be automatically converted to a proper Word document format. " +
+		"For .pdf files, provide markdown content and it will be rendered to PDF with embedded fonts " +
+		"(Latin, Cyrillic, Greek, Chinese, Japanese, Korean)."
 }
 
 // Exec executes the file_write tool and returns the result.

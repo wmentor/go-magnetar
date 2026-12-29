@@ -12,7 +12,7 @@ Note that some tools have different names in MCP mode vs. regular mode. For exam
 | `file_list` | `(filter: string) -> []string` | Recursively lists files in the current directory using glob pattern (e.g. `*.go`) |
 | `archive_list` | `(filename: string, filter: string) -> string` | Lists files within an archive with metadata (name, size, modification time); `filter` supports glob patterns (e.g., `*.txt`, `docs/*.md`). See [archive.md](archive.md) for complete documentation |
 | `archive_read` | `(archive_path: string, file_path: string) -> string` | Reads file contents from within an archive. See [archive.md](archive.md) for complete documentation |
-| `file_write` | `(filename: string, content: string) -> bool` | Writes content to a file in the filesystem (blocked in read-only mode); transparently converts Markdown to DOCX when writing `.docx` files |
+| `file_write` | `(filename: string, content: string) -> bool` | Writes content to a file in the filesystem (blocked in read-only mode); transparently converts Markdown to DOCX or PDF when writing `.docx` or `.pdf` files |
 | `edit` | `(filename: string, old_text: string, new_text: string) -> string` | Edits a **plain-text** file by replacing text. **CRITICAL**: `old_text` must appear EXACTLY ONCE in the file. Returns error if `old_text` appears multiple times. Case-sensitive search. Not supported for `.docx`, `.pdf`, `.odt`, `.xlsx`, `.pptx`, `.csv`, `.tsv`, `.html`, `.htm`, `.epub` — use `file_write` for those. |
 | `exec` | `(command: string, stdin: string) -> string` | Executes a shell command via `sh -c` with clean environment, current working directory, and built-in safety guard. Command output (stdout+stderr) is displayed in real-time in a 10-line frame; the LLM receives full output (up to 64 KB) |
 | `ssh` | `(command: string, stdin: string, addr: string, user: string, dir: string) -> string` | Execute a shell command on a remote server via SSH. Connection parameters loaded from config. `user` and `dir` are optional; if not provided, uses `ssh.user` and `ssh.remote_dir` from config. Command output (stdout+stderr) is displayed in real-time in a 10-line frame; the LLM receives full output (up to 64 KB) |
@@ -73,6 +73,10 @@ This prevents the lost-write race condition where two concurrent edits both read
 
 See [chat_agent_ask.md](./chat_agent_ask.md) for details on tool execution categories.
 
+### Markdown to PDF conversion
+
+When writing to a `.pdf` file, the content is treated as Markdown and rendered to PDF with fonts embedded in the binary (Latin, Cyrillic, Greek, Chinese, Japanese, Korean). See [file_codecs.md](file_codecs.md#pdf-writing).
+
 ### Markdown to DOCX conversion
 
 When writing content to a `.docx` file using `file_write`, the content is treated as Markdown and automatically converted to DOCX format. This allows you to write rich documents using Markdown syntax and have them saved as proper Word documents.
@@ -82,7 +86,7 @@ When writing content to a `.docx` file using `file_write`, the content is treate
 1. Use `file_read` first to see the file contents before editing
 2. Use `edit` for single, unique replacements
 3. Use `file_write` when you need to create a new file or completely rewrite an existing one
-4. Use `file_write` with `.docx` extension to create DOCX files from Markdown content (automatic conversion)
+4. Use `file_write` with `.docx` or `.pdf` extension to create DOCX or PDF files from Markdown content (automatic conversion)
 
 ## Exec Tool
 

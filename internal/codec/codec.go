@@ -62,6 +62,8 @@ var (
 	writeCodecs = map[string]WriteCodec{
 		".docx": &docx.Codec{},
 		"docx":  &docx.Codec{},
+		".pdf":  &pdf.Codec{},
+		"pdf":   &pdf.Codec{},
 	}
 
 	// mimeCodecs maps MIME types to codecs.
