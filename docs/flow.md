@@ -782,15 +782,15 @@ Checkpoints are saved in the `.flow/` directory in the current working directory
 **Filename format:**
 
 ```
-checkpoint-YYYY-MM-DD-HH-MM.json
+checkpoint-NNN.json
 ```
 
-The timestamp in the directory name is the flow start time; the timestamp in the filename is the checkpoint creation time. Multiple checkpoints can exist for a single flow execution.
+Where `NNN` is a monotonically increasing counter (e.g., `checkpoint-001.json`, `checkpoint-002.json`). The timestamp in the directory name is the flow start time. Multiple checkpoints can exist for a single flow execution.
 
 **Example path:**
 
 ```
-.flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-2024-01-15-14-32.json
+.flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-003.json
 ```
 
 ### Checkpoint Content
@@ -953,15 +953,44 @@ flow "my-flow": checkpoint.task must be non-negative, got -1
 flow "my-flow": checkpoint.time must be non-negative, got -5s
 ```
 
-### Future Use
+### Resuming from Checkpoints
 
-Checkpoints are designed to support future **"resume from checkpoint"** functionality:
+Use the `/flow-restore` chat command to restore a flow from a checkpoint file and continue execution:
 
-- The JSON format contains all information needed to reconstruct the engine state
-- External tools can parse checkpoint files to inspect flow progress
-- A future `--resume` flag could restore engine state from the latest checkpoint and continue execution
+```bash
+> /flow-restore .flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-003.json
+Flow restored and completed successfully
+```
 
-Current implementation saves state for debugging and monitoring. The resume feature will be added in a future release.
+**How it works:**
+1. The command reads the checkpoint JSON file
+2. A new engine is created with the same flow definition
+3. Engine state is restored from the checkpoint (tasks, counters, stuck tasks)
+4. Execution continues from where it left off
+
+**Typical scenario:**
+1. User starts a flow: `/flow my-flow some task`
+2. Flow runs and saves checkpoints
+3. User cancels execution (Ctrl+C)
+4. Later, user decides to continue
+5. User runs: `/flow-restore .flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-003.json`
+6. Flow resumes from the checkpoint state
+
+**Validation:**
+- The checkpoint's `flow_name` must match a loaded flow definition
+- The flow must not be disabled
+- The checkpoint file must be valid JSON
+
+**Programmatic usage:**
+
+```go
+engine := NewEngine(flow, agentStore, printer)
+err := engine.Restore(".flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-003.json")
+if err != nil {
+    return err
+}
+err = engine.Continue(ctx)
+```
 
 ## Agent Tools
 

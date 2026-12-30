@@ -164,6 +164,41 @@ func (s *Store) Exec(ctx context.Context, flowName string, input string) error {
 	return engine.Run(ctx, input)
 }
 
+// Restore restores a flow from a checkpoint file and continues execution.
+func (s *Store) Restore(ctx context.Context, checkpointPath string) error {
+	// Read checkpoint to get flow name
+	data, err := os.ReadFile(checkpointPath)
+	if err != nil {
+		return fmt.Errorf("read checkpoint: %w", err)
+	}
+
+	cp, err := CheckpointFromJSON(data)
+	if err != nil {
+		return fmt.Errorf("parse checkpoint: %w", err)
+	}
+
+	// Find the flow by name
+	f, ok := s.flows[cp.FlowName]
+	if !ok {
+		return fmt.Errorf("flow %q not found", cp.FlowName)
+	}
+
+	if f.Disable {
+		return ErrFlowDisabled
+	}
+
+	// Create engine and restore from checkpoint
+	engine := NewEngine(f, s.agentStore, s.printer)
+	engine.SetAskService(s.askService)
+
+	if err := engine.Restore(checkpointPath); err != nil {
+		return fmt.Errorf("restore checkpoint: %w", err)
+	}
+
+	// Continue execution
+	return engine.Continue(ctx)
+}
+
 // Get returns a flow by name.
 // Returns ErrFlowNotFound if the flow doesn't exist.
 func (s *Store) Get(flowName string) (*Flow, error) {

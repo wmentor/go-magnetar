@@ -16,4 +16,6 @@ type FlowStore interface {
 	List() []FlowInfo
 	// Exec executes a flow by name with the given input.
 	Exec(ctx context.Context, flowName string, input string) error
+	// Restore restores a flow from a checkpoint file and continues execution.
+	Restore(ctx context.Context, checkpointPath string) error
 }
