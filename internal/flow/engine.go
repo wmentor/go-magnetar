@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,6 +113,16 @@ func (e *Engine) Restore(checkpointPath string) error {
 	e.maxTransitions = cp.MaxTransitions
 	e.taskCounter = cp.TaskCounter
 	e.stuckTasks = cp.StuckTasks
+
+	// Extract checkpoint number from filename to continue numbering
+	// Filename format: checkpoint-NNNNNN.json (6 digits)
+	baseName := filepath.Base(checkpointPath)
+	if len(baseName) > 16 && baseName[:11] == "checkpoint-" && baseName[len(baseName)-5:] == ".json" {
+		numStr := baseName[11 : len(baseName)-5]
+		if num, err := strconv.Atoi(numStr); err == nil {
+			e.checkpointCounter = num
+		}
+	}
 
 	// Restore tasks
 	e.tasks = make(map[string]*Task, len(cp.Tasks))

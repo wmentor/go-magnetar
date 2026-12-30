@@ -122,7 +122,7 @@ func (e *Engine) saveCheckpoint() error {
 
 	// Use monotonic counter for filename to prevent overwrites within the same minute
 	e.checkpointCounter++
-	filename := fmt.Sprintf("checkpoint-%03d.json", e.checkpointCounter)
+	filename := fmt.Sprintf("checkpoint-%06d.json", e.checkpointCounter)
 	filePath := filepath.Join(checkpointDir, filename)
 
 	// Atomic write: write to temp file, then rename
