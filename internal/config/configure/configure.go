@@ -582,13 +582,13 @@ func saveRagConfig(path string, cfg *RagConfig, configDir string) error {
 }
 
 // defaultGitHubData returns the default GitHub plugin configuration data.
-// The access key references the GITHUB_TOKEN environment variable so the
+// The API key references the GITHUB_TOKEN environment variable so the
 // token itself is never written to the config file.
 func defaultGitHubData() GitHubData {
-	return GitHubData{
-		Enable:    true,
-		BaseURL:   "https://api.github.com",
-		AccessKey: "$env:GITHUB_TOKEN",
+	return GitHubData{ //nolint:gosec // a reference to the variable, not a credential.
+		Enable:  true,
+		BaseURL: "https://api.github.com",
+		APIKey:  "$env:GITHUB_TOKEN",
 	}
 }
 

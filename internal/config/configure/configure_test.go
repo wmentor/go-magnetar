@@ -393,29 +393,29 @@ func TestRenderGitHubConfig(t *testing.T) {
 		{
 			name: "enabled with env token reference",
 			data: GitHubData{
-				Enable:    true,
-				BaseURL:   "https://api.github.com",
-				AccessKey: "$env:GITHUB_TOKEN",
+				Enable:  true,
+				BaseURL: "https://api.github.com",
+				APIKey:  "$env:GITHUB_TOKEN",
 			},
 			want: []string{
 				"github:",
 				"enable: true",
 				"base_url: https://api.github.com",
-				`access_key: "$env:GITHUB_TOKEN"`,
+				`api_key: "$env:GITHUB_TOKEN"`,
 			},
 		},
 		{
 			name: "disabled with custom values",
 			data: GitHubData{
-				Enable:    false,
-				BaseURL:   "https://github.example.com/api/v3",
-				AccessKey: "my-token",
+				Enable:  false,
+				BaseURL: "https://github.example.com/api/v3",
+				APIKey:  "my-token",
 			},
 			want: []string{
 				"github:",
 				"enable: false",
 				"base_url: https://github.example.com/api/v3",
-				`access_key: "my-token"`,
+				`api_key: "my-token"`,
 			},
 			notWant: []string{"enable: true"},
 		},
@@ -459,9 +459,9 @@ func TestSaveGitHubConfig(t *testing.T) {
 		{
 			name: "save valid github config",
 			data: GitHubData{
-				Enable:    true,
-				BaseURL:   "https://api.github.com",
-				AccessKey: "$env:GITHUB_TOKEN",
+				Enable:  true,
+				BaseURL: "https://api.github.com",
+				APIKey:  "$env:GITHUB_TOKEN",
 			},
 			makeSubdir: true,
 			wantErr:    false,
@@ -469,9 +469,9 @@ func TestSaveGitHubConfig(t *testing.T) {
 		{
 			name: "missing directory returns error",
 			data: GitHubData{
-				Enable:    true,
-				BaseURL:   "https://api.github.com",
-				AccessKey: "$env:GITHUB_TOKEN",
+				Enable:  true,
+				BaseURL: "https://api.github.com",
+				APIKey:  "$env:GITHUB_TOKEN",
 			},
 			makeSubdir: false,
 			wantErr:    true,
@@ -505,7 +505,7 @@ func TestSaveGitHubConfig(t *testing.T) {
 				"github:",
 				"enable: true",
 				"base_url: https://api.github.com",
-				`access_key: "$env:GITHUB_TOKEN"`,
+				`api_key: "$env:GITHUB_TOKEN"`,
 			} {
 				if !strings.Contains(string(content), want) {
 					t.Errorf("saved github config missing %q, got:\n%s", want, content)
@@ -573,7 +573,7 @@ func TestRunGitHubPlugin(t *testing.T) {
 				"github:",
 				"enable: true",
 				"base_url: https://api.github.com",
-				`access_key: "$env:GITHUB_TOKEN"`,
+				`api_key: "$env:GITHUB_TOKEN"`,
 			} {
 				if !strings.Contains(string(content), want) {
 					t.Errorf("github config missing %q, got:\n%s", want, content)

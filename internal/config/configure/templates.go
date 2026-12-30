@@ -37,9 +37,9 @@ type RagData struct {
 
 // GitHubData holds the data for github.yml template rendering.
 type GitHubData struct {
-	Enable    bool
-	BaseURL   string
-	AccessKey string
+	Enable  bool
+	BaseURL string
+	APIKey  string
 }
 
 // GitLabData holds the data for gitlab.yml template rendering.
