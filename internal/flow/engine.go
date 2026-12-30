@@ -167,7 +167,9 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 		// Checkpoint: increment transition counter and save if triggers are met
 		e.incrementCheckpointCounter()
 		if e.shouldCheckpoint() {
-			e.saveCheckpoint()
+			if err := e.saveCheckpoint(); err != nil {
+				e.printer.Error("checkpoint save failed", "error", err)
+			}
 			e.resetCheckpointCounters()
 		}
 	}

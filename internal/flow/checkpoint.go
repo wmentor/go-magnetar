@@ -94,20 +94,19 @@ func CheckpointFromJSON(data []byte) (*Checkpoint, error) {
 
 // saveCheckpoint writes the current engine state to a JSON file.
 // The file is saved to .flow/{flow-name}-YYYY-MM-DD-HH-MM/checkpoints/checkpoint-YYYY-MM-DD-HH-MM.json
-// in the current working directory. Errors are logged but do not stop flow execution.
-func (e *Engine) saveCheckpoint() {
+// in the current working directory. Errors are returned to the caller for logging;
+// checkpoint save failures should not stop flow execution.
+func (e *Engine) saveCheckpoint() error {
 	cwd, err := os.Getwd()
 	if err != nil {
-		e.printer.Error("checkpoint: failed to get working directory", "error", err)
-		return
+		return fmt.Errorf("checkpoint: get working directory: %w", err)
 	}
 
 	// Create checkpoint directory
 	dirName := fmt.Sprintf("%s-%s", e.flow.Name, e.flowStartTime.Format("2006-01-02-15-04"))
 	checkpointDir := filepath.Join(cwd, ".flow", dirName, "checkpoints")
 	if err := os.MkdirAll(checkpointDir, 0o755); err != nil {
-		e.printer.Error("checkpoint: failed to create directory", "dir", checkpointDir, "error", err)
-		return
+		return fmt.Errorf("checkpoint: create directory %s: %w", checkpointDir, err)
 	}
 
 	// Capture timestamp once for consistency between checkpoint content and filename
@@ -119,8 +118,7 @@ func (e *Engine) saveCheckpoint() {
 	// Marshal to JSON with indentation for readability
 	jsonData, err := cp.ToJSON()
 	if err != nil {
-		e.printer.Error("checkpoint: failed to marshal JSON", "error", err)
-		return
+		return fmt.Errorf("checkpoint: marshal JSON: %w", err)
 	}
 
 	// Write to file
@@ -128,11 +126,11 @@ func (e *Engine) saveCheckpoint() {
 	filePath := filepath.Join(checkpointDir, filename)
 
 	if err := os.WriteFile(filePath, jsonData, 0o644); err != nil {
-		e.printer.Error("checkpoint: failed to write file", "file", filePath, "error", err)
-		return
+		return fmt.Errorf("checkpoint: write file %s: %w", filePath, err)
 	}
 
 	e.printer.Info("checkpoint saved", "file", filePath)
+	return nil
 }
 
 // shouldCheckpoint determines if a checkpoint should be saved based on configured triggers.
