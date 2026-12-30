@@ -732,17 +732,29 @@ This is important when the agent may call `task_state` with a marker in one cont
 - **External processing**: Feed task outputs to other tools or pipelines
 - **Audit trail**: Keep a record of what each agent produced at each step
 
-## Checkpoint Configuration
+## Checkpoints
 
-The `checkpoint` section controls when the flow engine persists task state to disk. This is useful for long-running flows where you want to ensure progress is saved periodically, allowing recovery from interruptions.
+Checkpoints save the complete flow engine state to disk at configurable intervals. They are designed for **debugging, monitoring, and future resume capability**. Checkpoints are optional and disabled by default.
+
+### Overview
+
+When enabled, the flow engine periodically writes a JSON snapshot of its entire state — all tasks, their states, contexts, transition counts, and metadata — to disk. This provides:
+
+- **Debugging**: Inspect the exact state of a flow at any point during execution
+- **Monitoring**: Track flow progress externally by reading checkpoint files
+- **Future resume**: Checkpoints are designed to support resuming interrupted flows (not yet implemented)
 
 ### Configuration
 
+Add a `checkpoint` section to your flow YAML:
+
 ```yaml
 name: my-flow
+
 checkpoint:
-  task: 5     # checkpoint every 5 completed transitions (0 = disabled)
-  time: 30s   # checkpoint if 30 seconds passed since last checkpoint (0 = disabled)
+  task: 5        # checkpoint every 5 completed transitions (0 = disabled)
+  time: 30s      # checkpoint if 30 seconds passed since last checkpoint (0 = disabled)
+
 transitions:
   - task_type: "my-flow"
     state: "new"
@@ -750,52 +762,187 @@ transitions:
     prompt: "Do work"
 ```
 
-### Parameters
+#### Parameters
 
 | Parameter | Type | Description |
 |---|---|---|
-| `task` | int | Checkpoint every N completed transitions. Set to `0` to disable (default). |
-| `time` | duration | Checkpoint if this duration has passed since the last checkpoint. Set to `0` to disable (default). |
+| `task` | int | Checkpoint after every N completed transitions. `0` disables this trigger (default). |
+| `time` | duration | Checkpoint if this duration has passed since the last checkpoint. `0` disables this trigger (default). Accepts Go duration strings: `"30s"`, `"1m"`, `"5m"`, etc. |
 
-### Behavior
+Both triggers can be used independently or together. If the `checkpoint` section is omitted entirely, no checkpoints are created (backward compatible).
 
-- **Both triggers are optional**: If the `checkpoint` section is omitted entirely, no checkpoints are created (backward compatible).
-- **Zero values disable the trigger**: Setting `task: 0` or `time: 0` disables that specific trigger while keeping the other active.
-- **Multiple triggers**: When both `task` and `time` are set, checkpoints are created when **either** condition is met.
-- **Negative values are rejected**: The validation layer rejects negative values with clear error messages including the flow name.
+### Checkpoint Location
+
+Checkpoints are saved in the `.flow/` directory in the current working directory, alongside task results saved by the `save` transition flag:
+
+```
+.flow/{flow-name}-YYYY-MM-DD-HH-MM/checkpoints/
+```
+
+**Filename format:**
+
+```
+checkpoint-YYYY-MM-DD-HH-MM.json
+```
+
+The timestamp in the directory name is the flow start time; the timestamp in the filename is the checkpoint creation time. Multiple checkpoints can exist for a single flow execution.
+
+**Example path:**
+
+```
+.flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-2024-01-15-14-32.json
+```
+
+### Checkpoint Content
+
+Each checkpoint is a human-readable, indented JSON file containing the complete engine state:
+
+```json
+{
+  "flow_name": "my-flow",
+  "flow_start_time": "2024-01-15T14:30:00Z",
+  "checkpoint_time": "2024-01-15T14:32:15Z",
+  "max_transitions": 10,
+  "task_counter": 5,
+  "stuck_tasks": [],
+  "tasks": [
+    {
+      "id": "task-000001",
+      "type": "my-flow",
+      "state": "explored",
+      "description": "Implement feature X",
+      "context": [
+        {"Source": "explorer", "Data": "Found 3 files to modify..."},
+        {"Source": "task_state", "Data": "State changed to explored"}
+      ],
+      "transition_counts": {
+        "my-flow:new:explorer": 1,
+        "my-flow:explored:gocoder": 1
+      }
+    },
+    {
+      "id": "task-000002",
+      "type": "sub-task",
+      "state": "completed",
+      "description": "Sub-task description",
+      "context": [...],
+      "transition_counts": {...}
+    }
+  ]
+}
+```
+
+**Fields:**
+
+| Field | Description |
+|---|---|
+| `flow_name` | Name of the flow |
+| `flow_start_time` | When the flow started executing |
+| `checkpoint_time` | When this checkpoint was saved |
+| `max_transitions` | Global transition limit per rule |
+| `task_counter` | Internal counter for unique task ID generation |
+| `stuck_tasks` | List of task IDs that exceeded their transition limit |
+| `tasks` | Complete list of all tasks with their current state, context, and transition counts |
+
+### Trigger Behavior
+
+**Task-based trigger (`task: N`):**
+- Counts completed transitions (successful agent executions that did not result in stuck/failed states)
+- After every Nth completed transition, a checkpoint is saved
+- The transition counter resets to 0 after a checkpoint is saved
+
+**Time-based trigger (`time: duration`):**
+- Checks elapsed time since the last checkpoint (or since flow start if no checkpoint has been saved)
+- If the specified duration has passed, a checkpoint is saved
+- The timer resets after a checkpoint is saved
+
+**Combined behavior:**
+- Both triggers work independently — whichever condition is met first fires the checkpoint
+- If both conditions are met simultaneously (e.g., the Nth transition also happens after the time threshold), only one checkpoint is saved
+- After a checkpoint is saved, both the task counter and the time timer reset
 
 ### Examples
 
-**Checkpoint every 10 transitions:**
+#### Example 1: Task-based checkpointing
+
+Checkpoint every 3 transitions — useful for flows with predictable step counts:
+
 ```yaml
+name: scan-flow
+
 checkpoint:
-  task: 10
+  task: 3  # checkpoint every 3 transitions
+
+transitions:
+  - task_type: "scan-flow"
+    state: "new"
+    agent: scanner
+    prompt: |
+      Scan targets:
+      {{task.description}}
+      Use task_state to update state.
+
+  - task_type: "scan-flow"
+    state: "scanned"
+    agent: analyzer
+    prompt: |
+      Analyze results:
+      {{task.context}}
+      Use task_state to mark complete.
 ```
 
-**Checkpoint every 60 seconds:**
+#### Example 2: Time-based checkpointing
+
+Checkpoint every 5 minutes — useful for long-running flows where transition count is unpredictable:
+
 ```yaml
+name: long-running-flow
+
 checkpoint:
-  time: 60s
+  time: 5m  # checkpoint every 5 minutes
+
+transitions:
+  - task_type: "long-running-flow"
+    state: "new"
+    agent: worker
+    prompt: |
+      Process data:
+      {{task.description}}
+      Use task_state to update state.
 ```
 
-**Checkpoint every 5 transitions OR every 30 seconds (whichever comes first):**
+#### Example 3: Both triggers
+
+Checkpoint every 10 transitions OR every 2 minutes, whichever comes first — provides both activity-based and time-based safety nets:
+
 ```yaml
+name: critical-flow
+
 checkpoint:
-  task: 5
-  time: 30s
+  task: 10  # checkpoint every 10 transitions
+  time: 2m  # or every 2 minutes, whichever comes first
+
+transitions:
+  - task_type: "critical-flow"
+    state: "new"
+    agent: processor
+    prompt: |
+      Critical processing:
+      {{task.description}}
+      Use task_state to update state.
 ```
 
-**No checkpointing (default behavior):**
-```yaml
-# Omit the checkpoint section entirely, or:
-checkpoint:
-  task: 0
-  time: 0
-```
+### Error Handling
+
+Checkpoint save failures are **non-fatal**:
+
+- If a checkpoint cannot be saved (file system errors, permission issues, disk full), the error is logged via the printer's error output
+- The flow continues execution normally — checkpoint failures never stop or interrupt the flow
+- The task counter and time timer still reset after a failed checkpoint attempt, so the engine does not retry immediately
 
 ### Validation
 
-The flow validation layer (`internal/flow/validate.go`) checks checkpoint configuration:
+The flow validation layer (`internal/flow/validate.go`) checks checkpoint configuration at load time:
 
 - `checkpoint.task` must be non-negative (≥ 0)
 - `checkpoint.time` must be non-negative (≥ 0)
@@ -805,6 +952,16 @@ Invalid configurations produce errors like:
 flow "my-flow": checkpoint.task must be non-negative, got -1
 flow "my-flow": checkpoint.time must be non-negative, got -5s
 ```
+
+### Future Use
+
+Checkpoints are designed to support future **"resume from checkpoint"** functionality:
+
+- The JSON format contains all information needed to reconstruct the engine state
+- External tools can parse checkpoint files to inspect flow progress
+- A future `--resume` flag could restore engine state from the latest checkpoint and continue execution
+
+Current implementation saves state for debugging and monitoring. The resume feature will be added in a future release.
 
 ## Agent Tools
 
