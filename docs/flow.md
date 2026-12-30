@@ -812,8 +812,8 @@ Each checkpoint is a human-readable, indented JSON file containing the complete 
       "state": "explored",
       "description": "Implement feature X",
       "context": [
-        {"Source": "explorer", "Data": "Found 3 files to modify..."},
-        {"Source": "task_state", "Data": "State changed to explored"}
+        {"source": "explorer", "data": "Found 3 files to modify..."},
+        {"source": "task_state", "data": "State changed to explored"}
       ],
       "transition_counts": {
         "my-flow:new:explorer": 1,
@@ -1444,6 +1444,7 @@ Use ↑/↓ to navigate and Tab to insert the selected command.
 | `errors.go` | Error definitions (`ErrFlowNotFound`, `ErrTaskStuck`, etc.) |
 | `store.go` | Flow loading from YAML, listing, execution |
 | `engine.go` | Execution engine, transition matching, stuck detection |
+| `checkpoint.go` | `Checkpoint` and `TaskState` types, JSON serialization/deserialization, checkpoint save logic |
 | `validate.go` | Flow validation (required fields, initial transition) |
 | `context.go` | Context injection for `task_state` tool access |
 | `agent_adapter.go` | `AgentAdapter` and `Agent` interfaces |

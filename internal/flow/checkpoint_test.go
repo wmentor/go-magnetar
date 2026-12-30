@@ -99,7 +99,7 @@ func TestEngine_Checkpoint_TaskTrigger(t *testing.T) {
 	data, err := os.ReadFile(checkpointFile)
 	require.NoError(t, err)
 
-	var checkpoint checkpointData
+	var checkpoint Checkpoint
 	err = json.Unmarshal(data, &checkpoint)
 	require.NoError(t, err)
 
@@ -378,7 +378,7 @@ func TestEngine_Checkpoint_Content(t *testing.T) {
 	data, err := os.ReadFile(checkpointFile)
 	require.NoError(t, err)
 
-	var checkpoint checkpointData
+	var checkpoint Checkpoint
 	err = json.Unmarshal(data, &checkpoint)
 	require.NoError(t, err)
 
@@ -642,4 +642,317 @@ func TestEngine_IncrementCheckpointCounter(t *testing.T) {
 
 	engine.incrementCheckpointCounter()
 	assert.Equal(t, 3, engine.checkpointTransitionCount)
+}
+
+func TestCheckpoint_ToJSON(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		checkpoint *Checkpoint
+		wantErr    bool
+	}{
+		{
+			name: "empty checkpoint",
+			checkpoint: &Checkpoint{
+				FlowName:       "test-flow",
+				FlowStartTime:  time.Now(),
+				CheckpointTime: time.Now(),
+				MaxTransitions: 10,
+				TaskCounter:    0,
+				StuckTasks:     []string{},
+				Tasks:          []TaskState{},
+			},
+			wantErr: false,
+		},
+		{
+			name: "checkpoint with tasks",
+			checkpoint: &Checkpoint{
+				FlowName:       "test-flow",
+				FlowStartTime:  time.Now(),
+				CheckpointTime: time.Now(),
+				MaxTransitions: 10,
+				TaskCounter:    2,
+				StuckTasks:     []string{"task-000001"},
+				Tasks: []TaskState{
+					{
+						ID:          "task-000001",
+						Type:        "test-flow",
+						State:       "completed",
+						Description: "Test task",
+						Context: []ContextEntry{
+							{Source: "agent1", Data: "response data"},
+						},
+						TransitionCounts: map[string]int{
+							"test-flow:new:agent1": 1,
+						},
+					},
+					{
+						ID:               "task-000002",
+						Type:             "test-flow",
+						State:            "new",
+						Description:      "Another task",
+						Context:          []ContextEntry{},
+						TransitionCounts: map[string]int{},
+					},
+				},
+			},
+			wantErr: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := tt.checkpoint.ToJSON()
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.NotEmpty(t, data)
+
+			// Verify JSON is indented (contains newlines and spaces)
+			assert.Contains(t, string(data), "\n")
+			assert.Contains(t, string(data), "  ")
+		})
+	}
+}
+
+func TestCheckpointFromJSON(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		json    string
+		wantErr bool
+	}{
+		{
+			name: "valid empty checkpoint",
+			json: `{
+  "flow_name": "test-flow",
+  "flow_start_time": "2024-01-01T00:00:00Z",
+  "checkpoint_time": "2024-01-01T00:01:00Z",
+  "max_transitions": 10,
+  "task_counter": 0,
+  "stuck_tasks": [],
+  "tasks": []
+}`,
+			wantErr: false,
+		},
+		{
+			name: "valid checkpoint with tasks",
+			json: `{
+  "flow_name": "test-flow",
+  "flow_start_time": "2024-01-01T00:00:00Z",
+  "checkpoint_time": "2024-01-01T00:01:00Z",
+  "max_transitions": 10,
+  "task_counter": 2,
+  "stuck_tasks": ["task-000001"],
+  "tasks": [
+    {
+      "id": "task-000001",
+      "type": "test-flow",
+      "state": "completed",
+      "description": "Test task",
+      "context": [
+        {"source": "agent1", "data": "response data"}
+      ],
+      "transition_counts": {
+        "test-flow:new:agent1": 1
+      }
+    }
+  ]
+}`,
+			wantErr: false,
+		},
+		{
+			name:    "invalid JSON",
+			json:    `{invalid json}`,
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cp, err := CheckpointFromJSON([]byte(tt.json))
+			if tt.wantErr {
+				assert.Error(t, err)
+				assert.Nil(t, cp)
+				return
+			}
+			require.NoError(t, err)
+			assert.NotNil(t, cp)
+			assert.Equal(t, "test-flow", cp.FlowName)
+		})
+	}
+}
+
+func TestCheckpoint_RoundTrip(t *testing.T) {
+	t.Parallel()
+
+	// Create a checkpoint
+	original := &Checkpoint{
+		FlowName:       "test-flow",
+		FlowStartTime:  time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+		CheckpointTime: time.Date(2024, 1, 1, 0, 1, 0, 0, time.UTC),
+		MaxTransitions: 10,
+		TaskCounter:    2,
+		StuckTasks:     []string{"task-000001"},
+		Tasks: []TaskState{
+			{
+				ID:          "task-000001",
+				Type:        "test-flow",
+				State:       "completed",
+				Description: "Test task",
+				Context: []ContextEntry{
+					{Source: "agent1", Data: "response data"},
+					{Source: "task_state", Data: "state changed"},
+				},
+				TransitionCounts: map[string]int{
+					"test-flow:new:agent1": 1,
+				},
+			},
+			{
+				ID:               "task-000002",
+				Type:             "test-flow",
+				State:            "new",
+				Description:      "Another task",
+				Context:          []ContextEntry{},
+				TransitionCounts: map[string]int{},
+			},
+		},
+	}
+
+	// Serialize to JSON
+	data, err := original.ToJSON()
+	require.NoError(t, err)
+
+	// Deserialize from JSON
+	restored, err := CheckpointFromJSON(data)
+	require.NoError(t, err)
+
+	// Verify all fields match
+	assert.Equal(t, original.FlowName, restored.FlowName)
+	assert.Equal(t, original.FlowStartTime.Unix(), restored.FlowStartTime.Unix())
+	assert.Equal(t, original.CheckpointTime.Unix(), restored.CheckpointTime.Unix())
+	assert.Equal(t, original.MaxTransitions, restored.MaxTransitions)
+	assert.Equal(t, original.TaskCounter, restored.TaskCounter)
+	assert.Equal(t, original.StuckTasks, restored.StuckTasks)
+	assert.Len(t, restored.Tasks, len(original.Tasks))
+
+	for i := range original.Tasks {
+		assert.Equal(t, original.Tasks[i].ID, restored.Tasks[i].ID)
+		assert.Equal(t, original.Tasks[i].Type, restored.Tasks[i].Type)
+		assert.Equal(t, original.Tasks[i].State, restored.Tasks[i].State)
+		assert.Equal(t, original.Tasks[i].Description, restored.Tasks[i].Description)
+		assert.Equal(t, original.Tasks[i].Context, restored.Tasks[i].Context)
+		assert.Equal(t, original.Tasks[i].TransitionCounts, restored.Tasks[i].TransitionCounts)
+	}
+}
+
+func TestNewCheckpointFromEngine(t *testing.T) {
+	t.Parallel()
+
+	// Create a minimal engine with tasks
+	f := &Flow{
+		Name: "test-flow",
+	}
+	engine := &Engine{
+		flow:           f,
+		tasks:          make(map[string]*Task),
+		maxTransitions: 10,
+		taskCounter:    2,
+		stuckTasks:     []string{"task-000001"},
+		flowStartTime:  time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+
+	// Add a task
+	engine.tasks["task-000001"] = &Task{
+		ID:          "task-000001",
+		Type:        "test-flow",
+		State:       "completed",
+		Description: "Test task",
+		Context: []ContextEntry{
+			{Source: "agent1", Data: "response"},
+		},
+		TransitionCounts: map[string]int{
+			"test-flow:new:agent1": 1,
+		},
+	}
+
+	// Create checkpoint with a fixed time
+	checkpointTime := time.Date(2024, 1, 1, 0, 1, 0, 0, time.UTC)
+	cp := newCheckpointFromEngine(engine, checkpointTime)
+
+	// Verify checkpoint captures engine state
+	assert.Equal(t, "test-flow", cp.FlowName)
+	assert.Equal(t, 10, cp.MaxTransitions)
+	assert.Equal(t, 2, cp.TaskCounter)
+	assert.Equal(t, []string{"task-000001"}, cp.StuckTasks)
+	assert.Len(t, cp.Tasks, 1)
+	assert.Equal(t, "task-000001", cp.Tasks[0].ID)
+	assert.Equal(t, "completed", cp.Tasks[0].State)
+	assert.Len(t, cp.Tasks[0].Context, 1)
+	assert.Equal(t, "agent1", cp.Tasks[0].Context[0].Source)
+	assert.Equal(t, 1, cp.Tasks[0].TransitionCounts["test-flow:new:agent1"])
+
+	// Verify CheckpointTime matches the provided time
+	assert.Equal(t, checkpointTime, cp.CheckpointTime)
+}
+
+func TestNewCheckpointFromEngine_SortedTasks(t *testing.T) {
+	t.Parallel()
+
+	// Create an engine with multiple tasks
+	f := &Flow{
+		Name: "test-flow",
+	}
+	engine := &Engine{
+		flow:           f,
+		tasks:          make(map[string]*Task),
+		maxTransitions: 10,
+		taskCounter:    3,
+		stuckTasks:     []string{},
+		flowStartTime:  time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+
+	// Add tasks in non-sorted order
+	engine.tasks["task-000003"] = &Task{
+		ID:          "task-000003",
+		Type:        "test-flow",
+		State:       "new",
+		Description: "Third task",
+		Context:     []ContextEntry{},
+		TransitionCounts: map[string]int{},
+	}
+	engine.tasks["task-000001"] = &Task{
+		ID:          "task-000001",
+		Type:        "test-flow",
+		State:       "completed",
+		Description: "First task",
+		Context:     []ContextEntry{},
+		TransitionCounts: map[string]int{},
+	}
+	engine.tasks["task-000002"] = &Task{
+		ID:          "task-000002",
+		Type:        "test-flow",
+		State:       "running",
+		Description: "Second task",
+		Context:     []ContextEntry{},
+		TransitionCounts: map[string]int{},
+	}
+
+	// Create checkpoint
+	checkpointTime := time.Date(2024, 1, 1, 0, 1, 0, 0, time.UTC)
+	cp := newCheckpointFromEngine(engine, checkpointTime)
+
+	// Verify tasks are sorted by ID
+	assert.Len(t, cp.Tasks, 3)
+	assert.Equal(t, "task-000001", cp.Tasks[0].ID)
+	assert.Equal(t, "task-000002", cp.Tasks[1].ID)
+	assert.Equal(t, "task-000003", cp.Tasks[2].ID)
 }
