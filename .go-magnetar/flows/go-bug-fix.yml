@@ -2,6 +2,9 @@ name: go-bug-fix
 description: "Bug fix workflow: explore → fix → review (with rework loop if issues found)"
 disable: false
 
+checkpoint:
+  task: 1
+
 hide:
    tool: true
 

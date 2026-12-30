@@ -2,6 +2,9 @@ name: go-scan-project
 description: "Repository scan: decompose → scan groups → aggregate results"
 disable: false
 
+checkpoint:
+  task: 1
+
 hide:
    tool: true
 

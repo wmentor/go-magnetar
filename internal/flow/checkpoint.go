@@ -3,11 +3,16 @@ package flow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
 )
+
+// maxCheckpoints is the maximum number of checkpoint files to keep.
+// Older checkpoints are removed when this limit is exceeded.
+const maxCheckpoints = 10
 
 // Checkpoint represents the complete engine state for JSON serialization.
 // It captures all information needed to potentially resume a flow execution.
@@ -44,9 +49,7 @@ func newCheckpointFromEngine(e *Engine, checkpointTime time.Time) *Checkpoint {
 
 		// Copy transition counts to avoid sharing the underlying map
 		tc := make(map[string]int, len(task.TransitionCounts))
-		for k, v := range task.TransitionCounts {
-			tc[k] = v
-		}
+		maps.Copy(tc, task.TransitionCounts)
 
 		tasks = append(tasks, TaskState{
 			ID:               task.ID,
@@ -93,18 +96,14 @@ func CheckpointFromJSON(data []byte) (*Checkpoint, error) {
 }
 
 // saveCheckpoint writes the current engine state to a JSON file.
-// The file is saved to .flow/{flow-name}-YYYY-MM-DD-HH-MM/checkpoints/checkpoint-YYYY-MM-DD-HH-MM.json
-// in the current working directory. Errors are returned to the caller for logging;
+// The file is saved to .flow/{flow-name}-YYYY-MM-DD-HH-MM/checkpoints/checkpoint-NNN.json
+// in the fixed working directory. Uses atomic write (write to temp, then rename)
+// to prevent corruption. Errors are returned to the caller for logging;
 // checkpoint save failures should not stop flow execution.
 func (e *Engine) saveCheckpoint() error {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("checkpoint: get working directory: %w", err)
-	}
-
 	// Create checkpoint directory
 	dirName := fmt.Sprintf("%s-%s", e.flow.Name, e.flowStartTime.Format("2006-01-02-15-04"))
-	checkpointDir := filepath.Join(cwd, ".flow", dirName, "checkpoints")
+	checkpointDir := filepath.Join(e.workDir, ".flow", dirName, "checkpoints")
 	if err := os.MkdirAll(checkpointDir, 0o755); err != nil {
 		return fmt.Errorf("checkpoint: create directory %s: %w", checkpointDir, err)
 	}
@@ -121,15 +120,71 @@ func (e *Engine) saveCheckpoint() error {
 		return fmt.Errorf("checkpoint: marshal JSON: %w", err)
 	}
 
-	// Write to file
-	filename := fmt.Sprintf("checkpoint-%s.json", now.Format("2006-01-02-15-04"))
+	// Use monotonic counter for filename to prevent overwrites within the same minute
+	e.checkpointCounter++
+	filename := fmt.Sprintf("checkpoint-%03d.json", e.checkpointCounter)
 	filePath := filepath.Join(checkpointDir, filename)
 
-	if err := os.WriteFile(filePath, jsonData, 0o644); err != nil {
-		return fmt.Errorf("checkpoint: write file %s: %w", filePath, err)
+	// Atomic write: write to temp file, then rename
+	tmpFile := filePath + ".tmp"
+	if err := os.WriteFile(tmpFile, jsonData, 0o644); err != nil {
+		return fmt.Errorf("checkpoint: write temp file %s: %w", tmpFile, err)
+	}
+	if err := os.Rename(tmpFile, filePath); err != nil {
+		// Clean up temp file on rename failure
+		os.Remove(tmpFile)
+		return fmt.Errorf("checkpoint: rename %s to %s: %w", tmpFile, filePath, err)
 	}
 
 	e.printer.Info("checkpoint saved", "file", filePath)
+
+	// Rotate old checkpoints: keep only the most recent maxCheckpoints files
+	if err := e.rotateCheckpoints(checkpointDir); err != nil {
+		// Log but don't fail — rotation is best-effort
+		e.printer.Error("checkpoint rotation failed", "error", err)
+	}
+
+	return nil
+}
+
+// rotateCheckpoints removes old checkpoint files, keeping only the most recent maxCheckpoints.
+func (e *Engine) rotateCheckpoints(checkpointDir string) error {
+	entries, err := os.ReadDir(checkpointDir)
+	if err != nil {
+		return fmt.Errorf("read checkpoint directory: %w", err)
+	}
+
+	// Collect checkpoint files (not .tmp files)
+	var checkpointFiles []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		// Skip temp files and non-checkpoint files
+		if len(name) < 12 || name[:11] != "checkpoint-" || name[len(name)-5:] != ".json" {
+			continue
+		}
+		checkpointFiles = append(checkpointFiles, name)
+	}
+
+	// If within limit, nothing to do
+	if len(checkpointFiles) <= maxCheckpoints {
+		return nil
+	}
+
+	// Sort by name (monotonic counter ensures chronological order)
+	sort.Strings(checkpointFiles)
+
+	// Remove oldest files
+	filesToRemove := len(checkpointFiles) - maxCheckpoints
+	for i := range filesToRemove {
+		filePath := filepath.Join(checkpointDir, checkpointFiles[i])
+		if err := os.Remove(filePath); err != nil {
+			return fmt.Errorf("remove old checkpoint %s: %w", filePath, err)
+		}
+	}
+
 	return nil
 }
 
