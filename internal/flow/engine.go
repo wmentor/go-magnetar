@@ -190,11 +190,66 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 	return e.executeLoop(ctx)
 }
 
+// showRestoreHint displays a hint message with the restore command if checkpoints are enabled.
+func (e *Engine) showRestoreHint() {
+	// Check if checkpoints are enabled
+	if e.flow.Checkpoint.Task == 0 && e.flow.Checkpoint.Time == 0 {
+		return
+	}
+
+	// Find the latest checkpoint file
+	latestCheckpoint := e.findLatestCheckpoint()
+	if latestCheckpoint == "" {
+		return
+	}
+
+	// Display restore hint
+	e.printer.Info("Flow interrupted. To resume, run:")
+	e.printer.Info(fmt.Sprintf("/flow-restore %s", latestCheckpoint))
+}
+
+// findLatestCheckpoint finds the most recent checkpoint file for the current flow.
+func (e *Engine) findLatestCheckpoint() string {
+	if e.workDir == "" {
+		return ""
+	}
+
+	// Build checkpoint directory pattern
+	dirName := fmt.Sprintf("%s-%s", e.flow.Name, e.flowStartTime.Format("2006-01-02-15-04"))
+	checkpointDir := filepath.Join(e.workDir, ".flow", dirName, "checkpoints")
+
+	// Read checkpoint directory
+	entries, err := os.ReadDir(checkpointDir)
+	if err != nil {
+		return ""
+	}
+
+	// Find checkpoint files and sort them
+	var checkpointFiles []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasPrefix(entry.Name(), "checkpoint-") && strings.HasSuffix(entry.Name(), ".json") {
+			checkpointFiles = append(checkpointFiles, entry.Name())
+		}
+	}
+
+	if len(checkpointFiles) == 0 {
+		return ""
+	}
+
+	// Sort by name (monotonic counter ensures chronological order)
+	sort.Strings(checkpointFiles)
+
+	// Return the latest checkpoint (last in sorted order)
+	return filepath.Join(checkpointDir, checkpointFiles[len(checkpointFiles)-1])
+}
+
 // executeLoop is the common execution loop used by both Run() and Continue().
 func (e *Engine) executeLoop(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			// Try to show restore hint if checkpoints are enabled
+			e.showRestoreHint()
 			return ctx.Err()
 		default:
 		}
