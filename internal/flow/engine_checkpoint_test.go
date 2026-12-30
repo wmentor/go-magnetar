@@ -799,23 +799,17 @@ func TestEngine_Checkpoint_FileNaming(t *testing.T) {
 }
 
 func TestEngine_Checkpoint_ErrorHandling(t *testing.T) {
-	// Note: No t.Parallel() because this test uses os.Chdir
+	t.Parallel()
 
 	// Test that checkpoint errors don't stop flow execution
-	// We simulate a checkpoint error by changing to a non-existent directory
+	// We simulate a checkpoint error by creating a file named ".flow"
+	// which prevents MkdirAll from creating a directory with the same name
 
-	originalWd, err := os.Getwd()
-	require.NoError(t, err)
-	defer os.Chdir(originalWd)
-
-	// Create a temporary directory, then change to it and delete it
-	// This will cause os.Getwd() to fail or checkpoint writes to fail
 	tmpDir := t.TempDir()
-	err = os.Chdir(tmpDir)
-	require.NoError(t, err)
 
-	// Remove the directory while we're in it - this will cause checkpoint save to fail
-	err = os.RemoveAll(tmpDir)
+	// Create a file named ".flow" to block directory creation
+	flowFile := filepath.Join(tmpDir, ".flow")
+	err := os.WriteFile(flowFile, []byte("blocker"), 0o644)
 	require.NoError(t, err)
 
 	f := &Flow{
@@ -850,6 +844,9 @@ func TestEngine_Checkpoint_ErrorHandling(t *testing.T) {
 
 	p := printer.New(io.Discard, false)
 	engine := NewEngine(f, store, p)
+
+	// Set workDir to tmpDir where .flow file blocks checkpoint directory creation
+	engine.workDir = tmpDir
 
 	// Run the flow - checkpoint will fail but flow should complete
 	err = engine.Run(context.Background(), "test")

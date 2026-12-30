@@ -162,11 +162,14 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 	e.flowStartTime = time.Now()
 
 	// Fix working directory at flow start for consistent checkpoint and task result paths
-	cwd, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("get working directory: %w", err)
+	// Skip if already set (e.g., by tests via setWorkDir)
+	if e.workDir == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return fmt.Errorf("get working directory: %w", err)
+		}
+		e.workDir = cwd
 	}
-	e.workDir = cwd
 
 	// Initialize checkpoint tracking
 	e.initCheckpoint()
