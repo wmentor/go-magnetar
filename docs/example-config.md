@@ -81,7 +81,7 @@ gitlab:
 github:
   enable: false
   base_url: https://api.github.com
-  access_key: YOUR_API_KEY
+  api_key: YOUR_API_KEY
 
 # Proxy settings (optional, applies to all HTTP clients)
 web:
@@ -228,7 +228,7 @@ rag:
 github:
   enable: true
   base_url: https://api.github.com
-  access_key: $env:GITHUB_TOKEN
+  api_key: $env:GITHUB_TOKEN
 
 confluence:
   enable: true

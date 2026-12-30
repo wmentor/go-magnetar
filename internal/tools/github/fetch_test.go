@@ -24,6 +24,9 @@
 // when the caller's context is cancelled. So do the requests that FetchIssue
 // and FetchPullRequest send after their first one, each with its own timeout.
 //
+// The github.yml files are loaded with the real config, to check that the token
+// they refer to reaches the request.
+//
 // Tests follow table-driven patterns with t.Parallel() for concurrent execution.
 
 package github
@@ -35,6 +38,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -45,6 +50,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wmentor/go-magnetar/internal/config"
+	"github.com/wmentor/go-magnetar/internal/config/configure"
 	"github.com/wmentor/go-magnetar/internal/plugin/testdata"
 	"github.com/wmentor/go-magnetar/internal/printer"
 	printerdata "github.com/wmentor/go-magnetar/internal/printer/testdata"
@@ -526,6 +533,62 @@ func TestFetchSendsRequestsToBaseURL(t *testing.T) {
 		baseURL + testRepositoryPath,
 		baseURL + testRepositoryPath + "/readme",
 	}, urls)
+}
+
+// TestFetchSendsTokenFromConfigFiles checks that every github.yml names the key
+// the tools read. It cannot use t.Parallel() because it sets GITHUB_TOKEN via
+// t.Setenv.
+func TestFetchSendsTokenFromConfigFiles(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", testGitHubToken)
+
+	shipped, err := os.ReadFile("../../template/templates/plugins/github.yml")
+	require.NoError(t, err)
+	example, err := os.ReadFile("../../../configs/plugins/github.yml")
+	require.NoError(t, err)
+	setup, err := configure.RenderGitHubConfig(configure.GitHubData{
+		Enable:  true,
+		BaseURL: testGitHubBaseURL,
+		APIKey:  "$env:GITHUB_TOKEN",
+	})
+	require.NoError(t, err)
+
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "shipped with the program", content: string(shipped)},
+		{name: "configs directory", content: string(example)},
+		{name: "written by --setup", content: setup},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "plugins"), 0o755))
+			configPath := filepath.Join(dir, "config.yml")
+			require.NoError(t, os.WriteFile(configPath, []byte("version: \"1.0\"\n"), 0o600))
+			// The plugin is off in the shipped files.
+			enabled := strings.Replace(tt.content, "enable: false", "enable: true", 1)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "plugins", "github.yml"), []byte(enabled), 0o600))
+
+			cfg, err := config.Load(configPath)
+			require.NoError(t, err)
+
+			client := testdata.NewClient(t)
+			client.EXPECT().Do(mock.Anything).RunAndReturn(func(req *http.Request) (*http.Response, error) {
+				assert.Equal(t, "Bearer "+testGitHubToken, req.Header.Get("Authorization"))
+				return response(http.StatusOK, testAdvisoryJSON), nil
+			})
+			factory := testdata.NewClientFactory(t)
+			factory.EXPECT().Get().Return(client)
+			factory.EXPECT().Put(client).Return()
+			prt := printerdata.NewPrinter(t)
+			prt.EXPECT().ToolCall(printer.IconSearch, "github_advisory", "advisory", testAdvisoryID).Return()
+
+			_, err = New(cfg, prt, factory, nil).FetchAdvisory(context.Background(), testAdvisoryID)
+			require.NoError(t, err)
+		})
+	}
 }
 
 func TestFetchRepositoryReadmeFollowsCallerContext(t *testing.T) {

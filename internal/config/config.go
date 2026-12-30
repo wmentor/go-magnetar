@@ -52,7 +52,7 @@ func defaultValues() map[string]any {
 		"gitlab.base_url":            "",                      // GitLab base URL (optional)
 		"gitlab.api_key":             "",                      // GitLab API key (optional)
 		"github.base_url":            "",                      // GitHub base URL (optional)
-		"github.access_key":          "",                      // GitHub access key (optional)
+		"github.api_key":             "",                      // GitHub API key (optional)
 		"github.enable":              false,                   // enable GitHub integration (default: false)
 		"ssh.enable":                 false,                   // enable SSH execution (default: false)
 		"ssh.user":                   "",                      // SSH username (optional, defaults to current user)

@@ -186,7 +186,7 @@ All plugins are disabled by default. Enable a plugin by setting `enable: true`:
 |---|---|---|
 | `enable` | boolean | Enable/disable GitHub fetching (default: `false`) |
 | `base_url` | string | GitHub API base URL (default: `https://api.github.com`) |
-| `access_key` | string | GitHub access token |
+| `api_key` | string | GitHub access token |
 
 #### Mask (`mask`)
 
