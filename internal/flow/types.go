@@ -54,6 +54,6 @@ type Task struct {
 
 // ContextEntry represents a single context entry in a task.
 type ContextEntry struct {
-	Source string
-	Data   string
+	Source string `json:"source"`
+	Data   string `json:"data"`
 }
