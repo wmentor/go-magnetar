@@ -48,5 +48,13 @@ func validateFlow(f *Flow) error {
 		return fmt.Errorf("flow %q: no transition found for initial state (task_type=%q, state=\"new\"): %w", f.Name, f.Name, ErrNoInitialTransition)
 	}
 
+	// Validate checkpoint configuration
+	if f.Checkpoint.Task < 0 {
+		return fmt.Errorf("flow %q: checkpoint.task must be non-negative, got %d", f.Name, f.Checkpoint.Task)
+	}
+	if f.Checkpoint.Time < 0 {
+		return fmt.Errorf("flow %q: checkpoint.time must be non-negative, got %v", f.Name, f.Checkpoint.Time)
+	}
+
 	return nil
 }

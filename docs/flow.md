@@ -61,6 +61,12 @@ hide:
 # Global limit of transitions per rule (default: 10 if not specified)
 max_transitions_per_rule: 3
 
+# Checkpoint configuration: when to persist task state to disk
+# Both triggers are optional; zero values disable the corresponding trigger
+checkpoint:
+  task: 5     # checkpoint every 5 completed transitions (0 = disabled)
+  time: 30s   # checkpoint if 30 seconds passed since last checkpoint (0 = disabled)
+
 transitions:
   # Initial transition: task_type MUST match the flow name, state MUST be "new"
   - task_type: "dev-workflow"
@@ -726,6 +732,80 @@ This is important when the agent may call `task_state` with a marker in one cont
 - **External processing**: Feed task outputs to other tools or pipelines
 - **Audit trail**: Keep a record of what each agent produced at each step
 
+## Checkpoint Configuration
+
+The `checkpoint` section controls when the flow engine persists task state to disk. This is useful for long-running flows where you want to ensure progress is saved periodically, allowing recovery from interruptions.
+
+### Configuration
+
+```yaml
+name: my-flow
+checkpoint:
+  task: 5     # checkpoint every 5 completed transitions (0 = disabled)
+  time: 30s   # checkpoint if 30 seconds passed since last checkpoint (0 = disabled)
+transitions:
+  - task_type: "my-flow"
+    state: "new"
+    agent: worker
+    prompt: "Do work"
+```
+
+### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `task` | int | Checkpoint every N completed transitions. Set to `0` to disable (default). |
+| `time` | duration | Checkpoint if this duration has passed since the last checkpoint. Set to `0` to disable (default). |
+
+### Behavior
+
+- **Both triggers are optional**: If the `checkpoint` section is omitted entirely, no checkpoints are created (backward compatible).
+- **Zero values disable the trigger**: Setting `task: 0` or `time: 0` disables that specific trigger while keeping the other active.
+- **Multiple triggers**: When both `task` and `time` are set, checkpoints are created when **either** condition is met.
+- **Negative values are rejected**: The validation layer rejects negative values with clear error messages including the flow name.
+
+### Examples
+
+**Checkpoint every 10 transitions:**
+```yaml
+checkpoint:
+  task: 10
+```
+
+**Checkpoint every 60 seconds:**
+```yaml
+checkpoint:
+  time: 60s
+```
+
+**Checkpoint every 5 transitions OR every 30 seconds (whichever comes first):**
+```yaml
+checkpoint:
+  task: 5
+  time: 30s
+```
+
+**No checkpointing (default behavior):**
+```yaml
+# Omit the checkpoint section entirely, or:
+checkpoint:
+  task: 0
+  time: 0
+```
+
+### Validation
+
+The flow validation layer (`internal/flow/validate.go`) checks checkpoint configuration:
+
+- `checkpoint.task` must be non-negative (≥ 0)
+- `checkpoint.time` must be non-negative (≥ 0)
+
+Invalid configurations produce errors like:
+```
+flow "my-flow": checkpoint.task must be non-negative, got -1
+flow "my-flow": checkpoint.time must be non-negative, got -5s
+```
+
 ## Agent Tools
 
 ### `task_state` — change current task state
@@ -1251,6 +1331,7 @@ Flow validation (`validate.go`) checks:
 2. At least one transition exists
 3. Each transition has non-empty `task_type`, `state`, `agent`, and `prompt`
 4. At least one transition matches the initial state: `task_type = flow.Name` and `state = "new"`
+5. Checkpoint configuration is valid: `checkpoint.task >= 0` and `checkpoint.time >= 0`
 
 Invalid flows are logged and skipped during loading.
 
