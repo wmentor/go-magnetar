@@ -20,24 +20,13 @@ func (fb *FlexibleBool) UnmarshalJSON(data []byte) error {
 	// Try to unmarshal as string
 	var str string
 	if err := json.Unmarshal(data, &str); err == nil {
-		switch str {
-		case "true", "1", "yes", "y", "on", "True", "TRUE":
+		switch strings.ToLower(str) {
+		case "true", "1", "yes", "y", "on", "ok":
 			*fb = FlexibleBool(true)
 			return nil
-		case "false", "0", "no", "n", "off", "False", "FALSE":
+		case "false", "0", "no", "n", "off":
 			*fb = FlexibleBool(false)
 			return nil
-		case "YES", "NO", "ON", "OFF", "Y", "N":
-			// Convert to lowercase and check
-			lowerStr := strings.ToLower(str)
-			switch lowerStr {
-			case "yes", "y", "on":
-				*fb = FlexibleBool(true)
-				return nil
-			case "no", "n", "off":
-				*fb = FlexibleBool(false)
-				return nil
-			}
 		}
 		// Try to parse as integer
 		if val, err := strconv.Atoi(str); err == nil {

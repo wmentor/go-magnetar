@@ -304,6 +304,12 @@ func TestFlexibleBool_StringVariations(t *testing.T) {
 		{"string y uppercase", "Y", true},
 		{"string on lowercase", "on", true},
 		{"string on uppercase", "ON", true},
+		{"string true odd case", "tRuE", true},
+		{"string yes mixed case", "Yes", true},
+		{"string yes odd case", "yEs", true},
+		{"string on mixed case", "On", true},
+		{"string ok lowercase", "ok", true},
+		{"string ok uppercase", "OK", true},
 
 		// False variations
 		{"string false lowercase", "false", false},
@@ -316,6 +322,9 @@ func TestFlexibleBool_StringVariations(t *testing.T) {
 		{"string n uppercase", "N", false},
 		{"string off lowercase", "off", false},
 		{"string off uppercase", "OFF", false},
+		{"string false odd case", "fAlSe", false},
+		{"string no mixed case", "No", false},
+		{"string off mixed case", "Off", false},
 	}
 
 	for _, tt := range tests {
