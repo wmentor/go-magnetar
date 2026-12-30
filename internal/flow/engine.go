@@ -39,6 +39,10 @@ type Engine struct {
 	// instead of the terminal printer, which must never read stdin in ACP mode.
 	// Nil keeps the legacy printer-based approval with free-text feedback.
 	askService plugin.AskService
+
+	// Checkpoint tracking fields
+	checkpointTransitionCount int       // Counter for task-based checkpoint trigger
+	lastCheckpointTime        time.Time // Time of last checkpoint (or flow start if none saved)
 }
 
 // NewEngine creates a new flow engine.
@@ -57,6 +61,12 @@ func NewEngine(flow *Flow, agentStore AgentAdapter, p printer.Printer) *Engine {
 	}
 }
 
+// initCheckpoint initializes checkpoint tracking fields at the start of flow execution.
+func (e *Engine) initCheckpoint() {
+	e.checkpointTransitionCount = 0
+	e.lastCheckpointTime = e.flowStartTime
+}
+
 // SetAskService installs the human approval service used for human_check
 // transitions. It must be called before Run. When set, approvals are requested
 // via the service (e.g. the ACP client's permission dialog) instead of the
@@ -70,6 +80,9 @@ func (e *Engine) SetAskService(svc plugin.AskService) {
 func (e *Engine) Run(ctx context.Context, initialInput string) error {
 	// Record flow start time for save directory naming
 	e.flowStartTime = time.Now()
+
+	// Initialize checkpoint tracking
+	e.initCheckpoint()
 
 	// Reset flow progress when flow completes (success or error)
 	defer e.printer.SetFlowProgress(0, 0)
@@ -149,6 +162,13 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 				activeTask.TransitionCounts[key] = savedCount
 				continue
 			}
+		}
+
+		// Checkpoint: increment transition counter and save if triggers are met
+		e.incrementCheckpointCounter()
+		if e.shouldCheckpoint() {
+			e.saveCheckpoint()
+			e.resetCheckpointCounters()
 		}
 	}
 }
