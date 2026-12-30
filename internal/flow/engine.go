@@ -34,6 +34,9 @@ type Engine struct {
 	// flowStartTime records when the flow started, used for save directory naming
 	flowStartTime time.Time
 
+	// workDir is the working directory fixed at Run() start, used for checkpoint and task result paths
+	workDir string
+
 	// askService routes human_check approvals. When set (ACP mode), the
 	// approval is requested via the service (outgoing session/request_permission)
 	// instead of the terminal printer, which must never read stdin in ACP mode.
@@ -43,6 +46,7 @@ type Engine struct {
 	// Checkpoint tracking fields
 	checkpointTransitionCount int       // Counter for task-based checkpoint trigger
 	lastCheckpointTime        time.Time // Time of last checkpoint (or flow start if none saved)
+	checkpointCounter         int       // Monotonic counter for checkpoint filenames
 }
 
 // NewEngine creates a new flow engine.
@@ -76,10 +80,82 @@ func (e *Engine) SetAskService(svc plugin.AskService) {
 	e.askService = svc
 }
 
+// Restore restores engine state from a checkpoint file.
+// Used when a flow was cancelled and the user wants to continue from where it stopped.
+// After Restore, call Continue to resume execution.
+func (e *Engine) Restore(checkpointPath string) error {
+	// Fix working directory at restore time
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("get working directory: %w", err)
+	}
+	e.workDir = cwd
+
+	// Read checkpoint file
+	data, err := os.ReadFile(checkpointPath)
+	if err != nil {
+		return fmt.Errorf("checkpoint: read file %s: %w", checkpointPath, err)
+	}
+
+	cp, err := CheckpointFromJSON(data)
+	if err != nil {
+		return err
+	}
+
+	// Validate checkpoint belongs to this flow
+	if cp.FlowName != e.flow.Name {
+		return fmt.Errorf("checkpoint: flow name mismatch: checkpoint is for %q, engine is for %q", cp.FlowName, e.flow.Name)
+	}
+
+	// Restore engine state
+	e.flowStartTime = cp.FlowStartTime
+	e.maxTransitions = cp.MaxTransitions
+	e.taskCounter = cp.TaskCounter
+	e.stuckTasks = cp.StuckTasks
+
+	// Restore tasks
+	e.tasks = make(map[string]*Task, len(cp.Tasks))
+	for _, ts := range cp.Tasks {
+		task := &Task{
+			ID:               ts.ID,
+			Type:             ts.Type,
+			State:            ts.State,
+			Description:      ts.Description,
+			Context:          ts.Context,
+			TransitionCounts: ts.TransitionCounts,
+		}
+		e.tasks[ts.ID] = task
+	}
+
+	// Initialize checkpoint tracking
+	e.checkpointTransitionCount = 0
+	e.lastCheckpointTime = cp.CheckpointTime
+	e.checkpointCounter = 0 // Will be incremented on next save
+
+	e.printer.Info("checkpoint restored", "file", checkpointPath, "tasks", len(cp.Tasks))
+	return nil
+}
+
+// Continue resumes flow execution after Restore.
+// Continues from the state saved in the checkpoint.
+func (e *Engine) Continue(ctx context.Context) error {
+	// Reset flow progress when flow completes (success or error)
+	defer e.printer.SetFlowProgress(0, 0)
+
+	return e.executeLoop(ctx)
+}
+
 // Run executes the flow starting with an initial task.
 func (e *Engine) Run(ctx context.Context, initialInput string) error {
 	// Record flow start time for save directory naming
 	e.flowStartTime = time.Now()
+
+	// Fix working directory at flow start for consistent checkpoint and task result paths
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("get working directory: %w", err)
+	}
+	e.workDir = cwd
 
 	// Initialize checkpoint tracking
 	e.initCheckpoint()
@@ -100,7 +176,11 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 
 	e.tasks[initialTask.ID] = initialTask
 
-	// Execution loop
+	return e.executeLoop(ctx)
+}
+
+// executeLoop is the common execution loop used by both Run() and Continue().
+func (e *Engine) executeLoop(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -169,8 +249,9 @@ func (e *Engine) Run(ctx context.Context, initialInput string) error {
 		if e.shouldCheckpoint() {
 			if err := e.saveCheckpoint(); err != nil {
 				e.printer.Error("checkpoint save failed", "error", err)
+			} else {
+				e.resetCheckpointCounters()
 			}
-			e.resetCheckpointCounters()
 		}
 	}
 }
@@ -451,15 +532,10 @@ func (e *Engine) addContextEntry(task *Task, source, data string) {
 }
 
 // saveTaskResult writes the agent's response to .flow/<flow-name>-YYYY-MM-DD-HH-MM/<task-id>-<state>.txt
-// in the current working directory. The directory is created if it does not exist.
+// in the fixed working directory. The directory is created if it does not exist.
 func (e *Engine) saveTaskResult(task *Task, transition *Transition, response string) error {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("get working directory: %w", err)
-	}
-
 	dirName := fmt.Sprintf("%s-%s", e.flow.Name, e.flowStartTime.Format("2006-01-02-15-04"))
-	dir := filepath.Join(cwd, ".flow", dirName)
+	dir := filepath.Join(e.workDir, ".flow", dirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create flow directory: %w", err)
 	}

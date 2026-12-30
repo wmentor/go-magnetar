@@ -5,6 +5,9 @@ disable: false
 hide:
    tool: true
 
+checkpoint:
+  task: 1
+
 task_types:
   - go-scan-project
   - scan-group

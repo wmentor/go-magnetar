@@ -2,6 +2,9 @@ name: go-dev-epic
 description: "Epic development workflow: explore → decompose into features → implement/review/document each feature (no per-feature exploration)"
 disable: false
 
+checkpoint:
+  task: 1
+
 task_types:
   - go-dev-epic      # priority 0: epic-level tasks
   - epic-feature     # priority 1: feature sub-tasks

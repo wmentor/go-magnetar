@@ -2,6 +2,9 @@ name: go-dev-feature
 description: "Standard development workflow: explore → implement → review → document → final review"
 disable: false
 
+checkpoint:
+  task: 1
+
 hide:
    tool: true
 
