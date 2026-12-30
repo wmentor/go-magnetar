@@ -782,15 +782,15 @@ Checkpoints are saved in the `.flow/` directory in the current working directory
 **Filename format:**
 
 ```
-checkpoint-NNN.json
+checkpoint-NNNNNN.json
 ```
 
-Where `NNN` is a monotonically increasing counter (e.g., `checkpoint-001.json`, `checkpoint-002.json`). The timestamp in the directory name is the flow start time. Multiple checkpoints can exist for a single flow execution.
+Where `NNNNNN` is a monotonically increasing counter with 6 digits (e.g., `checkpoint-000001.json`, `checkpoint-000002.json`). The timestamp in the directory name is the flow start time. Multiple checkpoints can exist for a single flow execution.
 
 **Example path:**
 
 ```
-.flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-003.json
+.flow/my-flow-2024-01-15-14-30/checkpoints/checkpoint-000003.json
 ```
 
 ### Checkpoint Content
