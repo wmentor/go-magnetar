@@ -28,6 +28,10 @@ func (m *mockFlowStore) Exec(ctx context.Context, flowName string, input string)
 	return nil
 }
 
+func (m *mockFlowStore) Restore(ctx context.Context, checkpointPath string) error {
+	return nil
+}
+
 type mockHub struct{}
 
 func (h *mockHub) RegisterChatCommand(cmd plugin.ChatCommand)      {}
