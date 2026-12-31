@@ -48,6 +48,7 @@ import (
 	_ "github.com/wmentor/go-magnetar/internal/plugins/last_response"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/mcpclient"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/rag"
+	_ "github.com/wmentor/go-magnetar/internal/plugins/skill"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/slack"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/smtp"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/system"
