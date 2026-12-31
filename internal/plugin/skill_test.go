@@ -22,6 +22,7 @@ func TestSkill_Clone(t *testing.T) {
 				Description: "test description",
 				Content:     "test content",
 				Enable:      true,
+				Location:    "/path/to/skill",
 			},
 		},
 		{
@@ -63,6 +64,10 @@ func TestSkill_Clone(t *testing.T) {
 
 			if cloned.Enable != tt.skill.Enable {
 				t.Errorf("Enable: got %v, want %v", cloned.Enable, tt.skill.Enable)
+			}
+
+			if cloned.Location != tt.skill.Location {
+				t.Errorf("Location: got %q, want %q", cloned.Location, tt.skill.Location)
 			}
 
 			if cloned == tt.skill {

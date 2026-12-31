@@ -93,11 +93,13 @@ func (st *Store) loadSkill(filename string) {
 	}
 
 	if metadata.Name != "" {
+		loc, _ := filepath.Abs(filepath.Dir(filename))
 		st.skills[metadata.Name] = &plugin.Skill{
 			Name:        metadata.Name,
 			Description: metadata.Description,
 			Content:     texts[2],
 			Enable:      !metadata.Disable,
+			Location:    loc,
 		}
 	}
 }
