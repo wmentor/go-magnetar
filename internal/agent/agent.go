@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"slices"
@@ -32,6 +33,8 @@ const (
 
 	// ReservedOutputFraction is the share of context budget reserved for the model reply (20%).
 	ReservedOutputFraction = 5
+
+	genericAgentName = "generic"
 )
 
 // TotalGeneratedTokens tracks the cumulative number of tokens (completion tokens
@@ -157,6 +160,38 @@ func New(agentName string, state *plugin.State, opts *AgentOpts) (*Agent, error)
 	language := cfg.String("language")
 
 	systemContent := strings.ReplaceAll(a.Prompt, "{{LANGUAGE}}", language)
+
+	if agentName == genericAgentName { //nolint:nestif // ok.
+		if list, err := state.SkillStore.List(context.Background()); err == nil && len(list) > 0 {
+			res := make([]*plugin.Skill, 0, len(list))
+			for _, v := range list {
+				if v.Enable {
+					res = append(res, v)
+				}
+			}
+			if len(res) > 0 {
+				var sb strings.Builder
+				sb.WriteString("\n\n<available_skills>\n")
+				for _, v := range res {
+					sb.WriteString("\t<skill>\n\t\t<name>")
+					if err = xml.EscapeText(&sb, []byte(v.Name)); err != nil {
+						return nil, fmt.Errorf("build available skills error: %w", err)
+					}
+					if _, err = sb.WriteString("</name>\n\t\t<description>"); err != nil {
+						return nil, fmt.Errorf("build available skills error: %w", err)
+					}
+					if err = xml.EscapeText(&sb, []byte(v.Description)); err != nil {
+						return nil, fmt.Errorf("build available skills error: %w", err)
+					}
+					if _, err = sb.WriteString("</description>\n\t</skill>\n"); err != nil {
+						return nil, fmt.Errorf("build available skills error: %w", err)
+					}
+				}
+				sb.WriteString("</available_skills>\n")
+				systemContent += sb.String()
+			}
+		}
+	}
 
 	if a.LoadContext {
 		if name, content, ok := loadProjectContext(state.Root); ok {
