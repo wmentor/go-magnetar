@@ -7,6 +7,7 @@ package testdata
 import (
 	"context"
 
+	"github.com/sashabaranov/go-openai"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
@@ -115,6 +116,78 @@ func (_c *Agent_Ask_Call) Return(s string, err error) *Agent_Ask_Call {
 }
 
 func (_c *Agent_Ask_Call) RunAndReturn(run func(ctx context.Context, state *plugin.State, input string) (string, error)) *Agent_Ask_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// AskWithMessages provides a mock function for the type Agent
+func (_mock *Agent) AskWithMessages(ctx context.Context, state *plugin.State, messages []openai.ChatCompletionMessage) (string, error) {
+	ret := _mock.Called(ctx, state, messages)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AskWithMessages")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *plugin.State, []openai.ChatCompletionMessage) (string, error)); ok {
+		return returnFunc(ctx, state, messages)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *plugin.State, []openai.ChatCompletionMessage) string); ok {
+		r0 = returnFunc(ctx, state, messages)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *plugin.State, []openai.ChatCompletionMessage) error); ok {
+		r1 = returnFunc(ctx, state, messages)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Agent_AskWithMessages_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AskWithMessages'
+type Agent_AskWithMessages_Call struct {
+	*mock.Call
+}
+
+// AskWithMessages is a helper method to define mock.On call
+//   - ctx context.Context
+//   - state *plugin.State
+//   - messages []openai.ChatCompletionMessage
+func (_e *Agent_Expecter) AskWithMessages(ctx any, state any, messages any) *Agent_AskWithMessages_Call {
+	return &Agent_AskWithMessages_Call{Call: _e.mock.On("AskWithMessages", ctx, state, messages)}
+}
+
+func (_c *Agent_AskWithMessages_Call) Run(run func(ctx context.Context, state *plugin.State, messages []openai.ChatCompletionMessage)) *Agent_AskWithMessages_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *plugin.State
+		if args[1] != nil {
+			arg1 = args[1].(*plugin.State)
+		}
+		var arg2 []openai.ChatCompletionMessage
+		if args[2] != nil {
+			arg2 = args[2].([]openai.ChatCompletionMessage)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Agent_AskWithMessages_Call) Return(s string, err error) *Agent_AskWithMessages_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *Agent_AskWithMessages_Call) RunAndReturn(run func(ctx context.Context, state *plugin.State, messages []openai.ChatCompletionMessage) (string, error)) *Agent_AskWithMessages_Call {
 	_c.Call.Return(run)
 	return _c
 }

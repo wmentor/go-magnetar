@@ -633,6 +633,26 @@ func (b *Agent) AskLoop(ctx context.Context, userInput string, loopCfg *AskLoopC
 	return b.askLoopNonStreaming(ctx, userInput, loopCfg)
 }
 
+// AskLoopWithMessages executes the ask loop with pre-built messages already injected.
+// Unlike AskLoop, this method does not append a user message - the messages parameter
+// should already contain the complete message sequence to send to the LLM.
+// If loopCfg.StreamHandler is non-nil, streaming mode is used.
+func (b *Agent) AskLoopWithMessages(ctx context.Context, messages []openai.ChatCompletionMessage, loopCfg *AskLoopConfig) (string, error) {
+	// Compact BEFORE appending synthetic messages to ensure they are not compacted away
+	b.CompactIfNeeded(ctx)
+
+	// Append pre-built messages to history
+	for _, msg := range messages {
+		b.appendMessage(msg)
+	}
+
+	// Call the regular loop with empty userInput to skip user message append
+	if loopCfg.StreamHandler != nil {
+		return b.askLoopStreaming(ctx, "", loopCfg)
+	}
+	return b.askLoopNonStreaming(ctx, "", loopCfg)
+}
+
 // askLoopNonStreaming executes the ask loop using non-streaming API calls.
 func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopCfg *AskLoopConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Hour)
@@ -646,10 +666,14 @@ func (b *Agent) askLoopNonStreaming(ctx context.Context, userInput string, loopC
 
 	b.CompactIfNeeded(ctx)
 
-	b.appendMessage(openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleUser,
-		Content: userInput,
-	})
+	// Only append user message if userInput is not empty
+	// (empty means messages were already injected via AskLoopWithMessages)
+	if userInput != "" {
+		b.appendMessage(openai.ChatCompletionMessage{
+			Role:    openai.ChatMessageRoleUser,
+			Content: userInput,
+		})
+	}
 
 	beginIndex := len(b.messages)
 
@@ -891,10 +915,14 @@ func (b *Agent) askLoopStreaming(ctx context.Context, userInput string, loopCfg 
 
 	b.CompactIfNeeded(ctx)
 
-	b.appendMessage(openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleUser,
-		Content: userInput,
-	})
+	// Only append user message if userInput is not empty
+	// (empty means messages were already injected via AskLoopWithMessages)
+	if userInput != "" {
+		b.appendMessage(openai.ChatCompletionMessage{
+			Role:    openai.ChatMessageRoleUser,
+			Content: userInput,
+		})
+	}
 
 	beginIndex := len(b.messages)
 

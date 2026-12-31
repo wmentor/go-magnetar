@@ -152,21 +152,29 @@ When a skill is applied via `/skill <name>` command:
 /skill <name> [optional_text]
   └── handleCommand() → ChatCommand.Execute()
         └── state.SkillStore.Get(ctx, skillName)
-              └── makeApplySkillMessage(skill, optionalText)
-                    └── Return ChatCommandResponse{Content: skill_output}
-                          └── Line = cmdResponse.Content (line 629 in agent.go)
-                                └── a.Ask(line) (line 639 in agent.go)
-                                      └── LLM processes skill output as user input
+              └── Build synthetic messages:
+                    1. User message (optional_text or default instruction)
+                    2. Assistant message with tool call to "skill" tool
+                    3. Tool message with skill content
+              └── Return ChatCommandResponse{Messages: []ChatCompletionMessage}
+                    └── TUI Update() detects msg.messages
+                          └── startSendWithMessages(messages)
+                                └── agent.AskWithMessages(ctx, messages, loopCfg)
+                                      └── CompactIfNeeded() — compact BEFORE appending
+                                      └── Append messages to history
+                                      └── askLoopNonStreaming/Streaming("", ...)
+                                            └── LLM processes skill as if it called the tool
 ```
 
 ### Skill Output Handling
 
-Skill results are treated as direct user input and passed to the LLM without tool calls:
+Skill results are injected as synthetic messages that simulate the LLM having called the `skill` tool itself:
 
-1. Skill output replaces the command input
-2. No tools are invoked unless explicitly instructed by the skill
-3. Skill results bypass the search/tool workflow
-4. The LLM responds directly to the skill output
+1. Three messages are injected: user → assistant tool call → tool result
+2. The skill content appears as a tool response, not a user message
+3. History compaction runs BEFORE message injection to protect skill content
+4. The LLM treats the skill instructions as a tool result it retrieved
+5. This produces more reliable adherence to skill instructions than plain text injection
 
 ### Skill Priority
 
@@ -423,21 +431,29 @@ When a skill is applied via `/skill <name>` command:
 /skill <name> [optional_text]
   └── handleCommand() → ChatCommand.Execute()
         └── state.SkillStore.Get(ctx, skillName)
-              └── makeApplySkillMessage(skill, optionalText)
-                    └── Return ChatCommandResponse{Content: skill_output}
-                          └── Line = cmdResponse.Content (line 629 in agent.go)
-                                └── a.Ask(line) (line 639 in agent.go)
-                                      └── LLM processes skill output as user input
+              └── Build synthetic messages:
+                    1. User message (optional_text or default instruction)
+                    2. Assistant message with tool call to "skill" tool
+                    3. Tool message with skill content
+              └── Return ChatCommandResponse{Messages: []ChatCompletionMessage}
+                    └── TUI Update() detects msg.messages
+                          └── startSendWithMessages(messages)
+                                └── agent.AskWithMessages(ctx, messages, loopCfg)
+                                      └── CompactIfNeeded() — compact BEFORE appending
+                                      └── Append messages to history
+                                      └── askLoopNonStreaming/Streaming("", ...)
+                                            └── LLM processes skill as if it called the tool
 ```
 
 ### Skill Output Handling
 
-Skill results are treated as direct user input and passed to the LLM without tool calls:
+Skill results are injected as synthetic messages that simulate the LLM having called the `skill` tool itself:
 
-1. Skill output replaces the command input
-2. No tools are invoked unless explicitly instructed by the skill
-3. Skill results bypass the search/tool workflow
-4. The LLM responds directly to the skill output
+1. Three messages are injected: user → assistant tool call → tool result
+2. The skill content appears as a tool response, not a user message
+3. History compaction runs BEFORE message injection to protect skill content
+4. The LLM treats the skill instructions as a tool result it retrieved
+5. This produces more reliable adherence to skill instructions than plain text injection
 
 ### Skill Priority
 
@@ -502,10 +518,15 @@ type ChatCommandInput struct {
 }
 
 type ChatCommandResponse struct {
-    Content string // If not an empty string, it will be passed to the LLM.
-    Stdout  string // If not an empty string, it will be printed to stdout.
-    Exit    bool   // Exit flag.
-    NoLog   bool   // Don't save response to store.
+    Content  string                         // If not empty, passed to the LLM for processing
+    Stdout   string                         // If not empty, printed to the user
+    Exit     bool                           // Exit flag
+    Clear    bool                           // Clear the terminal screen
+    NoLog    bool                           // Don't save response to store
+    Streamed bool                           // Response was already streamed via StreamHandler
+    Raw      bool                           // If true, Stdout is rendered as raw text (no markdown)
+    Language string                         // Programming language for syntax highlighting
+    Messages []openai.ChatCompletionMessage // Pre-built messages to inject into agent history
 }
 
 type ChatCommand struct {

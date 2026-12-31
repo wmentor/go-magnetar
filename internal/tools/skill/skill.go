@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 	"github.com/wmentor/go-magnetar/internal/printer"
@@ -51,15 +50,8 @@ func (t *Tool) FetchSkill(ctx context.Context, params *Params) (any, error) {
 		return nil, fmt.Errorf("skill %q is disabled", params.Name)
 	}
 
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "Skill name: %s\n", skill.Name)
-	fmt.Fprintf(&sb, "Skill directory: %s\n", skill.Location)
-	sb.WriteString("Note: Resolve all relative paths mentioned in the skill instructions against the Skill directory above.\n\n")
-	sb.WriteString("Skill content:\n")
-	sb.WriteString(skill.Content)
-
 	return &tools.Response{
 		Status: tools.StatusOK,
-		Result: sb.String(),
+		Result: skill.String(),
 	}, nil
 }

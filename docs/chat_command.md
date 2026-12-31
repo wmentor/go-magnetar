@@ -597,9 +597,9 @@ Loaded skill: coding
 - Completion works even when cursor is not at the end of the line (e.g., `/skill cod| text` completes the skill name)
 - After completing a skill name, subsequent Tab presses fall back to file path completion
 
-The skill content is applied as system instructions to the model, and the conversation continues with the new context.
+When a skill is loaded, the command injects synthetic messages into the conversation history that simulate the LLM having called the `skill` tool itself. This produces more reliable adherence to skill instructions than plain text injection. The skill content is protected from immediate compaction even in long conversations.
 
-See [docs/skill.md](./skill.md) for complete skill documentation.
+See [docs/skill.md](./skill.md) for complete skill documentation, including how skill content is applied to the conversation.
 
 ## /timing Command
 
