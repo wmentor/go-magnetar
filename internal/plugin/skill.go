@@ -9,6 +9,7 @@ type Skill struct {
 	Description string
 	Content     string
 	Enable      bool
+	Location    string
 }
 
 func (s *Skill) Clone() *Skill {
@@ -17,6 +18,7 @@ func (s *Skill) Clone() *Skill {
 		Description: s.Description,
 		Content:     s.Content,
 		Enable:      s.Enable,
+		Location:    s.Location,
 	}
 }
 

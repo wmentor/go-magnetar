@@ -48,6 +48,11 @@ func TestStore(t *testing.T) {
 			t.Error("expected skill to be enabled")
 		}
 
+		expectedLoc, _ := filepath.Abs(testDataDir)
+		if skills[0].Location != expectedLoc {
+			t.Errorf("Location: got %q, want %q", skills[0].Location, expectedLoc)
+		}
+
 		skillPtr := skills[0]
 		if skillPtr == nil {
 			t.Fatal("skill pointer is nil")
@@ -169,5 +174,10 @@ func TestStoreLoadsACRLFSkillWithBOM(t *testing.T) {
 	}
 	if len(skills) != 1 || skills[0].Name != "crlf-skill" {
 		t.Fatalf("expected the CRLF skill to load, got %+v", skills)
+	}
+
+	expectedLoc, _ := filepath.Abs(dir)
+	if skills[0].Location != expectedLoc {
+		t.Errorf("Location: got %q, want %q", skills[0].Location, expectedLoc)
 	}
 }

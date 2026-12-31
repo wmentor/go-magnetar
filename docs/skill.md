@@ -40,6 +40,16 @@ Skill content goes here...
 | `description` | string | Yes | Brief description of what the skill does |
 | `disable` | boolean | No | Set to `true` to disable the skill (default: `false`) |
 
+### Runtime Fields
+
+The following fields are set automatically when skills are loaded and are not user-configurable:
+
+| Field | Type | Description |
+|---|---|---|
+| `location` | string | Absolute path to the directory containing the `SKILL.md` file |
+
+The `location` field is useful for future features that may need to reference files relative to the skill directory (e.g., templates, scripts, or auxiliary data files).
+
 ## Skill Content Structure
 
 The skill content is divided into several sections:

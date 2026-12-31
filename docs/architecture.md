@@ -545,6 +545,7 @@ type Skill struct {
     Description string
     Content     string
     Enable      bool
+    Location    string  // Absolute path to the directory containing SKILL.md
 }
 ```
 
