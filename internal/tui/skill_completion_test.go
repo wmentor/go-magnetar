@@ -30,15 +30,15 @@ func TestSkillTabCompletionScenarios(t *testing.T) {
 			expectedTarget:  "",
 		},
 		{
-			name:            "exact /sk without space (alias)",
+			name:            "exact /sk without space (removed alias)",
 			input:           "/sk",
-			expectSkillComp: true,
+			expectSkillComp: false,
 			expectedTarget:  "",
 		},
 		{
-			name:            "exact /SK without space (alias case-insensitive)",
+			name:            "exact /SK without space (removed alias, case-insensitive)",
 			input:           "/SK",
-			expectSkillComp: true,
+			expectSkillComp: false,
 			expectedTarget:  "",
 		},
 		{
@@ -50,7 +50,7 @@ func TestSkillTabCompletionScenarios(t *testing.T) {
 		{
 			name:            "/sk with trailing space",
 			input:           "/sk ",
-			expectSkillComp: true,
+			expectSkillComp: false,
 			expectedTarget:  "",
 		},
 		{
@@ -62,7 +62,7 @@ func TestSkillTabCompletionScenarios(t *testing.T) {
 		{
 			name:            "/sk with partial arg",
 			input:           "/sk cod",
-			expectSkillComp: true,
+			expectSkillComp: false,
 			expectedTarget:  "cod",
 		},
 		{
@@ -127,7 +127,7 @@ func TestSkillTabCompletionScenarios(t *testing.T) {
 				targetWord = words[len(words)-1]
 			}
 
-			isSkillCmd := strings.EqualFold(words[0], "/skill") || strings.EqualFold(words[0], "/sk")
+			isSkillCmd := strings.EqualFold(words[0], "/skill")
 			isSkillNameCompletion := isSkillCmd && (len(words) == 1 || (len(words) == 2 && !isNewArg))
 
 			// Apply the fix logic
@@ -175,11 +175,6 @@ func TestSkillCompletionWithSingleMatch(t *testing.T) {
 			expected: "/skill coding-assistant",
 		},
 		{
-			name:     "single match for 'coding-a' with /sk",
-			input:    "/sk coding-a",
-			expected: "/sk coding-assistant",
-		},
-		{
 			name:     "single match for 'deb'",
 			input:    "/skill deb",
 			expected: "/skill debugging",
@@ -200,7 +195,7 @@ func TestSkillCompletionWithSingleMatch(t *testing.T) {
 			isNewArg := text[len(text)-1] == ' '
 			targetWord := words[len(words)-1]
 
-			isSkillCmd := strings.EqualFold(words[0], "/skill") || strings.EqualFold(words[0], "/sk")
+			isSkillCmd := strings.EqualFold(words[0], "/skill")
 			isSkillNameCompletion := isSkillCmd && (len(words) == 1 || (len(words) == 2 && !isNewArg))
 			if isSkillNameCompletion && len(words) == 1 && !isNewArg {
 				targetWord = ""
@@ -254,12 +249,6 @@ func TestSkillCompletionWithMultipleMatches(t *testing.T) {
 			expectedCommonPfx: "cod",
 		},
 		{
-			name:              "partial 'cod' with /sk returns 2",
-			input:             "/sk cod",
-			expectedCount:     2,
-			expectedCommonPfx: "cod",
-		},
-		{
 			name:              "partial 'd' returns 1 (debugging)",
 			input:             "/skill d",
 			expectedCount:     1,
@@ -287,7 +276,7 @@ func TestSkillCompletionWithMultipleMatches(t *testing.T) {
 				targetWord = words[len(words)-1]
 			}
 
-			isSkillCmd := strings.EqualFold(words[0], "/skill") || strings.EqualFold(words[0], "/sk")
+			isSkillCmd := strings.EqualFold(words[0], "/skill")
 			isSkillNameCompletion := isSkillCmd && (len(words) == 1 || (len(words) == 2 && !isNewArg))
 			if isSkillNameCompletion && len(words) == 1 && !isNewArg {
 				targetWord = ""

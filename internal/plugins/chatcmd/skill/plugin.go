@@ -26,7 +26,6 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 
 	hub.RegisterChatCommand(plugin.ChatCommand{
 		Name:    "skill",
-		Aliases: []string{"sk"},
 		Help:    "List available skills or load/activate a skill",
 		Execute: p.executeSkill,
 	})
