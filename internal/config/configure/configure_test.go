@@ -2,10 +2,14 @@ package configure
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wmentor/go-magnetar/internal/printer"
+	"github.com/wmentor/go-magnetar/internal/template"
 )
 
 func TestLoad(t *testing.T) {
@@ -69,6 +73,35 @@ profiles:
 				}
 				if profile.LLM.BaseURL != "https://api.example.com/v1" {
 					t.Errorf("expected base_url 'https://api.example.com/v1', got %s", profile.LLM.BaseURL)
+				}
+			},
+		},
+		{
+			name: "default profile without LLM settings",
+			setup: func(t *testing.T) string {
+				t.Helper()
+				path := filepath.Join(t.TempDir(), "config.yml")
+				content := `version: "1.0"
+profiles:
+  default:
+    web:
+      proxy:
+        http: http://proxy.example.com:8080
+`
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			},
+			wantErr: false,
+			validateCfg: func(t *testing.T, cfg *Config) {
+				t.Helper()
+				want := Profile{
+					LLM: LLMConfig{BaseURL: "https://api.openai.com/v1", Model: "gpt-4o", Context: 128000, Temperature: 0.3, TopP: 0.95},
+					Web: WebConfig{Proxy: ProxyConfig{HTTP: "http://proxy.example.com:8080"}},
+				}
+				if got := cfg.Profiles["default"]; got != want {
+					t.Errorf("default profile = %+v, want %+v", got, want)
 				}
 			},
 		},
@@ -320,6 +353,109 @@ compact:
 	profile := cfg.Profiles["default"]
 	if profile.LLM.APIKey != "test-key-12345" {
 		t.Errorf("llm.api_key changed: got %s, want test-key-12345", profile.LLM.APIKey)
+	}
+
+	// Change what the wizard asks for: the rest of the file has to stay
+	profile.LLM.BaseURL = "https://new.example.com/v1"
+	profile.LLM.APIKey = "new-key"
+	profile.LLM.Model = "new-model"
+	profile.LLM.Context = 2000
+	cfg.Profiles["default"] = profile
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	want := strings.NewReplacer(
+		"https://api.openai.com/v1", "https://new.example.com/v1",
+		"test-key-12345", "new-key",
+		"gpt-4", "new-model",
+		"128000", "2000",
+	).Replace(content)
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Errorf("saved config = %s\nwant %s", got, want)
+	}
+}
+
+// TestRunExistingConfig runs the wizard in a config directory as go-magnetar
+// creates it. It cannot use t.Parallel() because it sets GITHUB_TOKEN and
+// GITLAB_TOKEN via t.Setenv and replaces os.Stdin.
+func TestRunExistingConfig(t *testing.T) {
+	// A variable that isn't set is an empty key: no network, see runWithStdin.
+	const own = `version: "1.0"
+
+language: german   # for the team
+profile: default
+
+profiles:
+  work:
+    llm:
+      api_key: work-key
+
+  default:
+    llm:
+      api_key: $env:GO_MAGNETAR_TEST_OLD   # mine
+      base_url: https://api.example.com/v1
+      model: my-model
+`
+
+	tests := []struct {
+		name    string
+		content string // of config.yml, empty for a new install
+		answer  string // to the first question, the API key
+		want    string
+	}{
+		{
+			name:   "new install",
+			answer: "$env:GO_MAGNETAR_TEST_NEW",
+			want:   newInstall(t, "$env:GO_MAGNETAR_TEST_NEW"),
+		},
+		{
+			name:    "own settings, only Enter",
+			content: own,
+			want:    own,
+		},
+		{
+			name:    "the key is under api, only Enter",
+			content: strings.Replace(own, "api_key: $env", "api:\n        key: $env", 1),
+			want:    strings.Replace(own, "api_key: $env", "api:\n        key: $env", 1),
+		},
+		{
+			name:    "own settings, new API key",
+			content: own,
+			answer:  "$env:GO_MAGNETAR_TEST_NEW",
+			want:    strings.Replace(own, "GO_MAGNETAR_TEST_OLD", "GO_MAGNETAR_TEST_NEW", 1),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GITHUB_TOKEN", "")
+			t.Setenv("GITLAB_TOKEN", "")
+
+			dir := filepath.Join(t.TempDir(), "config")
+			if err := template.EnsureConfigDir(dir, printer.New(io.Discard, false)); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "config.yml")
+			if tt.content != "" {
+				writeFile(t, path, tt.content)
+			}
+
+			// API key, base URL, model, API-test retry (n), RAG prompt (n).
+			runWithStdin(t, tt.answer+"\n\n\nn\nn\n", dir)
+
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tt.want {
+				t.Errorf("config after the wizard = %s\nwant %s", got, tt.want)
+			}
+		})
 	}
 }
 

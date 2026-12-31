@@ -331,7 +331,8 @@ go-magnetar --setup
 
 - **Fresh installs**: If no config file exists, the wizard creates one with sensible defaults
 - **Existing configs**: Current values are shown in brackets; pressing Enter preserves them
-- **Preserves other settings**: All other configuration sections (RAG, SSH, GitLab, GitHub, IMAP, MCP, ACP, guard, etc.) are preserved unchanged during the load/modify/save cycle, unless you answer `y` in step 4
+- **Preserves other settings**: All other configuration sections (RAG, SSH, GitLab, GitHub, IMAP, MCP, ACP, guard, etc.) are preserved unchanged during the load/modify/save cycle, unless you answer `y` in step 4. Other profiles and your comments stay as well
+- **Active profile**: The wizard sets `profile` to `default`, so go-magnetar uses the settings you have just tested
 - **API test failure**: If the connectivity test fails, you're warned and can choose to save anyway or retry
 - **Exit status**: The wizard exits with status 0 only when the API connectivity test succeeded; if the configuration was saved but never verified, it exits non-zero (`ErrSetupNotVerified`). ACP terminal-auth clients rely on this: exit status zero signals a successful setup (see [ACP server mode](./acp_mode.md#protocol-capabilities-and-limitations))
 - **File permissions**: Config file is saved with `0600` permissions for security

@@ -49,24 +49,27 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("%w: %w", ErrLoadConfig, err)
 	}
 
-	// Ensure default profile exists
+	// Ensure default profile exists, with the settings of a new install
 	if cfg.Profiles == nil {
 		cfg.Profiles = make(map[string]Profile)
 	}
-	if _, ok := cfg.Profiles["default"]; !ok {
-		cfg.Profiles["default"] = Profile{
-			LLM: LLMConfig{
-				BaseURL: "https://api.openai.com/v1",
-				Model:   "gpt-4o",
-				Context: 128000,
-			},
+	if profile := cfg.Profiles["default"]; profile.LLM == (LLMConfig{}) {
+		profile.LLM = LLMConfig{
+			BaseURL:     "https://api.openai.com/v1",
+			Model:       "gpt-4o",
+			Context:     128000,
+			Temperature: 0.3,
+			TopP:        0.95,
 		}
+		cfg.Profiles["default"] = profile
 	}
 
 	return &cfg, nil
 }
 
-// Save writes the configuration to the specified file path using template.
+// Save writes the LLM settings of the default profile to the config file and
+// makes this profile the active one. If the user has settings of their own in
+// the file, the rest of it stays. Otherwise it is written from the template.
 func Save(path string, cfg *Config) error {
 	// Extract LLM data from default profile
 	llm := cfg.Profiles["default"].LLM
@@ -77,9 +80,23 @@ func Save(path string, cfg *Config) error {
 		Context: llm.Context,
 	}
 
-	content, err := RenderConfig(data)
+	old, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("%w: %w", ErrSaveConfig, err)
+	}
+
+	var content string
+	if isNew(path, old) {
+		content, err = RenderConfig(data)
+	} else {
+		content, err = updateConfig(old, llm)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrSaveConfig, err)
+	}
+
+	if content == string(old) {
+		return nil
 	}
 
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -467,7 +484,7 @@ func Run(configDir string) error {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
 
-	// Save configuration using template
+	// Save configuration
 	if err := Save(configPath, cfg); err != nil {
 		return err
 	}
