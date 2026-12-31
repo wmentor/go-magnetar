@@ -28,6 +28,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/revert` | `/r` | Revert to the previous assistant answer and display it again |
 | `/session.save` | — | Save the full conversation history to a file (uncompacted, even after `/compact`) |
 | `/skill` | `/sk` | List available skills or load/activate a skill |
+| `/<skill-name> [message]` | — | Run a skill directly (e.g., `/coding Write a function`) |
 | `/stat` | — | Print context statistics: messages, tokens, bytes, LLM model, RAG model, vector size |
 | `/timing` | — | Toggle execution time display (on\|off) |
 | `/tool` | — | Execute a registered tool directly with JSON parameters |
