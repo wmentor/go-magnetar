@@ -169,7 +169,7 @@ This priority system ensures that project-specific skills always override genera
 
 ## Using Skills
 
-Skills are activated via the `/skill` chat command (alias: `/sk`) in the interactive REPL.
+Skills can be activated in two ways: via the `/skill` command or via individual skill commands.
 
 ### List Available Skills
 
@@ -180,19 +180,43 @@ Available skills:
   * `writing` - Writing and content creation
 ```
 
-### Load a Skill
+### Using the `/skill` Command
+
+The `/skill` command (alias: `/sk`) is the traditional way to activate skills:
 
 ```
 > /skill coding
 Loaded skill: coding
 ```
 
-### Load a Skill with Context
+Load a skill with context:
 
 ```
 > /skill writing "Help me write a blog post"
 Loaded skill: writing
 ```
+
+### Using Individual Skill Commands
+
+Each enabled skill is automatically registered as its own chat command. This provides a more direct way to invoke skills:
+
+```
+> /coding Write a function to sort a slice
+Loaded skill: coding
+```
+
+```
+> /writing Help me write a blog post
+Loaded skill: writing
+```
+
+Individual skill commands:
+- Are named after the skill (e.g., skill `coding` → `/coding` command)
+- Only register for enabled skills (disabled skills are skipped)
+- Accept an optional message argument, just like `/skill <name> <message>`
+- Appear in the `/help` listing with the skill's description
+
+This pattern matches how agents work — just as you can run `/agent coding` or simply `/coding`, you can now run `/skill coding` or simply `/coding`.
 
 ### How Skill Content Is Applied
 

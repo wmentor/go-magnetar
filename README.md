@@ -283,7 +283,10 @@ You are an expert Go developer...
 Usage:
 ```bash
 > /skill coding-assistant
+> /coding-assistant Write a function to sort a slice
 ```
+
+Each enabled skill is also available as a direct command (e.g., `/coding-assistant`), matching the agent invocation pattern.
 
 See [docs/skill.md](./docs/skill.md) for complete skill documentation.
 
