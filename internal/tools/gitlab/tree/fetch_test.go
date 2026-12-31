@@ -3,10 +3,12 @@ package tree
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -47,6 +49,18 @@ func newMockHTTPResponse(status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+func newMockHTTPResponseWithHeaders(status int, body string, headers map[string]string) *http.Response {
+	header := http.Header{"Content-Type": []string{"application/json"}}
+	for key, value := range headers {
+		header.Set(key, value)
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     header,
 		Body:       io.NopCloser(strings.NewReader(body)),
 	}
 }
@@ -111,7 +125,7 @@ func TestGitLabTree_Exec(t *testing.T) {
 				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).RunAndReturn(
 					func(req *http.Request) (*http.Response, error) {
 						require.Equal(t, http.MethodGet, req.Method)
-						require.Equal(t, "https://gitlab.example.com/api/v4/projects/namespace%2Fproject/repository/tree?ref=main", req.URL.String())
+						require.Equal(t, "https://gitlab.example.com/api/v4/projects/namespace%2Fproject/repository/tree?ref=main&per_page=100", req.URL.String())
 						require.Equal(t, "Bearer test-api-key", req.Header.Get("Authorization"))
 						return newMockHTTPResponse(http.StatusOK, payload), nil
 					},
@@ -143,7 +157,7 @@ func TestGitLabTree_Exec(t *testing.T) {
 				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).RunAndReturn(
 					func(req *http.Request) (*http.Response, error) {
 						require.Equal(t, http.MethodGet, req.Method)
-						require.Equal(t, "https://gitlab.example.com/api/v4/projects/namespace%2Fproject/repository/tree?ref=develop&path=internal%2Ftools", req.URL.String())
+						require.Equal(t, "https://gitlab.example.com/api/v4/projects/namespace%2Fproject/repository/tree?ref=develop&per_page=100&path=internal%2Ftools", req.URL.String())
 						require.Equal(t, "Bearer test-api-key", req.Header.Get("Authorization"))
 						return newMockHTTPResponse(http.StatusOK, payload), nil
 					},
@@ -201,6 +215,151 @@ func TestGitLabTree_Exec(t *testing.T) {
 				t.Helper()
 				require.Contains(t, result, "**Contents of path/with spaces**")
 			},
+		},
+		{
+			name: "follows X-Next-Page pagination across pages",
+			params: &GitLabTreeParams{
+				ProjectPath: "namespace/project",
+				Branch:      "main",
+				Path:        "src",
+			},
+			baseURL: "https://gitlab.example.com",
+			setupMocks: func(t *testing.T, client *testdata.Client, factory *testdata.ClientFactory) {
+				t.Helper()
+				payloads := []string{
+					`[{"name":"a.go","path":"src/a.go","type":"blob","mode":"100644"}]`,
+					`[{"name":"b.go","path":"src/b.go","type":"blob","mode":"100644"}]`,
+				}
+				calls := 0
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).RunAndReturn(
+					func(req *http.Request) (*http.Response, error) {
+						calls++
+						switch calls {
+						case 1:
+							require.Equal(t, "https://gitlab.example.com/api/v4/projects/namespace%2Fproject/repository/tree?ref=main&per_page=100&path=src", req.URL.String())
+							return newMockHTTPResponseWithHeaders(http.StatusOK, payloads[0], map[string]string{"X-Next-Page": "2"}), nil
+						case 2:
+							require.Equal(t, "https://gitlab.example.com/api/v4/projects/namespace%2Fproject/repository/tree?ref=main&per_page=100&path=src&page=2", req.URL.String())
+							return newMockHTTPResponseWithHeaders(http.StatusOK, payloads[1], map[string]string{"X-Next-Page": ""}), nil
+						default:
+							t.Fatalf("unexpected request %d: %s", calls, req.URL.String())
+							return nil, nil
+						}
+					},
+				).Times(2)
+			},
+			check: func(t *testing.T, result string) {
+				t.Helper()
+				require.Contains(t, result, "| a.go | blob | file |")
+				require.Contains(t, result, "| b.go | blob | file |")
+				require.NotContains(t, result, "This listing is incomplete")
+			},
+		},
+		{
+			name: "truncation note when X-Next-Page is invalid",
+			params: &GitLabTreeParams{
+				ProjectPath: "namespace/project",
+				Branch:      "main",
+				Path:        "",
+			},
+			baseURL: "https://gitlab.example.com",
+			setupMocks: func(t *testing.T, client *testdata.Client, factory *testdata.ClientFactory) {
+				t.Helper()
+				payload := `[{"name":"a.go","path":"a.go","type":"blob","mode":"100644"}]`
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).RunAndReturn(
+					func(req *http.Request) (*http.Response, error) {
+						require.NotContains(t, req.URL.String(), "&page=")
+						return newMockHTTPResponseWithHeaders(http.StatusOK, payload, map[string]string{"X-Next-Page": "not-a-page"}), nil
+					},
+				).Once()
+			},
+			check: func(t *testing.T, result string) {
+				t.Helper()
+				require.Contains(t, result, "| a.go | blob | file |")
+				require.Contains(t, result, "This listing is incomplete; more entries exist in this directory.")
+			},
+		},
+		{
+			name: "truncation note when X-Next-Page does not advance",
+			params: &GitLabTreeParams{
+				ProjectPath: "namespace/project",
+				Branch:      "main",
+				Path:        "",
+			},
+			baseURL: "https://gitlab.example.com",
+			setupMocks: func(t *testing.T, client *testdata.Client, factory *testdata.ClientFactory) {
+				t.Helper()
+				payload := `[{"name":"a.go","path":"a.go","type":"blob","mode":"100644"}]`
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).RunAndReturn(
+					func(req *http.Request) (*http.Response, error) {
+						require.NotContains(t, req.URL.String(), "&page=")
+						return newMockHTTPResponseWithHeaders(http.StatusOK, payload, map[string]string{"X-Next-Page": "1"}), nil
+					},
+				).Once()
+			},
+			check: func(t *testing.T, result string) {
+				t.Helper()
+				require.Contains(t, result, "| a.go | blob | file |")
+				require.Contains(t, result, "This listing is incomplete; more entries exist in this directory.")
+			},
+		},
+		{
+			name: "stops at the page limit with a truncation note",
+			params: &GitLabTreeParams{
+				ProjectPath: "namespace/project",
+				Branch:      "main",
+				Path:        "",
+			},
+			baseURL: "https://gitlab.example.com",
+			setupMocks: func(t *testing.T, client *testdata.Client, factory *testdata.ClientFactory) {
+				t.Helper()
+				calls := 0
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).RunAndReturn(
+					func(req *http.Request) (*http.Response, error) {
+						calls++
+						if calls == 1 {
+							require.NotContains(t, req.URL.String(), "&page=")
+						} else {
+							require.Contains(t, req.URL.String(), fmt.Sprintf("&page=%d", calls))
+						}
+						payload := fmt.Sprintf(`[{"name":"file%d.go","path":"file%d.go","type":"blob","mode":"100644"}]`, calls, calls)
+						return newMockHTTPResponseWithHeaders(http.StatusOK, payload, map[string]string{
+							"X-Next-Page": strconv.Itoa(calls + 1),
+						}), nil
+					},
+				).Times(gitlabTreeMaxPages)
+			},
+			check: func(t *testing.T, result string) {
+				t.Helper()
+				require.Contains(t, result, fmt.Sprintf("| file%d.go | blob | file |", gitlabTreeMaxPages))
+				require.NotContains(t, result, fmt.Sprintf("| file%d.go | blob | file |", gitlabTreeMaxPages+1))
+				require.Contains(t, result, "This listing is incomplete; more entries exist in this directory.")
+			},
+		},
+		{
+			name: "error fetching a later page fails the listing",
+			params: &GitLabTreeParams{
+				ProjectPath: "namespace/project",
+				Branch:      "main",
+				Path:        "",
+			},
+			baseURL: "https://gitlab.example.com",
+			setupMocks: func(t *testing.T, client *testdata.Client, factory *testdata.ClientFactory) {
+				t.Helper()
+				calls := 0
+				client.EXPECT().Do(mock.AnythingOfType("*http.Request")).RunAndReturn(
+					func(req *http.Request) (*http.Response, error) {
+						calls++
+						if calls == 1 {
+							payload := `[{"name":"a.go","path":"a.go","type":"blob","mode":"100644"}]`
+							return newMockHTTPResponseWithHeaders(http.StatusOK, payload, map[string]string{"X-Next-Page": "2"}), nil
+						}
+						require.Contains(t, req.URL.String(), "&page=2")
+						return newMockHTTPResponse(http.StatusBadGateway, `{"message":"bad gateway"}`), nil
+					},
+				).Times(2)
+			},
+			wantErr: "returned status 502",
 		},
 		{
 			name: "HTTP transport error",
@@ -343,25 +502,14 @@ func TestFormatTreeMarkdown(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		treeItems []struct {
-			Name   string `json:"name"`
-			Path   string `json:"path"`
-			Type   string `json:"type"`
-			Mode   string `json:"mode"`
-			Target string `json:"target"`
-		}
-		path     string
-		expected string
+		treeItems []treeItem
+		path      string
+		truncated bool
+		expected  string
 	}{
 		{
 			name: "root directory with mixed content",
-			treeItems: []struct {
-				Name   string `json:"name"`
-				Path   string `json:"path"`
-				Type   string `json:"type"`
-				Mode   string `json:"mode"`
-				Target string `json:"target"`
-			}{
+			treeItems: []treeItem{
 				{"README.md", "README.md", "blob", "100644", ""},
 				{"internal", "internal", "tree", "040000", ""},
 				{"main.go", "main.go", "blob", "100644", ""},
@@ -376,13 +524,7 @@ func TestFormatTreeMarkdown(t *testing.T) {
 		},
 		{
 			name: "subdirectory with files",
-			treeItems: []struct {
-				Name   string `json:"name"`
-				Path   string `json:"path"`
-				Type   string `json:"type"`
-				Mode   string `json:"mode"`
-				Target string `json:"target"`
-			}{
+			treeItems: []treeItem{
 				{"tool1.go", "internal/tools/tool1.go", "blob", "100644", ""},
 				{"tool2.go", "internal/tools/tool2.go", "blob", "100644", ""},
 			},
@@ -394,18 +536,25 @@ func TestFormatTreeMarkdown(t *testing.T) {
 				"| tool2.go | blob | file |\n\n",
 		},
 		{
-			name: "empty directory",
-			treeItems: []struct {
-				Name   string `json:"name"`
-				Path   string `json:"path"`
-				Type   string `json:"type"`
-				Mode   string `json:"mode"`
-				Target string `json:"target"`
-			}{},
-			path: "",
+			name:      "empty directory",
+			treeItems: []treeItem{},
+			path:      "",
 			expected: "**Repository root contents**\n\n" +
 				"| Name | Type | Size |\n" +
 				"|------|------|------|\n\n",
+		},
+		{
+			name: "truncated listing appends a note",
+			treeItems: []treeItem{
+				{"tool1.go", "internal/tools/tool1.go", "blob", "100644", ""},
+			},
+			path:      "internal/tools",
+			truncated: true,
+			expected: "**Contents of internal/tools**\n\n" +
+				"| Name | Type | Size |\n" +
+				"|------|------|------|\n" +
+				"| tool1.go | blob | file |\n\n" +
+				"> **Note:** This listing is incomplete; more entries exist in this directory.\n",
 		},
 	}
 
@@ -413,7 +562,7 @@ func TestFormatTreeMarkdown(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := formatTreeMarkdown(tt.treeItems, tt.path)
+			result := formatTreeMarkdown(tt.treeItems, tt.path, tt.truncated)
 			require.Equal(t, tt.expected, result)
 		})
 	}
