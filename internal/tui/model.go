@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/sashabaranov/go-openai"
 
 	"github.com/wmentor/go-magnetar/internal/config"
 	hstore "github.com/wmentor/go-magnetar/internal/history"
@@ -33,6 +34,8 @@ import (
 type Agent interface {
 	// Ask sends user input and returns the answer.
 	Ask(ctx context.Context, state *plugin.State, input string) (string, error)
+	// AskWithMessages injects pre-built messages into agent history and returns the answer.
+	AskWithMessages(ctx context.Context, state *plugin.State, messages []openai.ChatCompletionMessage) (string, error)
 	// HandleCommand processes a slash command.
 	HandleCommand(ctx context.Context, line string, commands []plugin.ChatCommand, state *plugin.State) (*plugin.ChatCommandResponse, error)
 	// FormatTokenUsage returns a human-readable string with token usage info (e.g., "52.5K (25%)").
@@ -330,10 +333,11 @@ type sendResultMsg struct {
 	err           error
 	isShellOutput bool
 	clear         bool
-	content       string // Content to send to the agent
-	streamed      bool   // Response was already streamed via StreamHandler
-	raw           bool   // Render as raw text (no markdown processing)
-	language      string // Programming language for syntax highlighting
+	content       string                         // Content to send to the agent
+	streamed      bool                           // Response was already streamed via StreamHandler
+	raw           bool                           // Render as raw text (no markdown processing)
+	language      string                         // Programming language for syntax highlighting
+	messages      []openai.ChatCompletionMessage // Pre-built messages to inject
 }
 
 // Update handles messages.
@@ -372,6 +376,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.handleSendResult(msg, elapsed)
 		}
 		m.layout()
+
+		// If there are pre-built messages to inject, do it now
+		if len(msg.messages) > 0 {
+			if msg.content != "" {
+				// Messages takes precedence; warn that Content is ignored
+				m.appendBlock(noticeBlock{text: "Warning: command returned both Content and Messages; Messages takes precedence, Content is ignored"})
+			}
+			m.busy = true
+			m.busySince = time.Now()
+			m.spin.Style = lipgloss.NewStyle().Foreground(colDotThinking)
+			return m, m.startSendWithMessages(msg.messages)
+		}
 
 		// If there's content to send to the agent, do it now
 		if msg.content != "" {
@@ -1263,6 +1279,25 @@ func (m *model) startSend(text string) tea.Cmd {
 	}
 }
 
+// startSendWithMessages begins an agent turn with pre-built messages injected.
+func (m *model) startSendWithMessages(messages []openai.ChatCompletionMessage) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithCancel(context.Background())
+		m.cancelMu.Lock()
+		m.cancelFunc = cancel
+		m.cancelMu.Unlock()
+
+		answer, err := m.agent.AskWithMessages(ctx, m.state, messages)
+
+		m.cancelMu.Lock()
+		m.cancelFunc = nil
+		m.cancelMu.Unlock()
+		cancel()
+
+		return sendResultMsg{answer: answer, err: err}
+	}
+}
+
 // handleCommand processes a slash command.
 func (m *model) handleCommand(line string) tea.Cmd {
 	return func() tea.Msg {
@@ -1289,6 +1324,7 @@ func (m *model) handleCommand(line string) tea.Cmd {
 				streamed: resp.Streamed,
 				raw:      resp.Raw,
 				language: resp.Language,
+				messages: resp.Messages,
 			}
 		}
 		return sendResultMsg{}

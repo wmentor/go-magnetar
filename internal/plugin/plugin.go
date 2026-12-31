@@ -186,14 +186,15 @@ type ChatCommandInput struct {
 
 // ChatCommandResponse is returned by ChatCommand.Execute.
 type ChatCommandResponse struct {
-	Content  string // If not an empty string, it will be passed to the LLM.
-	Stdout   string // If not an empty string, it will be printed to stdout.
-	Exit     bool   // Exit flag.
-	Clear    bool   // Clear the terminal screen.
-	NoLog    bool   // Don't save response to store.
-	Streamed bool   // Response was already streamed via StreamHandler, don't display again.
-	Raw      bool   // If true, Stdout is rendered as raw text (no markdown processing).
-	Language string // Programming language for syntax highlighting (e.g., "go", "python").
+	Content  string                         // If not an empty string, it will be passed to the LLM.
+	Stdout   string                         // If not an empty string, it will be printed to stdout.
+	Exit     bool                           // Exit flag.
+	Clear    bool                           // Clear the terminal screen.
+	NoLog    bool                           // Don't save response to store.
+	Streamed bool                           // Response was already streamed via StreamHandler, don't display again.
+	Raw      bool                           // If true, Stdout is rendered as raw text (no markdown processing).
+	Language string                         // Programming language for syntax highlighting (e.g., "go", "python").
+	Messages []openai.ChatCompletionMessage // Pre-built messages to inject into agent history.
 }
 
 // ChatCommand is a slash command available in the chat REPL.

@@ -131,80 +131,6 @@ func TestListSkillsPropagatesContext(t *testing.T) {
 	assert.Contains(t, resp.Stdout, context.Canceled.Error())
 }
 
-func TestMakeApplySkillMessage(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name         string
-		skill        *plugin.Skill
-		optionalText string
-		want         string
-	}{
-		{
-			name: "skill with content and no optional text",
-			skill: &plugin.Skill{
-				Name:    "coding",
-				Content: "You are a coding expert...",
-			},
-			optionalText: "",
-			want:         "# SKILL: `coding`\n\nYou are a coding expert...\n\nIMPORTANT: to solve the next problem, use the skill `coding`\n",
-		},
-		{
-			name: "skill with content and optional text",
-			skill: &plugin.Skill{
-				Name:    "writing",
-				Content: "You are a writing expert...",
-			},
-			optionalText: "Write a haiku about Go",
-			want:         "# SKILL: `writing`\n\nYou are a writing expert...\n\nIMPORTANT: to solve the next problem, use the skill `writing`\n# Problem:\n\nWrite a haiku about Go\n",
-		},
-		{
-			name: "skill with empty content and no optional text",
-			skill: &plugin.Skill{
-				Name:    "empty-skill",
-				Content: "",
-			},
-			optionalText: "",
-			want:         "# SKILL: `empty-skill`\n\n\n\nIMPORTANT: to solve the next problem, use the skill `empty-skill`\n",
-		},
-		{
-			name: "skill with empty content and optional text",
-			skill: &plugin.Skill{
-				Name:    "empty-skill-with-text",
-				Content: "",
-			},
-			optionalText: "Solve this problem",
-			want:         "# SKILL: `empty-skill-with-text`\n\n\n\nIMPORTANT: to solve the next problem, use the skill `empty-skill-with-text`\n# Problem:\n\nSolve this problem\n",
-		},
-		{
-			name: "skill with multiline content and optional text",
-			skill: &plugin.Skill{
-				Name:    "multiline-skill",
-				Content: "Line 1\nLine 2\nLine 3",
-			},
-			optionalText: "Task with multiple\nlines",
-			want:         "# SKILL: `multiline-skill`\n\nLine 1\nLine 2\nLine 3\n\nIMPORTANT: to solve the next problem, use the skill `multiline-skill`\n# Problem:\n\nTask with multiple\nlines\n",
-		},
-		{
-			name: "skill with special characters",
-			skill: &plugin.Skill{
-				Name:    "special-skill",
-				Content: "Content with `code` and **bold**",
-			},
-			optionalText: "Problem with $pecial chars",
-			want:         "# SKILL: `special-skill`\n\nContent with `code` and **bold**\n\nIMPORTANT: to solve the next problem, use the skill `special-skill`\n# Problem:\n\nProblem with $pecial chars\n",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := MakeApplySkillMessage(tt.skill, tt.optionalText)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
 // mockHub implements Hub interface for testing
 type mockHub struct {
 	RegisteredCommands []plugin.ChatCommand
@@ -231,12 +157,15 @@ func TestExecute(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name        string
-		setupStore  func() plugin.SkillStore
-		args        string
-		wantErr     bool
-		wantStdout  string
-		wantContent string
+		name              string
+		setupStore        func() plugin.SkillStore
+		args              string
+		wantErr           bool
+		wantStdout        string
+		wantMessagesCount int
+		wantUserContent   string
+		wantToolCallName  string
+		wantToolCallSkill string
 	}{
 		{
 			name: "no args - list skills",
@@ -252,10 +181,10 @@ func TestExecute(t *testing.T) {
 					},
 				}
 			},
-			args:        "",
-			wantErr:     false,
-			wantStdout:  "Available skills:\n  * `coding` - Programming assistant\n",
-			wantContent: "",
+			args:              "",
+			wantErr:           false,
+			wantStdout:        "Available skills:\n  * `coding` - Programming assistant\n",
+			wantMessagesCount: 0,
 		},
 		{
 			name: "enabled skill with content",
@@ -270,10 +199,13 @@ func TestExecute(t *testing.T) {
 					},
 				}
 			},
-			args:        "coding",
-			wantErr:     false,
-			wantStdout:  "Loaded skill: coding\n\n",
-			wantContent: "# SKILL: `coding`\n\nYou are a coding expert...\n\nIMPORTANT: to solve the next problem, use the skill `coding`\n",
+			args:              "coding",
+			wantErr:           false,
+			wantStdout:        "Loaded skill: coding\n\n",
+			wantMessagesCount: 3,
+			wantUserContent:   "Use instructions from skill: coding",
+			wantToolCallName:  "skill",
+			wantToolCallSkill: "coding",
 		},
 		{
 			name: "enabled skill with optional text",
@@ -288,10 +220,13 @@ func TestExecute(t *testing.T) {
 					},
 				}
 			},
-			args:        "coding Write a haiku about Go",
-			wantErr:     false,
-			wantStdout:  "Loaded skill: coding\n\n",
-			wantContent: "# SKILL: `coding`\n\nYou are a coding expert...\n\nIMPORTANT: to solve the next problem, use the skill `coding`\n# Problem:\n\nWrite a haiku about Go\n",
+			args:              "coding Write a haiku about Go",
+			wantErr:           false,
+			wantStdout:        "Loaded skill: coding\n\n",
+			wantMessagesCount: 3,
+			wantUserContent:   "Write a haiku about Go",
+			wantToolCallName:  "skill",
+			wantToolCallSkill: "coding",
 		},
 		{
 			name: "disabled skill",
@@ -306,10 +241,10 @@ func TestExecute(t *testing.T) {
 					},
 				}
 			},
-			args:        "writing",
-			wantErr:     true,
-			wantStdout:  "",
-			wantContent: "",
+			args:              "writing",
+			wantErr:           true,
+			wantStdout:        "",
+			wantMessagesCount: 0,
 		},
 		{
 			name: "non-existent skill",
@@ -318,10 +253,10 @@ func TestExecute(t *testing.T) {
 					skills: []*plugin.Skill{},
 				}
 			},
-			args:        "nonexistent",
-			wantErr:     true,
-			wantStdout:  "",
-			wantContent: "",
+			args:              "nonexistent",
+			wantErr:           true,
+			wantStdout:        "",
+			wantMessagesCount: 0,
 		},
 	}
 
@@ -360,7 +295,23 @@ func TestExecute(t *testing.T) {
 				assert.NoError(t, err)
 				if response != nil {
 					assert.Equal(t, tt.wantStdout, response.Stdout)
-					assert.Equal(t, tt.wantContent, response.Content)
+					assert.Len(t, response.Messages, tt.wantMessagesCount)
+
+					if tt.wantMessagesCount > 0 {
+						// Verify message structure
+						assert.Equal(t, "user", response.Messages[0].Role)
+						assert.Equal(t, tt.wantUserContent, response.Messages[0].Content)
+
+						assert.Equal(t, "assistant", response.Messages[1].Role)
+						assert.Len(t, response.Messages[1].ToolCalls, 1)
+						assert.Equal(t, tt.wantToolCallName, response.Messages[1].ToolCalls[0].Function.Name)
+						assert.Contains(t, response.Messages[1].ToolCalls[0].Function.Arguments, tt.wantToolCallSkill)
+
+						assert.Equal(t, "tool", response.Messages[2].Role)
+						assert.Equal(t, tt.wantToolCallName, response.Messages[2].Name)
+						assert.Contains(t, response.Messages[2].Content, "Skill name:")
+						assert.Contains(t, response.Messages[2].Content, "Skill content:")
+					}
 				}
 			}
 		})

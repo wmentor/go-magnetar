@@ -2,8 +2,12 @@ package skillplugin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/google/uuid"
+	"github.com/sashabaranov/go-openai"
 
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
@@ -44,9 +48,51 @@ func (p *Plugin) Init(state *plugin.State, hub plugin.Hub) error {
 				return nil, fmt.Errorf("skill '%s' is not enabled", skillName)
 			}
 
+			// If no user message, generate default instruction
+			if optionalText == "" {
+				optionalText = fmt.Sprintf("Use instructions from skill: %s", skillName)
+			}
+
+			// Build skill content for tool response
+			skillContent := skill.String()
+
+			// Generate unique call ID
+			callID := "call_skill_" + uuid.NewString()[:8]
+
+			// Build tool call arguments safely using json.Marshal
+			toolArgs, err := json.Marshal(map[string]string{"name": skillName})
+			if err != nil {
+				return nil, fmt.Errorf("failed to marshal skill arguments: %w", err)
+			}
+
+			// Build synthetic messages
+			messages := []openai.ChatCompletionMessage{
+				{
+					Role:    openai.ChatMessageRoleUser,
+					Content: optionalText,
+				},
+				{
+					Role: openai.ChatMessageRoleAssistant,
+					ToolCalls: []openai.ToolCall{{
+						ID:   callID,
+						Type: openai.ToolTypeFunction,
+						Function: openai.FunctionCall{
+							Name:      "skill",
+							Arguments: string(toolArgs),
+						},
+					}},
+				},
+				{
+					Role:       openai.ChatMessageRoleTool,
+					ToolCallID: callID,
+					Name:       "skill",
+					Content:    skillContent,
+				},
+			}
+
 			return &plugin.ChatCommandResponse{
-				Content: MakeApplySkillMessage(skill, optionalText),
-				Stdout:  fmt.Sprintf("Loaded skill: %s\n\n", skillName),
+				Stdout:   fmt.Sprintf("Loaded skill: %s\n\n", skillName),
+				Messages: messages,
 			}, nil
 		},
 	})

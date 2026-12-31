@@ -66,7 +66,7 @@ Activate a skill using the `/skill` command:
 > /skill coding-assistant
 ```
 
-The skill content is applied as instructions to the agent.
+The skill content is injected into the conversation as synthetic tool call messages, making the LLM treat it as a tool result it retrieved itself. This produces more reliable adherence to skill instructions than plain text injection.
 
 ### Skill Priority
 

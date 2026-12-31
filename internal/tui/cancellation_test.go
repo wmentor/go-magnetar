@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sashabaranov/go-openai"
+
 	"github.com/wmentor/go-magnetar/internal/plugin"
 )
 
@@ -18,6 +20,23 @@ type mockAgent struct {
 }
 
 func (m *mockAgent) Ask(ctx context.Context, state *plugin.State, input string) (string, error) {
+	m.mu.Lock()
+	m.askCalled = true
+	m.mu.Unlock()
+
+	// Simulate a long-running operation that checks for cancellation
+	select {
+	case <-ctx.Done():
+		m.mu.Lock()
+		m.cancelBeforeReply = true
+		m.mu.Unlock()
+		return "", ctx.Err()
+	case <-time.After(5 * time.Second):
+		return "response", nil
+	}
+}
+
+func (m *mockAgent) AskWithMessages(ctx context.Context, state *plugin.State, messages []openai.ChatCompletionMessage) (string, error) {
 	m.mu.Lock()
 	m.askCalled = true
 	m.mu.Unlock()

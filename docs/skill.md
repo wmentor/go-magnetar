@@ -194,7 +194,19 @@ Loaded skill: coding
 Loaded skill: writing
 ```
 
-The skill content is applied as system instructions to the model, and the conversation continues with the new context.
+### How Skill Content Is Applied
+
+When a skill is loaded, the `/skill` command injects three synthetic messages into the conversation history to simulate the LLM having called the `skill` tool itself:
+
+1. **User message** — either the user's optional text, or a default instruction like `"Use instructions from skill: <name>"` if no text was provided
+2. **Assistant message** — a synthetic tool call to the `skill` tool with `{"name":"<skillName>"}`
+3. **Tool message** — the skill content (name, directory, and full instructions) in the same format as the `skill` tool response
+
+This approach makes the LLM treat the skill content as a tool result it retrieved itself, which produces more reliable adherence to the skill instructions than injecting them as a plain user message.
+
+**Compaction safety:** History compaction (`CompactIfNeeded`) runs *before* the synthetic messages are appended, so the skill content is never compacted away immediately after injection — even in long conversations near context capacity.
+
+**Content vs Messages:** If a chat command returns both `Content` and `Messages`, the TUI displays a warning and `Messages` takes precedence (`Content` is ignored).
 
 ### Tab Completion
 
