@@ -217,6 +217,36 @@ rag:
 			want:    strings.Replace(own, "old-key", "new-key", 1) + `note: "\tone\ntwo"`,
 		},
 		{
+			name:    "texts in a list start with a newline and a line separator",
+			content: own + `list: ["\na", "\u2028a\n"]`,
+			want:    strings.Replace(own, "old-key", "new-key", 1) + `list: ["\na", "\u2028a\n"]`,
+		},
+		{
+			name:    "a text in a list starts with spaces, and a path with dots",
+			content: own + "profiles.default.llm.api_key: other-key\n" + `list: ["  a\n"]`,
+			want:    strings.Replace(own, "old-key", "new-key", 1) + `list: ["  a\n"]`,
+		},
+		{
+			name:    "yaml can't write a text and a key, and changes another text",
+			content: header + "list: [{\"\\ta\\nb\": \"\\tone\\ntwo\"}]\nnote: >\n  a\n    b\n  c\n" + profiles + "      model: my-model\n",
+			want: "list:\n  - ? \"\\ta\\nb\"\n    : \"\\tone\\ntwo\"\nnote: |\n  a\n    b\n  c\nprofile: default\n" + profiles +
+				"      api_key: new-key\n      model: my-model\nversion: \"1.0\"\n",
+		},
+		{
+			name: "yaml can't write a text, and api is an alias",
+			content: header + "note: \"\\tone\\ntwo\"\nshared: &api\n  key: other-key\n" + profiles +
+				"      api: *api\n      model: my-model\n",
+			want: "note: \"\\tone\\ntwo\"\nprofile: default\n" + profiles +
+				"      api_key: new-key\n      model: my-model\nshared:\n  key: other-key\nversion: \"1.0\"\n",
+		},
+		{
+			name: "default is an alias of a profile with a text that yaml can't write",
+			content: header + "profiles:\n  work: &work\n    note: \"\\tone\\ntwo\"\n    llm:\n      api_key: work-key\n" +
+				"  default: *work\n",
+			want: header + "profiles:\n  work: &work\n    note: \"\\tone\\ntwo\"\n    llm:\n      api_key: work-key\n" +
+				"  default:\n    llm:\n      api_key: new-key\n    note: \"\\tone\\ntwo\"\n",
+		},
+		{
 			name:    "yaml changes a text",
 			content: header + "note: > # mine\n  a\n    b\n  c\n" + profiles + "      model: my-model\n",
 			want: "note: |\n  a\n    b\n  c\nprofile: default\n" + profiles + "      api_key: new-key\n      model: my-model\n" +
@@ -337,7 +367,7 @@ func TestSaveError(t *testing.T) {
 		{name: "invalid yaml", content: "version: [\n"},
 		{name: "not a mapping", content: "- version\n"},
 		{name: "wrong type", content: "profiles:\n  default: 5\n"},
-		{name: "texts that yaml changes", content: "one: \"\\ta\\nb\"\ntwo: >\n  a\n    b\n"},
+		{name: "keys that yaml writes alike", content: "one: {1: a, 1.0: b}\ntwo: >\n  a\n    b\nprofiles: {default: {llm: {model: a}}}\n"},
 	}
 
 	for _, tt := range tests {

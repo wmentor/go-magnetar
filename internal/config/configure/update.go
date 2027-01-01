@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 
@@ -76,15 +77,16 @@ func updateConfig(data []byte, llm LLMConfig) (string, error) {
 	}
 	// The same in a copy without comments, aliases and merges. If one of the
 	// settings was in another place, too, only the copy tells what has to stay.
+	if err := bare.Encode(readable(want)); err != nil {
+		return "", err
+	}
+	others, err := update(&bare, settings, nil)
+	if err != nil {
+		return "", err
+	}
 	source := &doc
-	if bare.Encode(want) == nil { // yaml can't write every text
-		others, err := update(&bare, settings, nil)
-		if err != nil {
-			return "", err
-		}
-		if others {
-			source = &bare
-		}
+	if others {
+		source = &bare
 	}
 	if err := source.Decode(&want); err != nil {
 		return "", err
@@ -181,9 +183,42 @@ func encode(v any) (string, error) {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	err := errors.Join(enc.Encode(v), enc.Close())
+	err := errors.Join(enc.Encode(readable(v)), enc.Close())
 
 	return buf.String(), err
+}
+
+// quoted is a text that yaml writes in double quotes.
+type quoted string
+
+func (q quoted) MarshalYAML() (any, error) {
+	return &yaml.Node{Kind: yaml.ScalarNode, Value: string(q), Style: yaml.DoubleQuotedStyle}, nil
+}
+
+// readable returns v with quotes for the texts that start with white space and
+// contain a newline. yaml can't always read them again without quotes.
+func readable(v any) any {
+	switch r := reflect.ValueOf(v); r.Kind() {
+	case reflect.String:
+		text := r.String()
+		if strings.Contains(text, "\n") && strings.TrimLeftFunc(text, unicode.IsSpace) != text {
+			return quoted(text)
+		}
+	case reflect.Slice:
+		items := make([]any, r.Len())
+		for i := range items {
+			items[i] = readable(r.Index(i).Interface())
+		}
+		return items
+	case reflect.Map:
+		items := make(map[any]any, r.Len())
+		for i := r.MapRange(); i.Next(); {
+			items[readable(i.Key().Interface())] = readable(i.Value().Interface())
+		}
+		return items
+	}
+
+	return v
 }
 
 // ownMapping returns the mapping under key in m. If m has none there, or takes
@@ -209,7 +244,7 @@ func ownMapping(m *yaml.Node, key string) (*yaml.Node, error) {
 // setValue sets key in the mapping m and returns the node of the value.
 func setValue(m *yaml.Node, key string, value any) (*yaml.Node, error) {
 	var v yaml.Node
-	if err := v.Encode(value); err != nil {
+	if err := v.Encode(readable(value)); err != nil {
 		return nil, err
 	}
 
