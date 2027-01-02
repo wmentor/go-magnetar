@@ -24,6 +24,7 @@ go-magnetar provides several built-in chat commands accessible from the interact
 | `/init` | — | Initialize project documentation (AGENTS.md) by analyzing codebase structure |
 | `/new` | — | Start a new chat session |
 | `/profile` | — | Show current profile or switch to a different profile |
+| `/prompt [file]` | — | Show current system prompt or save it to a file |
 | `/readonly` | — | Toggle read-only mode (blocks all modification operations) |
 | `/revert` | `/r` | Revert to the previous assistant answer and display it again |
 | `/session.save` | — | Save the full conversation history to a file (uncompacted, even after `/compact`) |
@@ -556,6 +557,45 @@ Switched to profile: production
 - When multiple profiles match, a picker is shown for navigation with `↑`/`↓` arrows
 - Completion works even when cursor is not at the end of the line (e.g., `/profile def| text2` completes the profile name)
 - After completing a profile name, subsequent Tab presses fall back to file path completion
+
+## /prompt Command
+
+Display the current system prompt or save it to a file:
+
+```
+> /prompt
+You are a helpful assistant with access to various tools...
+
+> /prompt system.txt
+System prompt saved to system.txt
+```
+
+**Usage:**
+- `/prompt` — display the current system prompt in the terminal
+- `/prompt <file>` — save the system prompt to the specified file
+
+**Parameters:**
+- `file` (optional) — path to the file where the system prompt should be saved
+
+**Behavior:**
+- Without arguments, the command outputs the full system prompt text to the terminal
+- With a filename argument, the system prompt is written to that file
+- If no messages exist in the conversation context, displays an appropriate message
+- Returns an error if the file cannot be written (e.g., invalid path, permission denied)
+
+**Examples:**
+
+View the current system prompt:
+```
+> /prompt
+You are a helpful assistant. You have access to various tools and can search the web...
+```
+
+Save the system prompt to a file for review or editing:
+```
+> /prompt my_prompt.txt
+System prompt saved to my_prompt.txt
+```
 
 ## /skill Command
 

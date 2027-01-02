@@ -25,6 +25,7 @@ import (
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/init"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/new"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/profile"
+	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/prompt"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/read"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/readonly"
 	_ "github.com/wmentor/go-magnetar/internal/plugins/chatcmd/revert"
