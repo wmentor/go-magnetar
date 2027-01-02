@@ -33,10 +33,12 @@ Skills are Markdown files that contain specialized instructions, templates, and 
 
 ### Where are Skills Stored?
 
-Skills are loaded from two locations:
+Skills are loaded from these directories:
 
-- **User skills**: `~/.go-magnetar/skills/` — global skills available across all projects
-- **Project skills**: `{current_dir}/.go-magnetar/skills/` — project-specific skills (takes priority)
+- **User skills**: `~/.claude/skills/`, `~/.agents/skills/` and `~/.go-magnetar/skills/` — global skills available across all projects
+- **Project skills**: `.claude/skills/`, `.agents/skills/` and `.go-magnetar/skills/` in `{current_dir}` — project-specific skills (takes priority)
+
+If several directories have a skill with the same name, the last one in this order is used.
 
 ### Skill Format
 

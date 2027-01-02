@@ -260,8 +260,10 @@ Skills are reusable files that customize the agent's behavior for specific tasks
 - **Enable/disable per project** — Override user-level skills with project-specific ones
 
 Skills are stored in:
-- **User skills**: `~/.go-magnetar/skills/` — global skills
-- **Project skills**: `{current_dir}/.go-magnetar/skills/` — project-specific skills (takes priority)
+- **User skills**: `~/.claude/skills/`, `~/.agents/skills/` and `~/.go-magnetar/skills/` — global skills
+- **Project skills**: `.claude/skills/`, `.agents/skills/` and `.go-magnetar/skills/` in `{current_dir}` — project-specific skills (takes priority)
+
+If several directories have a skill with the same name, the last one in this order is used.
 
 Example skill file structure:
 ```

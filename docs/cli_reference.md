@@ -286,9 +286,11 @@ This provides a complete record of the agent's activity for review and analysis.
 
 ## Skills
 
-Skills allow you to customize the agent's behavior by applying specialized instructions at startup. Skills are loaded from two locations:
-- **User skills**: `<config-dir>/skills/` — global skills
-- **Project skills**: `{current_dir}/.go-magnetar/skills/` — project-specific skills (takes priority)
+Skills allow you to customize the agent's behavior by applying specialized instructions at startup. Skills are loaded from these directories:
+- **User skills**: `~/.claude/skills/`, `~/.agents/skills/` and `<config-dir>/skills/` — global skills
+- **Project skills**: `.claude/skills/`, `.agents/skills/` and `.go-magnetar/skills/` in `{current_dir}` — project-specific skills (takes priority)
+
+If several directories have a skill with the same name, the last one in this order is used.
 
 ### Apply Skill at Startup
 
