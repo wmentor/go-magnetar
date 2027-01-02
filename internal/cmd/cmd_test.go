@@ -3,7 +3,9 @@ package cmd
 import (
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,6 +90,56 @@ profiles:
 			}
 			if got := cfg.ProfileParamString("llm.model"); got != tt.wantModel {
 				t.Errorf("llm.model = %q, want %q", got, tt.wantModel)
+			}
+		})
+	}
+}
+
+func TestSkillDirs(t *testing.T) {
+	t.Parallel()
+
+	usr, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name      string
+		configDir string
+		want      []string // lowest priority first
+	}{
+		{
+			name:      "default config directory",
+			configDir: usr.HomeDir + "/.go-magnetar",
+			want: []string{
+				usr.HomeDir + "/.claude/skills",
+				usr.HomeDir + "/.agents/skills",
+				usr.HomeDir + "/.go-magnetar/skills",
+				"/src/app/.claude/skills",
+				"/src/app/.agents/skills",
+				"/src/app/.go-magnetar/skills",
+			},
+		},
+		{
+			name:      "custom config directory",
+			configDir: "/etc/magnetar",
+			want: []string{
+				usr.HomeDir + "/.claude/skills",
+				usr.HomeDir + "/.agents/skills",
+				"/etc/magnetar/skills",
+				"/src/app/.claude/skills",
+				"/src/app/.agents/skills",
+				"/src/app/.go-magnetar/skills",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := skillDirs(tt.configDir, "/src/app"); !slices.Equal(got, tt.want) {
+				t.Errorf("skillDirs = %q, want %q", got, tt.want)
 			}
 		})
 	}

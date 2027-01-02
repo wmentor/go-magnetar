@@ -16,6 +16,7 @@ import (
 
 	chat "github.com/wmentor/go-magnetar/internal/agent"
 	"github.com/wmentor/go-magnetar/internal/ask"
+	"github.com/wmentor/go-magnetar/internal/common"
 	"github.com/wmentor/go-magnetar/internal/config"
 	"github.com/wmentor/go-magnetar/internal/flow"
 	"github.com/wmentor/go-magnetar/internal/fork"
@@ -154,10 +155,7 @@ func Execute() error {
 		return fmt.Errorf("get work dir error: %w", err)
 	}
 
-	skillStore := skill.NewStore(
-		filepath.Join(root.ConfigDir, "skills"),
-		filepath.Join(workDir, ".go-magnetar", "skills"),
-	)
+	skillStore := skill.NewStore(skillDirs(root.ConfigDir, workDir)...)
 
 	agentStore := chat.NewStore(
 		filepath.Join(root.ConfigDir, "agents"),
@@ -378,6 +376,19 @@ func loadConfig(path, profile string) (*config.Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// skillDirs returns the directories skills are loaded from, lowest priority first:
+// the skill store lets a later directory override the skills of an earlier one.
+func skillDirs(configDir, workDir string) []string {
+	return []string{
+		common.ExpandHome("~/.claude/skills"),
+		common.ExpandHome("~/.agents/skills"),
+		filepath.Join(configDir, "skills"),
+		filepath.Join(workDir, ".claude", "skills"),
+		filepath.Join(workDir, ".agents", "skills"),
+		filepath.Join(workDir, ".go-magnetar", "skills"),
+	}
 }
 
 func readFileInput(filename string, stdin io.Reader) ([]byte, error) {

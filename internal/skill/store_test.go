@@ -2,6 +2,7 @@ package skill
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -154,6 +155,75 @@ func TestStore(t *testing.T) {
 			t.Errorf("expected 0 skills (hidden dir should be skipped), got %d", len(skills))
 		}
 	})
+}
+
+// A later directory wins, and a directory that doesn't exist is skipped.
+func TestStorePriority(t *testing.T) {
+	t.Parallel()
+
+	dirs := []string{
+		"home/.claude/skills",
+		"home/.agents/skills",
+		"home/.go-magnetar/skills",
+		"project/.claude/skills",
+		"project/.agents/skills",
+		"project/.go-magnetar/skills",
+	}
+
+	tests := []struct {
+		name string
+		with []string // directories that have the skill, the others don't exist
+		want string   // directory of the skill that is used
+	}{
+		{name: "all six", with: dirs, want: "project/.go-magnetar/skills"},
+		{name: "without project .go-magnetar", with: dirs[:5], want: "project/.agents/skills"},
+		{name: "without project .agents", with: dirs[:4], want: "project/.claude/skills"},
+		{name: "user directories only", with: dirs[:3], want: "home/.go-magnetar/skills"},
+		{name: "without user .go-magnetar", with: dirs[:2], want: "home/.agents/skills"},
+		{name: "user .claude only", with: dirs[:1], want: "home/.claude/skills"},
+		{name: "project .go-magnetar only", with: dirs[5:], want: "project/.go-magnetar/skills"},
+		{name: "none"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := t.TempDir()
+			for _, dir := range tt.with {
+				skillDir := filepath.Join(root, dir, "review")
+				if err := os.MkdirAll(skillDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				body := "---\nname: review\n---\nfrom " + dir
+				if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			paths := make([]string, 0, len(dirs))
+			for _, dir := range dirs {
+				paths = append(paths, filepath.Join(root, dir))
+			}
+
+			skill, err := NewStore(paths...).Get(context.Background(), "review")
+			if tt.want == "" {
+				if !errors.Is(err, ErrSkillNotFound) {
+					t.Errorf("Get() error = %v, want %v", err, ErrSkillNotFound)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Get() error: %v", err)
+			}
+			if want := "from " + tt.want; skill.Content != want {
+				t.Errorf("Content = %q, want %q", skill.Content, want)
+			}
+			if want := filepath.Join(root, tt.want, "review"); skill.Location != want {
+				t.Errorf("Location = %q, want %q", skill.Location, want)
+			}
+		})
+	}
 }
 
 // A SKILL.md written on Windows has CRLF endings and may carry a UTF-8 BOM.

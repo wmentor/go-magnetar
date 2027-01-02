@@ -127,10 +127,10 @@ main()
 
 ## Skills
 
-Skills provide specialized instructions and workflows for specific tasks. go-magnetar loads skills from two locations:
+Skills provide specialized instructions and workflows for specific tasks. go-magnetar loads skills from these directories, in this order:
 
-1. **User skills**: `~/.go-magnetar/skills`
-2. **Project skills**: `{current_dir}/.go-magnetar/skills`
+1. **User skills**: `~/.claude/skills`, `~/.agents/skills`, `~/.go-magnetar/skills`
+2. **Project skills**: `.claude/skills`, `.agents/skills`, `.go-magnetar/skills` in `{current_dir}`
 
 ### Skill Loading
 
@@ -138,7 +138,7 @@ Skills are loaded during plugin initialization and integrated into the system:
 
 ```
 plugin.InitAll(State{Config})
-  └── Load skills from ~/.go-magnetar/skills and ./.go-magnetar/skills
+  └── Load skills from the user directories, then from the project directories
         └── Parse SKILL.md files
               └── Extract YAML frontmatter (name, description, disable)
                     └── Load skill content for Agent
@@ -178,7 +178,7 @@ Skill results are injected as synthetic messages that simulate the LLM having ca
 
 ### Skill Priority
 
-Project skills have priority over user skills. If a skill with the same name exists in both locations, the project skill will be used.
+Project skills have priority over user skills. If a skill with the same name exists in both locations, the project skill will be used. On the same level, `.go-magnetar/skills` has priority over `.agents/skills`, and `.agents/skills` over `.claude/skills`.
 
 ### Data flow: file indexing
 
@@ -406,10 +406,10 @@ func (p *MyPlugin) Init(s plugin.State, hub plugin.Hub) error {
 
 ## Skills
 
-Skills provide specialized instructions and workflows for specific tasks. go-magnetar loads skills from two locations:
+Skills provide specialized instructions and workflows for specific tasks. go-magnetar loads skills from these directories, in this order:
 
-1. **User skills**: `~/.go-magnetar/skills`
-2. **Project skills**: `{current_dir}/.go-magnetar/skills`
+1. **User skills**: `~/.claude/skills`, `~/.agents/skills`, `~/.go-magnetar/skills`
+2. **Project skills**: `.claude/skills`, `.agents/skills`, `.go-magnetar/skills` in `{current_dir}`
 
 ### Skill Loading
 
@@ -417,7 +417,7 @@ Skills are loaded during plugin initialization and integrated into the system:
 
 ```
 plugin.InitAll(State{Config})
-  └── Load skills from ~/.go-magnetar/skills and ./.go-magnetar/skills
+  └── Load skills from the user directories, then from the project directories
         └── Parse SKILL.md files
               └── Extract YAML frontmatter (name, description, disable)
                     └── Load skill content for Agent
@@ -457,7 +457,7 @@ Skill results are injected as synthetic messages that simulate the LLM having ca
 
 ### Skill Priority
 
-Project skills have priority over user skills. If a skill with the same name exists in both locations, the project skill will be used.
+Project skills have priority over user skills. If a skill with the same name exists in both locations, the project skill will be used. On the same level, `.go-magnetar/skills` has priority over `.agents/skills`, and `.agents/skills` over `.claude/skills`.
 
 ### Skills Directory Structure
 

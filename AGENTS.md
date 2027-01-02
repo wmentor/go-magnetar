@@ -138,8 +138,10 @@ go-magnetar -p <profile> --skill <skill_name> -f <input-file>
 ```
 
 Applies a skill immediately when starting the agent. Loads and activates the specified skill before processing input. Skills are loaded from:
-- **User skills**: `~/.go-magnetar/skills/` — global skills
-- **Project skills**: `{current_dir}/.go-magnetar/skills/` — project-specific skills (takes priority)
+- **User skills**: `~/.claude/skills/`, `~/.agents/skills/` and `~/.go-magnetar/skills/` — global skills
+- **Project skills**: `.claude/skills/`, `.agents/skills/` and `.go-magnetar/skills/` in `{current_dir}` — project-specific skills (takes priority)
+
+If several directories have a skill with the same name, the last one in this order is used.
 
 ### `-f/--file` — non-interactive mode
 
@@ -1176,9 +1178,11 @@ See [docs/acp_mode.md](./docs/acp_mode.md) for launch examples, the full config 
 
 Skills are reusable files that customize the agent's behavior for specific tasks. They allow you to define specialized instructions, enforce output formats, and tailor the agent to project-specific conventions.
 
-Skills are loaded from two locations:
-- **User skills**: `~/.go-magnetar/skills/` — global skills
-- **Project skills**: `{current_dir}/.go-magnetar/skills/` — project-specific skills (takes priority)
+Skills are loaded from these directories:
+- **User skills**: `~/.claude/skills/`, `~/.agents/skills/` and `~/.go-magnetar/skills/` — global skills
+- **Project skills**: `.claude/skills/`, `.agents/skills/` and `.go-magnetar/skills/` in `{current_dir}` — project-specific skills (takes priority)
+
+If several directories have a skill with the same name, the last one in this order is used.
 
 See [docs/skill.md](./docs/skill.md) for complete skill documentation.
 

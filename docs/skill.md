@@ -1,11 +1,15 @@
 # Skills
 
-Skills provide specialized instructions and workflows for specific tasks. go-magnetar loads skills from two locations:
+Skills provide specialized instructions and workflows for specific tasks. go-magnetar loads skills from six directories, lowest priority first:
 
-1. **User skills**: `~/.go-magnetar/skills`
-2. **Project skills**: `{current_dir}/.go-magnetar/skills`
+1. `~/.claude/skills`: Claude Code user skills
+2. `~/.agents/skills`: Agents framework user skills
+3. `~/.go-magnetar/skills`: go-magnetar user skills
+4. `{current_dir}/.claude/skills`: Claude Code project skills
+5. `{current_dir}/.agents/skills`: Agents framework project skills
+6. `{current_dir}/.go-magnetar/skills`: go-magnetar project skills
 
-Project skills have priority over user skills. If a skill with the same name exists in both locations, the project skill will be used.
+If several directories have a skill with the same name, the one with the highest priority is used. So project skills have priority over user skills. Directories that don't exist are skipped.
 
 ## Skill Format
 
@@ -137,7 +141,7 @@ These instructions are outdated and should not be used...
 
 ## Directory Structure
 
-Skills are loaded from `.go-magnetar/skills` directories. Hidden directories (starting with `.`) are skipped.
+All six directories have the same structure. Hidden directories (starting with `.`) inside them are skipped, and symbolic links to directories are not followed.
 
 ```
 ~/.go-magnetar/skills/
@@ -157,11 +161,11 @@ When skills with the same name exist in multiple locations, **project skills alw
 
 ### Conflict Resolution Rules
 
-1. **Project skills have absolute priority** — if a skill exists in `{current_dir}/.go-magnetar/skills`, it will be used regardless of whether the same skill exists in `~/.go-magnetar/skills`
+1. **Project skills have absolute priority** — if a skill exists in one of the project directories, it will be used regardless of whether the same skill exists in a user directory. On the same level, `.go-magnetar/skills` has priority over `.agents/skills`, and `.agents/skills` over `.claude/skills`.
 
-2. **User skills serve as fallback** — if a skill is not found in the project directory, the system falls back to user-level skills
+2. **User skills serve as fallback** — if a skill is not found in the project directories, the system falls back to user-level skills
 
-3. **No merging occurs** — when a conflict arises, the entire project skill replaces the user skill; partial merges or combinations are not supported
+3. **No merging occurs** — when a conflict arises, the entire skill with the higher priority replaces the other one; partial merges or combinations are not supported
 
 4. **Explicit disabling override** — a project skill can disable a user skill by setting `disable: true` in its frontmatter, effectively making the skill unavailable even if the user skill is enabled
 
